@@ -1830,7 +1830,7 @@
               "const": "entries"
             },
             "limit": {
-              "description": "`1..=50`, default 10.",
+              "description": "`1..=100`, default 10.",
               "type": [
                 "integer",
                 "null"
