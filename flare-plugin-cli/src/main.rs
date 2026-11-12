@@ -85,6 +85,10 @@ enum Command {
         /// A JSON file with the plugin's configuration; defaults to `{}`
         #[arg(long)]
         config: Option<PathBuf>,
+        /// The UI vocabulary version the preview of each contribution is rendered with: 1 shows
+        /// what a client from before client descriptors gets, 2 the current one
+        #[arg(long, default_value_t = flare_plugin_protocol::ui::UI_VOCABULARY_VERSION)]
+        vocabulary: u32,
     },
 }
 
@@ -107,6 +111,9 @@ fn main() -> Result<()> {
         Command::Check { dir } => {
             let source = source::load(&dir)?;
             print!("{}", check::report(&source));
+            if !check::errors(&source).is_empty() {
+                anyhow::bail!("the plugin is not ready to publish");
+            }
         }
         Command::Pack {
             dir,
@@ -134,6 +141,7 @@ fn main() -> Result<()> {
             process,
             deployment_id,
             config,
+            vocabulary,
         } => dev::run(&dev::Options {
             dir,
             app,
@@ -142,6 +150,7 @@ fn main() -> Result<()> {
             process,
             deployment_id,
             config,
+            vocabulary,
         })?,
     }
     Ok(())

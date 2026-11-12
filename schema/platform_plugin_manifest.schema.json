@@ -759,6 +759,19 @@
       },
       "additionalProperties": false
     },
+    "DocumentCaptureParams": {
+      "type": "object",
+      "properties": {
+        "side": {
+          "description": "Must equal the `side` of the `document` input named by `into`.",
+          "$ref": "#/$defs/UiDocumentSide"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "side"
+      ]
+    },
     "FeatureGates": {
       "description": "What a closed [`PluginFeature`] takes away.",
       "type": "object",
@@ -822,6 +835,19 @@
         }
       ]
     },
+    "LocationOnceParams": {
+      "type": "object",
+      "properties": {
+        "precision": {
+          "description": "The host truncates the fix to this precision before the plugin sees it.",
+          "$ref": "#/$defs/UiLocationPrecision"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision"
+      ]
+    },
     "MigrationPolicy": {
       "type": "string",
       "enum": [
@@ -831,13 +857,52 @@
       ]
     },
     "NativeCapability": {
-      "type": "string",
-      "enum": [
-        "selectImage",
-        "selectFile",
-        "camera",
-        "microphone",
-        "clipboardWrite"
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "selectImage",
+            "selectFile",
+            "camera",
+            "microphone",
+            "clipboardWrite"
+          ]
+        },
+        {
+          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
+          "type": "string",
+          "const": "paymentConfirmation"
+        },
+        {
+          "description": "The host frames, compresses and strips an identity document photo,\nuploads it privately and writes `{fileId}` into a `document` input.",
+          "type": "string",
+          "const": "documentCapture"
+        },
+        {
+          "description": "One position fix, confirmed by the viewer each time, at the declared\nprecision.",
+          "type": "string",
+          "const": "locationOnce"
+        },
+        {
+          "description": "A host-held audio/video session; signalling goes through plugin\noperations.",
+          "type": "string",
+          "const": "rtcSession"
+        }
+      ]
+    },
+    "NativeParams": {
+      "description": "The parameters of a native capability target, one shape per capability\n([`NativeCapability::accepts`]). Each shape has a required field of its\nown, so a value reads as at most one of them.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocumentCaptureParams"
+        },
+        {
+          "$ref": "#/$defs/LocationOnceParams"
+        },
+        {
+          "$ref": "#/$defs/RtcSessionParams"
+        }
       ]
     },
     "OperationMode": {
@@ -1115,6 +1180,10 @@
           "$ref": "#/$defs/OperationMode"
         },
         "outputSchema": true,
+        "ownerScoped": {
+          "description": "`query` only: the plugin answers with the caller's own data only (a\nuser reading their own identity documents), checked by the plugin\nservice per call. What lets a user page read through protected\nmedia.",
+          "type": "boolean"
+        },
         "permissionIds": {
           "type": "array",
           "items": {
@@ -1260,6 +1329,22 @@
         "critical"
       ]
     },
+    "RtcSessionParams": {
+      "type": "object",
+      "properties": {
+        "media": {
+          "description": "What the session may carry (`1..=3`, unique).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiRtcMedia"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "media"
+      ]
+    },
     "ServiceMode": {
       "type": "string",
       "enum": [
@@ -1322,7 +1407,7 @@
           ]
         },
         "form": {
-          "description": "Ids of document inputs the host collects first (`0..=16`, operation\ntargets only); their validated values join the action input under their\nids, which must not repeat a declared input name.",
+          "description": "Ids of document inputs the host collects first (at most\n[`MAX_UI_INPUTS`], operation targets only); their validated values\njoin the action input under their ids, which must not repeat a\ndeclared input name.",
           "type": "array",
           "items": {
             "type": "string"
@@ -1430,14 +1515,31 @@
           ]
         },
         {
+          "description": "A host capability. `params` has the fixed shape of the capability\n([`NativeCapability::accepts`]); `into` names an input of the same\ndocument the result is written to ([`NativeCapability::into_kinds`]).",
           "type": "object",
           "properties": {
             "capability": {
               "$ref": "#/$defs/NativeCapability"
             },
+            "into": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "native"
+            },
+            "params": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NativeParams"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false,
@@ -1467,8 +1569,17 @@
       },
       "additionalProperties": false
     },
+    "UiBannerTone": {
+      "type": "string",
+      "enum": [
+        "info",
+        "success",
+        "warning",
+        "danger"
+      ]
+    },
     "UiBlock": {
-      "description": "A display block, tagged by `kind`. Every kind may carry `hiddenWhen`\nconditions that leave it out of the resolved view.",
+      "description": "A display block, tagged by `kind`. Every kind may carry `hiddenWhen`\nconditions that leave it out of the resolved view, and `required`\n([`Self::is_required`]).",
       "oneOf": [
         {
           "description": "Text, multi-line and collapsible. Exactly one of `text` (literal, at most\n2000 bytes, translated through `texts`) and `path` (a scalar in the data,\nshown up to 4000 characters).",
@@ -1500,6 +1611,10 @@
                 "string",
                 "null"
               ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             },
             "style": {
               "$ref": "#/$defs/UiTextStyle"
@@ -1536,6 +1651,10 @@
             "kind": {
               "type": "string",
               "const": "fields"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
@@ -1621,6 +1740,10 @@
                 "string",
                 "null"
               ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             },
             "selectedPath": {
               "description": "The viewer's choice: an array of indices, or one index (usually local\nstate, such as `/mySelection`).",
@@ -1726,6 +1849,10 @@
             "numbered": {
               "type": "boolean"
             },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
             "textPath": {
               "description": "Inside an entry object: its text. When set, an entry that is not an\nobject has nothing to show and is skipped.",
               "type": [
@@ -1796,6 +1923,10 @@
               "format": "uint8",
               "maximum": 255,
               "minimum": 0
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
@@ -1827,6 +1958,10 @@
             },
             "path": {
               "type": "string"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             },
             "values": {
               "description": "`0..=32` entries; keys `1..=64` bytes.",
@@ -1862,6 +1997,10 @@
                 "string",
                 "null"
               ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             },
             "totalPath": {
               "type": "string"
@@ -1909,6 +2048,10 @@
             },
             "path": {
               "type": "string"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
@@ -1930,6 +2073,10 @@
             "kind": {
               "type": "string",
               "const": "divider"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
@@ -1957,6 +2104,10 @@
                 "string",
                 "null"
               ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
             },
             "text": {
               "type": [
@@ -2011,7 +2162,7 @@
               ]
             },
             "filters": {
-              "description": "Ids of the document inputs that are filters (`0..=16`, unique). Absent:\nevery input is a filter; `[]`: none is.",
+              "description": "Ids of the document inputs that are filters (unique, at most\n[`super::MAX_UI_INPUTS`]). Absent:\nevery input is a filter; `[]`: none is.",
               "type": [
                 "array",
                 "null"
@@ -2042,6 +2193,10 @@
             "presentation": {
               "$ref": "#/$defs/UiRowsPresentation"
             },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
             "source": {
               "description": "Wire operation declared by the plugin.",
               "type": "string"
@@ -2068,7 +2223,7 @@
           ]
         },
         {
-          "description": "Admin page (`admin.pages`) documents only.",
+          "description": "Admin page (`admin.pages`) documents, and the main document of a page\nwhose read is an owner-scoped `query`.",
           "type": "object",
           "properties": {
             "action": {
@@ -2131,6 +2286,10 @@
                 "null"
               ]
             },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
             "urlPath": {
               "type": "string"
             }
@@ -2144,6 +2303,492 @@
             "inputName",
             "urlPath"
           ]
+        },
+        {
+          "description": "A group of blocks under an optional label, which a kit may let the viewer\nfold. One level only: a section holds `1..=8` blocks of any kind but\n`section`, `rows` and `protected-media`, and they count towards the\ndocument's 24 blocks. A section none of whose blocks resolves is not shown.",
+          "type": "object",
+          "properties": {
+            "blocks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiBlock"
+              }
+            },
+            "collapsed": {
+              "description": "Shown folded at first (kits that cannot fold show it open).",
+              "type": "boolean"
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "section"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "blocks"
+          ]
+        },
+        {
+          "description": "Key figures side by side (a balance, today's count). `2..=6` items; an\nitem whose value is missing is not shown, and the block only when none is.",
+          "type": "object",
+          "properties": {
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiStatItem"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "stats"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "items"
+          ]
+        },
+        {
+          "description": "A small chart drawn by the kit from data, no chart code involved.\n\n`seriesPath` reads an array. Without `pointsPath` the array is the points\nof one series. With `pointsPath` it is an array of series objects, each\nholding its points at `pointsPath` and its name at `seriesLabelPath`. At\nmost 3 series (a donut draws the first only) of at most 60 points are\nresolved. Inside a point, `labelPath` reads its label and `valuePath` its\nvalue (a number, or a numeric string); a point without either is skipped.\nWith no point at all the chart shows `emptyText`, or is not shown.",
+          "type": "object",
+          "properties": {
+            "chartKind": {
+              "$ref": "#/$defs/UiChartKind"
+            },
+            "emptyText": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "format": {
+              "description": "How a point value reads; its paths read the point.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UiFieldFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "chart"
+            },
+            "labelPath": {
+              "type": "string"
+            },
+            "pointsPath": {
+              "description": "Inside a series object: its points. Turns multiple series on.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "seriesLabelPath": {
+              "description": "Inside a series object: its name. Requires `pointsPath`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "seriesPath": {
+              "type": "string"
+            },
+            "valuePath": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "chartKind",
+            "seriesPath",
+            "labelPath",
+            "valuePath"
+          ]
+        },
+        {
+          "description": "One picture in a fixed frame. At most 4 per document. Never a URL: the\nsource is a signed package asset or a privately uploaded file.",
+          "type": "object",
+          "properties": {
+            "alt": {
+              "description": "What the picture shows, for assistive technology (translated through\n`texts`).",
+              "type": "string"
+            },
+            "aspect": {
+              "$ref": "#/$defs/UiImageAspect"
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "image"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "source": {
+              "$ref": "#/$defs/UiImageSource"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "source",
+            "aspect",
+            "alt"
+          ]
+        },
+        {
+          "description": "A QR code the kit draws from the scalar at `valuePath` (at most 512\nbytes). With `refreshOperation`, a declared `query` of the plugin, the\nhost offers to refresh the code: it calls the operation with an empty\ninput and reads `valuePath` and `expiresAtPath` in its result. With\n`expiresAtPath` (epoch milliseconds) the kit marks the code expired once\nthat instant passes.",
+          "type": "object",
+          "properties": {
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "expiresAtPath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "qr"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "refreshOperation": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "valuePath": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "valuePath"
+          ]
+        },
+        {
+          "description": "The head of a page: one large value (a balance, an amount received) with\na label, a subtitle and up to 3 actions it owns. At most one per\ndocument. Exactly one of `amountPath` (the value is an amount: kits use\ntabular figures) and `valuePath`.",
+          "type": "object",
+          "properties": {
+            "actions": {
+              "description": "Ids of document actions (`0..=3`, unique) the block owns and shows as\nits buttons; their `hiddenWhen` applies.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "amountPath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "format": {
+              "description": "How the value reads, as for a field; its paths read the data.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UiFieldFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "hero"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "subtitlePath": {
+              "description": "A scalar in the data shown under the value.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "$ref": "#/$defs/UiHeroTone"
+            },
+            "valuePath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A process in `2..=6` steps (submitted, in review, approved). Each step's\nstate is the scalar at its `statePath`, one of `pending`, `current`,\n`done` and `failed`; any other value reads `pending`. The block is not\nshown when no step has a state in the data.",
+          "type": "object",
+          "properties": {
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiStep"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "steps"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "items"
+          ]
+        },
+        {
+          "description": "A prominent message across the page (a rejection reason, a risk notice),\nwith an optional action it owns. At most 2 per document. Exactly one of\n`text` and `path`, as for a text block.",
+          "type": "object",
+          "properties": {
+            "actionId": {
+              "description": "Id of a document action the block owns; its `hiddenWhen` applies.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "banner"
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "$ref": "#/$defs/UiBannerTone"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tone"
+          ]
+        },
+        {
+          "description": "Dated items in data order (ledger lines, task activity), at most 50.\nInside an item: `timePath` (epoch milliseconds, integer or digit string)\nand `titlePath` are required, or the item is skipped; `detailPath` adds a\nline; `statusPath` a badge mapped through `values` like a status block\n(an unmapped value is shown as sent, neutral).",
+          "type": "object",
+          "properties": {
+            "detailPath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "emptyText": {
+              "description": "Shown when the list is present but empty.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "itemsPath": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "timeline"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "statusPath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timePath": {
+              "type": "string"
+            },
+            "titlePath": {
+              "type": "string"
+            },
+            "values": {
+              "description": "`0..=32` entries; keys `1..=64` bytes. Requires `statusPath`.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/UiStatusValue"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "itemsPath",
+            "timePath",
+            "titlePath"
+          ]
+        }
+      ]
+    },
+    "UiBundleRef": {
+      "description": "A web bundle (L3) of the plugin and the route it opens at. On a page the\npage is the bundle; on a composer action the form is; on a card the card\nstays declarative and its detail (\"view all\") opens the bundle.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "`[a-z0-9][a-z0-9-]{0,63}`.",
+          "type": "string"
+        },
+        "route": {
+          "description": "`/`-rooted path inside the bundle, `[A-Za-z0-9/_.-]`, no empty, `.`\nor `..` segment past the root, at most 256 bytes.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "route"
+      ]
+    },
+    "UiChartKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "bar",
+            "line"
+          ]
+        },
+        {
+          "description": "One series, its points as slices.",
+          "type": "string",
+          "const": "donut"
         }
       ]
     },
@@ -2278,6 +2923,17 @@
             }
           ]
         },
+        "bundle": {
+          "description": "Catalog only, from the selected variant: the web bundle that presents\nthis contribution ([`crate::ui::UiBundleRef`]).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiBundleRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "detail": {
           "description": "message-content only: the \"view all\" document and the operation that\nreturns its data.",
           "anyOf": [
@@ -2326,6 +2982,43 @@
         "kind": {
           "$ref": "#/$defs/UiContributionKind"
         },
+        "minClient": {
+          "description": "The lowest build per platform that shows this contribution; a lower\nbuild gets an upgrade placeholder. Platforms not listed have no\nfloor. Never in the client catalog.",
+          "type": "object",
+          "properties": {
+            "android": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "flutter": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "harmonyos": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "ios": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "tauri": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "web": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
         "order": {
           "description": "Ascending position among entries of the same kind (default 1000). Hosts\nlist plugin entries after their built-in ones; ties sort by title.",
           "type": "integer",
@@ -2371,6 +3064,31 @@
             }
           ]
         },
+        "upgrade": {
+          "description": "Catalog only, set by Core: this is an upgrade placeholder; the client\nshows it as `upgrade_required`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiUpgrade"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variant": {
+          "description": "Catalog only, set by Core: the id of the variant this contribution\nwas expanded from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variants": {
+          "description": "Ordered presentations of this contribution (at most\n[`crate::ui::MAX_UI_VARIANTS`]): Core sends a client the first one\nits descriptor satisfies ([`UiContribution::select`]). Without\nvariants the contribution is its own single presentation. Never in\nthe client catalog.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiContributionVariant"
+          }
+        },
         "viewerState": {
           "description": "message-content only: the viewer's own layer of the card, read in the\nbackground by the core SDK while the card is presented (see\n[`crate::ui::UiViewerState`]). Its operation must be a declared\n`query`.",
           "anyOf": [
@@ -2409,6 +3127,94 @@
           "type": "string",
           "const": "account-entry"
         }
+      ]
+    },
+    "UiContributionVariant": {
+      "description": "One presentation of a contribution (see the module documentation).",
+      "type": "object",
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiEntryAvailability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiBundleRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "`[A-Za-z0-9_-]{1,32}`, unique in the contribution; the catalog names\nthe chosen one ([`UiContribution::variant`]).",
+          "type": "string"
+        },
+        "requires": {
+          "description": "What the variant needs, beyond the [`base_vocabulary`]: at least what\nits content uses ([`Self::missing_requires`] is empty), native\ncapabilities of its actions included, and possibly more.",
+          "$ref": "#/$defs/UiRequires"
+        },
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiDocument"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiPageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiEntrySummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "viewerState": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiViewerState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
       ]
     },
     "UiConversationType": {
@@ -2467,7 +3273,7 @@
           }
         },
         "blocks": {
-          "description": "Display blocks, in order (`0..=24`).",
+          "description": "Display blocks, in order: at most [`MAX_UI_BLOCKS`], the blocks of\nsections included.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/UiBlock"
@@ -2481,7 +3287,7 @@
           }
         },
         "inputs": {
-          "description": "Form inputs referenced by action forms, and the filters of the rows\nblock of a page or an admin page (`admin.pages`): its `filters`, or\nevery input when it lists none (`0..=16`).",
+          "description": "Form inputs referenced by action forms, and the filters of the rows\nblock of a page or an admin page (`admin.pages`): its `filters`, or\nevery input when it lists none (at most [`MAX_UI_INPUTS`]).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/UiInput"
@@ -2512,6 +3318,31 @@
       "additionalProperties": false,
       "required": [
         "title"
+      ]
+    },
+    "UiDocumentSide": {
+      "description": "Which side of an identity document a `document` input or a\n`documentCapture` takes.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "front",
+            "back"
+          ]
+        },
+        {
+          "description": "The holder with the document in hand.",
+          "type": "string",
+          "const": "holding"
+        }
+      ]
+    },
+    "UiDurationUnit": {
+      "description": "The unit of a duration value.",
+      "type": "string",
+      "enum": [
+        "milliseconds",
+        "seconds"
       ]
     },
     "UiEntityLifecycle": {
@@ -2701,6 +3532,77 @@
           "required": [
             "kind"
           ]
+        },
+        {
+          "description": "A number shown as a percentage: the value is already in percent (`42`),\nor with `ratio` a fraction (`0.42`). The text has `decimals` (`0..=4`,\ndefault 0) fraction digits and a `%` sign.",
+          "type": "object",
+          "properties": {
+            "decimals": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "percent"
+            },
+            "ratio": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A non-negative length of time, as a number or a digit string in `unit`.\nKits show it in words (\"2 h 5 min\"); the plain text is compact and\nlanguage neutral (`2h 5m`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "duration"
+            },
+            "unit": {
+              "$ref": "#/$defs/UiDurationUnit"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A non-negative integer that kits show compact in the viewer's language\n(\"1.2万\", \"1.2K\"). The plain text stays the integer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "count"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A non-negative size in bytes; the plain text uses binary units\n(`1.5 MB` for 1 572 864).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "bytes"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
         }
       ]
     },
@@ -2762,6 +3664,45 @@
         "member"
       ]
     },
+    "UiHeroTone": {
+      "type": "string",
+      "enum": [
+        "neutral",
+        "positive",
+        "warning",
+        "brand"
+      ]
+    },
+    "UiImageAspect": {
+      "type": "string",
+      "enum": [
+        "1:1",
+        "4:3",
+        "16:9",
+        "3:4"
+      ]
+    },
+    "UiImageSource": {
+      "description": "Where an image block takes its picture from: exactly one of the two.",
+      "type": "object",
+      "properties": {
+        "asset": {
+          "description": "A file of the package's `assets/`, listed in the manifest's signed\n`assets` table.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "filePath": {
+          "description": "JSON pointer to a [`super::UiFileReference`] (`{fileId}`) in the\ndata: a file the plugin received through a private upload, which the\nhost reads through the plugin.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "UiInput": {
       "description": "A form input. Fields that do not apply to `kind` are rejected.",
       "type": "object",
@@ -2791,6 +3732,7 @@
           ]
         },
         "file": {
+          "description": "file, image and document: the private upload. For image and\ndocument every `accept` type is an `image/` type.",
           "anyOf": [
             {
               "$ref": "#/$defs/UiFileInput"
@@ -2840,6 +3782,17 @@
             "null"
           ]
         },
+        "money": {
+          "description": "money only, and required there: currency, scale and bounds.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiMoneyInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "placeholder": {
           "type": [
             "string",
@@ -2866,6 +3819,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/UiInputShowWhen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "side": {
+          "description": "document only, and required there: which side it captures.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiDocumentSide"
             },
             {
               "type": "null"
@@ -2948,6 +3912,21 @@
           "description": "One completed private plugin upload; value is exactly `{fileId}`.",
           "type": "string",
           "const": "file"
+        },
+        {
+          "description": "An amount of money; value is exactly `{amount, currency}`, `amount` a\nnon-negative decimal string with at most the input's scale of\nfraction digits (see [`UiMoneyInput`]).",
+          "type": "string",
+          "const": "money"
+        },
+        {
+          "description": "One picture taken or picked by the host (`selectImage`, `camera`) and\nuploaded privately, like a file; value is exactly `{fileId}`.",
+          "type": "string",
+          "const": "image"
+        },
+        {
+          "description": "One side of an identity document captured by the host\n(`documentCapture`) and uploaded privately; value is exactly\n`{fileId}`. Its `side` says which.",
+          "type": "string",
+          "const": "document"
         }
       ]
     },
@@ -2972,6 +3951,74 @@
         "field",
         "anyOf"
       ]
+    },
+    "UiLocationPrecision": {
+      "oneOf": [
+        {
+          "description": "About a kilometre: a city, a district.",
+          "type": "string",
+          "const": "coarse"
+        },
+        {
+          "description": "As precise as the device gives, for a check-in at a place.",
+          "type": "string",
+          "const": "fine"
+        }
+      ]
+    },
+    "UiMoneyInput": {
+      "description": "The amount rules of a `money` input. Exactly one of `currency` and\n`currencyPath`; the bounds are decimal strings, declared (`min`, `max`)\nor read from the data the document is resolved against (`minPath`,\n`maxPath`, such as a wallet balance), the read one taking the place of\nthe declared one when it holds a valid amount. A resolved input carries\nthe currency and bounds it read, and no paths.",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "description": "Currency or asset code, `[A-Za-z0-9_.-]{1,32}`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "currencyPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "min": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "minPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scale": {
+          "description": "Fraction digits the amount may have (`0..=18`, default 2).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "UiPageCommand": {
       "type": "object",
@@ -3205,6 +4252,91 @@
         "labelPath"
       ]
     },
+    "UiRequires": {
+      "description": "What a variant needs from the client: each set a subset of the\ndescriptor's, and a bundle runtime speaking at least `bundle.bridge`.",
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiRequiresBundle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "native": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "renderers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "UiRequiresBundle": {
+      "description": "A variant's need of a web bundle runtime: the bundle it opens and the\nbridge version it speaks.",
+      "type": "object",
+      "properties": {
+        "bridge": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "bridge"
+      ]
+    },
     "UiRowsPresentation": {
       "description": "How a host draws a rows block. A host that cannot draw cards draws the table.",
       "oneOf": [
@@ -3219,6 +4351,14 @@
           "type": "string",
           "const": "cards"
         }
+      ]
+    },
+    "UiRtcMedia": {
+      "type": "string",
+      "enum": [
+        "audio",
+        "video",
+        "screen"
       ]
     },
     "UiShowResults": {
@@ -3241,6 +4381,51 @@
         }
       ]
     },
+    "UiStatItem": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "description": "How the value reads, as for a field; its paths read the data.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiFieldFormat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trendPath": {
+          "description": "A scalar saying how the value moved (`+12%`, `-3`), shown beside it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "valuePath": {
+          "description": "A scalar in the data.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "valuePath"
+      ]
+    },
     "UiStatusValue": {
       "type": "object",
       "properties": {
@@ -3254,6 +4439,22 @@
       "additionalProperties": false,
       "required": [
         "label"
+      ]
+    },
+    "UiStep": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "statePath": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "statePath"
       ]
     },
     "UiTextStyle": {
@@ -3318,6 +4519,22 @@
       "required": [
         "title"
       ]
+    },
+    "UiUpgrade": {
+      "description": "An upgrade placeholder: the catalog form of a contribution this client\nbuild cannot show. Its document has the title (and title translations)\nof the contribution and nothing else.",
+      "type": "object",
+      "properties": {
+        "minBuild": {
+          "description": "The lowest build of the client's platform that shows it (the\ncontribution's `minClient`), when the plugin names one.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "UiValueLabels": {
       "description": "Labels for an enumerated value inside each entry or row, shown as that\nitem's badge: the scalar at `path` (inside the item) mapped to a label,\ntranslated through `texts`, and a tone. An unmapped value is shown as\nsent, neutral, as in a status block; an item without a value has no\nbadge. `1..=32` values, keys `1..=64` bytes.",
