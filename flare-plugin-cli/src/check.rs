@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use flare_plugin_protocol::manifest::{PluginKind, PluginRuntime, UiContribution};
-use flare_plugin_protocol::ui::{UI_VOCABULARY_VERSION, UiRequires, base_vocabulary};
+use flare_plugin_protocol::ui::{UI_VOCABULARY_VERSION, UiBlock, UiRequires, base_vocabulary};
 use serde_json::Value;
 
 use crate::source::PluginSource;
@@ -91,6 +91,7 @@ pub fn errors(source: &PluginSource) -> Vec<String> {
                 ));
             }
         }
+        found.extend(asset_image_errors(contribution));
         let Some(preview) = &contribution.preview else {
             continue;
         };
@@ -99,6 +100,29 @@ pub fn errors(source: &PluginSource) -> Vec<String> {
             for problem in preview_problems(&presentation, preview) {
                 found.push(format!(
                     "contribution {} variant {name}: {problem}",
+                    contribution.id
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// An image block may name a package asset (`source.asset`), but no client
+/// can read package files yet: the engine keeps no copy of the package. Until
+/// one does, an image comes from a private upload (`source.filePath`, a
+/// `{fileId}` in the data), and a package asset is refused here rather than
+/// shown as "unavailable" on every client.
+pub(crate) fn asset_image_errors(contribution: &UiContribution) -> Vec<String> {
+    let mut found = Vec::new();
+    for (presentation, _) in contribution.expansions() {
+        let name = presentation.variant.as_deref().unwrap_or("(only)");
+        for block in presentation.schema.all_blocks() {
+            if let UiBlock::Image(image) = block
+                && let Some(asset) = &image.source.asset
+            {
+                found.push(format!(
+                    "contribution {} variant {name}: image {asset} is a package asset, which clients cannot read yet; use a fileId source (filePath)",
                     contribution.id
                 ));
             }
@@ -317,6 +341,22 @@ mod tests {
         assert!(found[0].contains("variant basic"), "{found:?}");
         assert!(found[0].contains("/missing"), "{found:?}");
         assert!(report(&source).contains("error: contribution acme.poll.card"));
+    }
+
+    #[test]
+    fn an_image_from_a_package_asset_is_an_error_until_clients_can_read_one() {
+        let page = |source: serde_json::Value| -> UiContribution {
+            serde_json::from_value(serde_json::json!({
+                "kind": "page", "id": "acme.poll.page", "schemaVersion": 1, "requiredPermissions": [],
+                "schema": {"title": "Board", "blocks": [{"kind": "section", "label": "Cover", "blocks": [
+                    {"kind": "image", "source": source, "aspect": "16:9", "alt": "Cover"}]}]}
+            }))
+            .unwrap()
+        };
+        let found = asset_image_errors(&page(serde_json::json!({"asset": "assets/cover.png"})));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("assets/cover.png"), "{found:?}");
+        assert!(asset_image_errors(&page(serde_json::json!({"filePath": "/cover"}))).is_empty());
     }
 
     #[test]
