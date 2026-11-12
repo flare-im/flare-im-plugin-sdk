@@ -880,7 +880,7 @@
           "const": "documentCapture"
         },
         {
-          "description": "One position fix, confirmed by the viewer each time, at the declared\nprecision.",
+          "description": "One position fix, confirmed by the viewer each time, truncated to the\ndeclared precision and written into a `location` input of the same\nprecision ([`UiLocationValue`]).",
           "type": "string",
           "const": "locationOnce"
         },
@@ -1194,6 +1194,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "transient": {
+          "description": "`command` only: the operation runs only once the host confirmed it\nwith the viewer through a host capability (the `operation` of a\n`paymentConfirmation` order). No declared action, bundle command or\nbackground call reaches it; clients read the set as the catalog's\n`transientOperations`.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3814,6 +3818,17 @@
             "null"
           ]
         },
+        "precision": {
+          "description": "location only, and required there: the precision of the fix it\ntakes. A `locationOnce` writing into it declares the same.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiLocationPrecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reference": {
           "description": "select and options only, instead of `choices`: the host reads the\nchoices with the viewer's own permission. Admin pages only. The value\nis checked for shape here; the plugin decides whether it exists.",
           "anyOf": [
@@ -3942,6 +3957,11 @@
           "description": "One side of an identity document captured by the host\n(`documentCapture`) and uploaded privately; value is exactly\n`{fileId}`. Its `side` says which.",
           "type": "string",
           "const": "document"
+        },
+        {
+          "description": "One position fix taken by the host (`locationOnce`) at the input's\n`precision`; value is exactly [`UiLocationValue`].",
+          "type": "string",
+          "const": "location"
         }
       ]
     },
