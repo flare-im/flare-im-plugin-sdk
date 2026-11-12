@@ -831,13 +831,22 @@
       ]
     },
     "NativeCapability": {
-      "type": "string",
-      "enum": [
-        "selectImage",
-        "selectFile",
-        "camera",
-        "microphone",
-        "clipboardWrite"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "selectImage",
+            "selectFile",
+            "camera",
+            "microphone",
+            "clipboardWrite"
+          ]
+        },
+        {
+          "description": "Host-owned verification. Secrets remain in an ephemeral host flow.",
+          "type": "string",
+          "const": "reauthenticate"
+        }
       ]
     },
     "OperationMode": {
@@ -1322,7 +1331,7 @@
           ]
         },
         "form": {
-          "description": "Ids of document inputs the host collects first (`0..=16`, operation\ntargets only); their validated values join the action input under their\nids, which must not repeat a declared input name.",
+          "description": "Ids of document inputs the host collects first (`0..=16`, operation or\ntransient reauthenticate targets); their validated values join the action input under their\nids, which must not repeat a declared input name.",
           "type": "array",
           "items": {
             "type": "string"
@@ -2341,6 +2350,17 @@
             "type": "string"
           }
         },
+        "scan": {
+          "description": "scan-handler only: the approved route, read-only resolver and pages.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiScanHandler"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "schema": {
           "$ref": "#/$defs/UiDocument"
         },
@@ -2408,6 +2428,11 @@
           "description": "An entry of the \"Me\" (account) screen, such as a wallet: its title,\ntranslations and target come from its document, which holds no fields,\nblocks or inputs and exactly one action targeting a `page`\ncontribution of the same plugin. `icon` and `order` place it; an\noptional `summary` names a `query` whose result gives a subtitle.",
           "type": "string",
           "const": "account-entry"
+        },
+        {
+          "description": "An exact, approved scan route resolved by this plugin's query.",
+          "type": "string",
+          "const": "scan-handler"
         }
       ]
     },
@@ -3040,6 +3065,16 @@
         "operation": {
           "description": "Wire operation declared by the plugin with `mode: \"query\"`.",
           "type": "string"
+        },
+        "refreshMs": {
+          "description": "Visible, idle pages may refresh this often. No input is submitted by a tick.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 60000,
+          "minimum": 3000
         }
       },
       "additionalProperties": false,
@@ -3219,6 +3254,49 @@
           "type": "string",
           "const": "cards"
         }
+      ]
+    },
+    "UiScanHandler": {
+      "type": "object",
+      "properties": {
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1
+        },
+        "resolve": {
+          "type": "string"
+        },
+        "routeKey": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,4}$"
+        },
+        "sources": {
+          "description": "Empty means every source. This narrows presentation, never authorization.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiScanSource"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "routeKey",
+        "resolve",
+        "pages"
+      ]
+    },
+    "UiScanSource": {
+      "type": "string",
+      "enum": [
+        "camera",
+        "album",
+        "link",
+        "chat",
+        "paste"
       ]
     },
     "UiShowResults": {

@@ -111,6 +111,7 @@ pub struct StaffCaller {
     grant_id: String,
     grant_revision: u64,
     configuration: Value,
+    reauthentication_proof: Option<std::sync::Arc<str>>,
     _admission: Option<VerifiedPluginStaff>,
 }
 impl StaffCaller {
@@ -119,6 +120,7 @@ impl StaffCaller {
             return Err(KitError::Denied);
         }
         Ok(Self {
+            reauthentication_proof: identity.reauthentication_proof().map(std::sync::Arc::from),
             tenant: identity.tenant_id.clone(),
             organization_id: identity.organization_id.clone(),
             staff: identity.staff_id.clone(),
@@ -135,6 +137,7 @@ impl StaffCaller {
     #[cfg(any(test, feature = "testing"))]
     pub fn unverified(tenant: &str, staff: &str, request_id: &str) -> Self {
         Self {
+            reauthentication_proof: None,
             tenant: tenant.into(),
             organization_id: None,
             staff: staff.into(),
@@ -158,6 +161,15 @@ impl StaffCaller {
     #[cfg(any(test, feature = "testing"))]
     pub fn with_configuration(mut self, configuration: Value) -> Self {
         self.configuration = configuration;
+        self
+    }
+    /// Opaque transport proof; never part of command input or a journal.
+    pub fn reauthentication_proof(&self) -> Option<&str> {
+        self.reauthentication_proof.as_deref()
+    }
+    #[cfg(any(test, feature = "testing"))]
+    pub fn with_test_reauthentication_proof(mut self, proof: &str) -> Self {
+        self.reauthentication_proof = Some(std::sync::Arc::from(proof));
         self
     }
     /// Catalog-projected owner of the application, never the employee membership.
@@ -201,5 +213,22 @@ impl StaffCaller {
     }
     pub fn configuration(&self) -> &Value {
         &self.configuration
+    }
+}
+
+#[cfg(test)]
+mod staff_proof_tests {
+    use super::*;
+    #[test]
+    fn staff_proof_stays_out_of_business_identity_and_is_absent_by_default() {
+        let caller = StaffCaller::unverified("tenant-a", "staff-1", "request-1");
+        assert_eq!(caller.reauthentication_proof(), None);
+        let caller = caller.with_test_reauthentication_proof("header.payload.signature");
+        assert_eq!(
+            caller.reauthentication_proof(),
+            Some("header.payload.signature")
+        );
+        assert_eq!(caller.actor(), "$staff:staff-1");
+        assert_eq!(caller.request_id(), "request-1");
     }
 }
