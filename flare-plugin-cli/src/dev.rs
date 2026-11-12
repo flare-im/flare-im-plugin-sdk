@@ -153,6 +153,9 @@ pub fn preview_report(source: &PluginSource, vocabulary: u32) -> Result<String> 
                     None => "upgrade placeholder".to_owned(),
                 }
             }
+            Selected::Unsupported(_) => {
+                "unsupported on this platform (a native capability the host withholds)".to_owned()
+            }
             Selected::Variant {
                 contribution: chosen,
                 ..

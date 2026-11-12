@@ -3982,7 +3982,7 @@
       ]
     },
     "UiMoneyInput": {
-      "description": "The amount rules of a `money` input. Exactly one of `currency` and\n`currencyPath`; the bounds are decimal strings, declared (`min`, `max`)\nor read from the data the document is resolved against (`minPath`,\n`maxPath`, such as a wallet balance), the read one taking the place of\nthe declared one when it holds a valid amount. A resolved input carries\nthe currency and bounds it read, and no paths.",
+      "description": "The amount rules of a `money` input. Exactly one of `currency` and\n`currencyPath`; the fraction digits are `scale`, or read from the data\n(`scalePath`, the exponent of the asset being paid, `0..=18`); the bounds\nare decimal strings, declared (`min`, `max`) or read from the data the\ndocument is resolved against (`minPath`, `maxPath`, such as a wallet\nbalance), the read one taking the place of the declared one when it\nholds a valid amount. A resolved input carries the currency, scale and\nbounds it read, and no paths; one whose `currencyPath` read nothing has\nno currency and accepts no value.",
       "type": "object",
       "properties": {
         "currency": {
@@ -4031,6 +4031,13 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "scalePath": {
+          "description": "Where the data holds the fraction digits (a number or digit string,\n`0..=18`); it takes the place of `scale` when it does.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false
@@ -4547,6 +4554,10 @@
           ],
           "format": "uint64",
           "minimum": 0
+        },
+        "unsupported": {
+          "description": "No build of this client shows it: every presentation needs a native\ncapability the host withholds on this platform\n([`UiRequires::withheld_by_host`]). Clients show it as\n`unsupported_platform`, never with an update offer, and do not list\nit as an entry. Never with `min_build`.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
