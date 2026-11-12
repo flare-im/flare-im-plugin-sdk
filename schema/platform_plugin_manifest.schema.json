@@ -1860,6 +1860,13 @@
                 "null"
               ]
             },
+            "timePath": {
+              "description": "Inside an entry: when it happened (epoch milliseconds, integer or digit\nstring), shown beside it in the viewer's time zone.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "userIdsPath": {
               "description": "Array of user ids aligned with the entries by position (a top-level\npath, such as `/lineUserIds` beside `/lines`). An entry without a user\nof its own (a string entry, or no value at `userPath`) takes the id at\nits position, when that is a valid user id.",
               "type": [
@@ -2170,6 +2177,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "groupByDay": {
+              "description": "Rows go under day headings (today, yesterday, a date) in the viewer's\ntime zone, by the first `time` column; consecutive rows of one day\nshare a heading, so the plugin sends them in time order. Requires a\n`time` column.",
+              "type": "boolean"
             },
             "hiddenWhen": {
               "description": "Not shown when any condition matches (`0..=4`). Unlike the row\nactions' conditions these read the page (the source result), not a row.",
@@ -2585,6 +2596,10 @@
                 "string",
                 "null"
               ]
+            },
+            "maskable": {
+              "description": "The viewer can hide the value (a balance on a shared screen): the kit\noffers an eye toggle and draws the hidden value as dots. Starts shown.",
+              "type": "boolean"
             },
             "required": {
               "description": "See [`UiBlock::is_required`].",
