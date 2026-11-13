@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "methods": {
+    "clipboard.write": {
+      "need": "clipboard",
+      "operation": false,
+      "since": 1
+    },
+    "diag.log": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "events.subscribe": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "host.capability": {
+      "need": "capability",
+      "operation": true,
+      "since": 1
+    },
+    "host.hello": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "media.read": {
+      "need": "media.read",
+      "operation": false,
+      "since": 1
+    },
+    "people.resolve": {
+      "need": "people.resolve",
+      "operation": false,
+      "since": 1
+    },
+    "plugin.command": {
+      "need": "plugin.command",
+      "operation": true,
+      "since": 1
+    },
+    "plugin.query": {
+      "need": "plugin.query",
+      "operation": true,
+      "since": 1
+    },
+    "storage.get": {
+      "need": "storage",
+      "operation": false,
+      "since": 1
+    },
+    "storage.keys": {
+      "need": "storage",
+      "operation": false,
+      "since": 1
+    },
+    "storage.remove": {
+      "need": "storage",
+      "operation": false,
+      "since": 1
+    },
+    "storage.set": {
+      "need": "storage",
+      "operation": false,
+      "since": 1
+    },
+    "ui.close": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "ui.confirm": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "ui.navigate": {
+      "need": "ui.navigate",
+      "operation": false,
+      "since": 1
+    },
+    "ui.openExternal": {
+      "need": "ui.openExternal",
+      "operation": false,
+      "since": 1
+    },
+    "ui.resize": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "ui.saveState": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "ui.setTitle": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "ui.toast": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    }
+  },
+  "events": [
+    "catalog.changed",
+    "entity.state",
+    "lifecycle.revoked",
+    "locale.changed",
+    "theme.changed",
+    "visibility.changed"
+  ],
+  "errorKeys": {
+    "cancelled": "plugin.bridge.cancelled",
+    "gesture_required": "plugin.bridge.gestureRequired",
+    "internal": "plugin.bridge.internal",
+    "invalid_envelope": "plugin.bridge.invalidEnvelope",
+    "invalid_params": "plugin.bridge.invalidParams",
+    "method_not_found": "plugin.bridge.methodNotFound",
+    "not_found": "plugin.bridge.notFound",
+    "not_ready": "plugin.bridge.notReady",
+    "operation_failed": "plugin.bridge.operationFailed",
+    "payload_too_large": "plugin.bridge.payloadTooLarge",
+    "permission_denied": "plugin.bridge.permissionDenied",
+    "quota_exceeded": "plugin.bridge.quotaExceeded",
+    "rate_limited": "plugin.bridge.rateLimited",
+    "revoked": "plugin.bridge.revoked",
+    "timeout": "plugin.bridge.timeout",
+    "unavailable": "plugin.bridge.unavailable",
+    "unsupported_bridge": "plugin.bridge.unsupportedBridge"
+  }
+}
