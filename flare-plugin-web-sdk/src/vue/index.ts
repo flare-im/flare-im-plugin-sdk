@@ -264,7 +264,7 @@ export const FlareSegmented = defineComponent({
 });
 
 function useFlareOptional(): Partial<FlareContext> {
-  return inject(FLARE_CONTEXT, {});
+  return inject(FLARE_CONTEXT, null) ?? {};
 }
 
 /** For `app.config.compilerOptions` or the Vue plugin's `template.compilerOptions`. */

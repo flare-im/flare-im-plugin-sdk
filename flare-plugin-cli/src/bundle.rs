@@ -67,9 +67,12 @@ impl Verified {
     }
 }
 
+/// Bundle files by bundle path.
+type BundleFiles = BTreeMap<String, Vec<u8>>;
+
 /// Every file under `dir` by bundle path. `bundle.json` is returned separately. Only `.DS_Store`
 /// is skipped; anything else the protocol refuses (hidden files, uppercase, `.map`) fails.
-fn read_dir(dir: &Path) -> Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+fn read_dir(dir: &Path) -> Result<(Vec<u8>, BundleFiles)> {
     fn walk(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
         for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
             let entry = entry?;

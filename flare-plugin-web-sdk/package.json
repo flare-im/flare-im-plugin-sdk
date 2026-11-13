@@ -20,11 +20,11 @@
     "./theme.css": "./src/theme.gen.css",
     "./components.css": "./src/components/components.css",
     "./vite": {
-      "types": "./vite-preset/index.d.ts",
+      "types": "./vite-preset/index.d.mts",
       "default": "./vite-preset/index.mjs"
     },
     "./dev-host": {
-      "types": "./dev-host/index.d.ts",
+      "types": "./dev-host/index.d.mts",
       "default": "./dev-host/index.mjs"
     }
   },

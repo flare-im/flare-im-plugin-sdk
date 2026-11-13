@@ -155,7 +155,7 @@ describe("requests", () => {
     const { host, client } = await connected();
     const result = client.plugin.query("task.secret");
     host.fail(host.last("plugin.query").id!, { code: "permission_denied", messageKey: "plugin.bridge.permissionDenied" });
-    const error = await result.catch((e) => e);
+    const error = (await result.catch((e: unknown) => e)) as FlareBridgeError;
     expect(error).toBeInstanceOf(FlareBridgeError);
     expect(error.code).toBe("permission_denied");
     expect(error.messageKey).toBe("plugin.bridge.permissionDenied");

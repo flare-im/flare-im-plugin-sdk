@@ -17,8 +17,9 @@ describe("theme", () => {
     expect(DARK_THEME_VARIABLES["--flare-color-bg-primary"]).toBeDefined();
     expect(DARK_THEME_VARIABLES["--flare-color-bg-primary"]).not.toBe(LIGHT_THEME_VARIABLES["--flare-color-bg-primary"]);
     for (const name of Object.keys(DARK_THEME_VARIABLES)) expect(LIGHT_THEME_VARIABLES).toHaveProperty(name);
-    // Product groups stay in the kit.
-    expect(Object.keys(LIGHT_THEME_VARIABLES).some((n) => n.includes("red-packet") || n.includes("message-"))).toBe(false);
+    // Product color groups (red packets, message bubbles) stay in the kit; the type scale's
+    // message style and the bubble radius are scales and are exported.
+    expect(Object.keys(LIGHT_THEME_VARIABLES).some((n) => /red-packet|--flare-color-message-/.test(n))).toBe(false);
   });
 
   it("lays host tokens over the mode and drops unsafe values", () => {

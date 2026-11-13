@@ -11,5 +11,6 @@
     "allowJs": false,
     "types": ["vite/client"]
   },
-  "include": ["src", "test", "vite-preset/*.d.ts", "dev-host/*.d.ts"]
+  "include": ["src", "test", "vite-preset/*.d.mts", "dev-host/*.d.mts"],
+  "exclude": ["test/fixtures"]
 }
