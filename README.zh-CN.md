@@ -40,7 +40,8 @@ cargo install --path flare-plugin-cli
 - 限制：压缩后 10 MiB、解开 20 MiB、512 个文件、单个 4 MiB；路径小写；类型只有入口 html、js、css、json、woff2、png、svg、webp。入口不能有内联或外部脚本、事件属性和 `javascript:` 地址。预设遇到 `eval`、`new Function` 或外部 `import()` 时构建失败。
 - 在 Manifest 的 `clientExtensions.webBundles` 里声明包，并由一个贡献变体打开它，后面跟一个声明式的后备变体。`flare-plugin bundle pack` 填摘要和大小。
 - 平台人员上传 `.fwb`，另一位审核员批准后租户才能申请这个版本。撤回会关闭已经打开的页面，对这个版本是最终的。
-- 宿主从 Web 端 Chromium 111、Firefox 115、Safari 16，Android System WebView 111 和 iOS 16 起提供 Web 包；更旧的宿主和关闭了 Web 包的部署拿到声明式变体。
+- 宿主从 Web 端 Chromium 111、Firefox 115、Safari 16，Android System WebView 111 和 iOS 16 起提供 Web 包；更旧的宿主和关闭了 Web 包的部署拿到声明式变体。页面先读声明式页面，回答带 `bundle: true` 时才切到 Web 包，打不开就留在声明式页面。
+- `client.media.read(fileId)` 返回 `{url: "blob:…", contentType, size}`：宿主经桥回最大 4 MiB（`MAX_BRIDGE_MEDIA_BYTES`）的 `data:` 地址，SDK 转成 `blob:` 地址；用完调 `URL.revokeObjectURL`，`mediaBlob(result)` 取 Blob。
 
 [包 schema](schema/plugin_web_bundle.schema.json) 和[桥 schema](schema/plugin_bridge.schema.json) 由 `flare-plugin-protocol` 生成；协议变了之后在 `flare-plugin-web-sdk` 里运行 `npm run gen`。
 
