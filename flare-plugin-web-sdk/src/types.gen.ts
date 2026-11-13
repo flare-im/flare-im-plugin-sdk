@@ -166,7 +166,11 @@ export interface MediaReadParams {
 export interface MediaReadResult {
   contentType?: string | null;
   size?: number | null;
-  /** A `blob:` address. */
+  /**
+   * The file as a `data:` address from the host, at most 4 MiB (the
+   * bundle file limit); the plugin web SDK hands the bundle a `blob:`
+   * address made from it.
+   */
   url: string;
 }
 

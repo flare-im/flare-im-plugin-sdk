@@ -41,6 +41,8 @@ export const MAX_BRIDGE_SAVED_STATE_BYTES = 64 * 1024;
 export const MAX_BRIDGE_CLIPBOARD_BYTES = 16 * 1024;
 export const MAX_BRIDGE_MESSAGE_BYTES = 512;
 export const MAX_BRIDGE_DIAG_BYTES = 1024;
+/** The largest file `media.read` hands a bundle: the bundle file limit (flare_plugin_protocol::bundle). */
+export const MAX_BRIDGE_MEDIA_BYTES = 4 * 1024 * 1024;
 
 /** Default wait for an answer. */
 export const DEFAULT_TIMEOUT_MS = 15_000;
@@ -403,7 +405,12 @@ export class FlareBridgeClient {
   };
 
   readonly media = {
-    read: (fileId: string): Promise<MediaReadResult> => this.request("media.read", { fileId }),
+    /**
+     * A private file of this plugin as a `blob:` address (with its type and size). The host answers a `data:`
+     * address; it becomes a Blob here, bounded by {@link MAX_BRIDGE_MEDIA_BYTES}. Revoke the address with
+     * `URL.revokeObjectURL` once it is no longer shown.
+     */
+    read: async (fileId: string): Promise<MediaReadResult> => mediaBlob(await this.request("media.read", { fileId })),
   };
 
   readonly storage = {
@@ -446,6 +453,37 @@ export function isHttpsUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+const DATA_URL = /^data:([a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+)?((?:;[a-z0-9-]+=[^;,]*)*);base64,([A-Za-z0-9+/]*={0,2})$/i;
+
+/**
+ * `media.read`'s answer as the bundle gets it: a host's `data:` address decoded into a Blob (at most
+ * {@link MAX_BRIDGE_MEDIA_BYTES}) and handed out as a `blob:` address; a `blob:` address passes as it is. Anything
+ * else, or a malformed or oversized `data:` address, is refused without reading further.
+ */
+export function mediaBlob(result: MediaReadResult | null | undefined): MediaReadResult {
+  const url = typeof result?.url === "string" ? result.url : "";
+  if (url.startsWith("blob:")) return result as MediaReadResult;
+  if (!url.startsWith("data:")) throw new FlareBridgeError("internal", { method: "media.read" });
+  // Base64 is 4 characters for 3 bytes; the header is short. Check the length before decoding anything.
+  if (url.length > Math.ceil(MAX_BRIDGE_MEDIA_BYTES / 3) * 4 + 256) {
+    throw new FlareBridgeError("payload_too_large", { method: "media.read" });
+  }
+  const match = DATA_URL.exec(url);
+  if (!match) throw new FlareBridgeError("internal", { method: "media.read" });
+  let binary: string;
+  try {
+    binary = atob(match[3] ?? "");
+  } catch {
+    throw new FlareBridgeError("internal", { method: "media.read" });
+  }
+  if (binary.length > MAX_BRIDGE_MEDIA_BYTES) throw new FlareBridgeError("payload_too_large", { method: "media.read" });
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const contentType = (match[1] ?? result?.contentType ?? "application/octet-stream").toLowerCase();
+  const blob = new Blob([bytes], { type: contentType });
+  return { url: URL.createObjectURL(blob), contentType, size: bytes.length };
 }
 
 /** Connects to the host this page runs in and performs the handshake. */

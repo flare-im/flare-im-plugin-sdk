@@ -558,7 +558,7 @@
           ]
         },
         "url": {
-          "description": "A `blob:` address.",
+          "description": "The file as a `data:` address from the host, at most 4 MiB (the\nbundle file limit); the plugin web SDK hands the bundle a `blob:`\naddress made from it.",
           "type": "string"
         }
       },

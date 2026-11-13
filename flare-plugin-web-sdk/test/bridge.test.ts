@@ -5,10 +5,12 @@ import {
   FlareBridgeClient,
   FlareBridgeError,
   MAX_BRIDGE_ENVELOPE_BYTES,
+  MAX_BRIDGE_MEDIA_BYTES,
   connect,
   detectTransport,
   errorFromWire,
   isBridgeError,
+  mediaBlob,
   type BridgeEnvelope,
   type BridgeTransport,
   type HelloResult,
@@ -231,6 +233,33 @@ describe("requests", () => {
       throw new Error("gone");
     };
     await expect(client.ui.setTitle("x")).rejects.toMatchObject({ code: "unavailable" });
+  });
+});
+
+describe("media.read", () => {
+  it("turns the host's data: address into a blob: address of the same bytes", async () => {
+    const read = mediaBlob({ url: "data:image/png;base64,iVBORw0K", contentType: "image/png", size: 6 });
+    expect(read.url.startsWith("blob:")).toBe(true);
+    expect(read.contentType).toBe("image/png");
+    expect(read.size).toBe(6);
+    URL.revokeObjectURL(read.url);
+  });
+
+  it("passes a blob: address through and refuses anything else", () => {
+    expect(mediaBlob({ url: "blob:null/1" }).url).toBe("blob:null/1");
+    expect(() => mediaBlob({ url: "https://example.com/a.png" })).toThrow(FlareBridgeError);
+    expect(() => mediaBlob({ url: "data:image/png,plain" })).toThrow(FlareBridgeError);
+    expect(() => mediaBlob(null)).toThrow(FlareBridgeError);
+  });
+
+  it("refuses an answer over the bound before decoding it", () => {
+    const big = "data:application/octet-stream;base64," + "A".repeat(Math.ceil(MAX_BRIDGE_MEDIA_BYTES / 3) * 4 + 1024);
+    try {
+      mediaBlob({ url: big });
+      throw new Error("accepted");
+    } catch (error) {
+      expect((error as FlareBridgeError).code).toBe("payload_too_large");
+    }
   });
 });
 
