@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BundleManifest",
+  "description": "`bundle.json`: what the bundle opens, the bridge it speaks and what of the\nbridge and the plugin it asks for.",
+  "type": "object",
+  "properties": {
+    "bridge": {
+      "description": "The bridge version it speaks at least; the declaration's.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "capabilities": {
+      "description": "Host capabilities it starts with `host.capability`: a subset of the\nmanifest's `clientExtensions.nativeCapabilities`.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/NativeCapability"
+      },
+      "uniqueItems": true
+    },
+    "entry": {
+      "description": "The entry document, the only HTML file (default `index.html`).",
+      "type": "string",
+      "default": "index.html"
+    },
+    "id": {
+      "description": "The declaration's id.",
+      "type": "string"
+    },
+    "locales": {
+      "description": "Locales it ships texts for (`zh-CN`, `en`).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32
+    },
+    "operations": {
+      "description": "Wire ids of the plugin operations it calls: user operations of the\nmanifest, never transient ones.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "uniqueItems": true
+    },
+    "permissions": {
+      "description": "Bridge permissions it asks for; the tenant approves them.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BridgePermission"
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "bridge"
+  ],
+  "$defs": {
+    "BridgePermission": {
+      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "type": "string",
+      "enum": [
+        "plugin.query",
+        "plugin.command",
+        "ui.navigate",
+        "ui.openExternal",
+        "people.resolve",
+        "media.read",
+        "storage",
+        "clipboard"
+      ]
+    },
+    "NativeCapability": {
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "selectImage",
+            "selectFile",
+            "camera",
+            "microphone",
+            "clipboardWrite"
+          ]
+        },
+        {
+          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
+          "type": "string",
+          "const": "paymentConfirmation"
+        },
+        {
+          "description": "The host frames, compresses and strips an identity document photo,\nuploads it privately and writes `{fileId}` into a `document` input.",
+          "type": "string",
+          "const": "documentCapture"
+        },
+        {
+          "description": "One position fix, confirmed by the viewer each time, truncated to the\ndeclared precision and written into a `location` input of the same\nprecision ([`UiLocationValue`]).",
+          "type": "string",
+          "const": "locationOnce"
+        },
+        {
+          "description": "A host-held audio/video session; signalling goes through plugin\noperations.",
+          "type": "string",
+          "const": "rtcSession"
+        }
+      ]
+    }
+  }
+}

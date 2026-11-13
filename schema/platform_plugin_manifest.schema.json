@@ -684,6 +684,20 @@
         "kit:chart.timeseries"
       ]
     },
+    "BridgePermission": {
+      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "type": "string",
+      "enum": [
+        "plugin.query",
+        "plugin.command",
+        "ui.navigate",
+        "ui.openExternal",
+        "people.resolve",
+        "media.read",
+        "storage",
+        "clipboard"
+      ]
+    },
     "Capability": {
       "type": "object",
       "properties": {
@@ -726,6 +740,14 @@
           "items": {
             "$ref": "#/$defs/ClientPlatform"
           }
+        },
+        "webBundles": {
+          "description": "Web bundles (L3) of this version, at most\n[`crate::bundle::MAX_WEB_BUNDLES`]: the manifest signs each one's\ndigest (D-08). In the client catalog Core lists only the bundles a\nselected variant opens, with their addresses and approved bridge\npermissions.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebBundleDecl"
+          },
+          "maxItems": 8
         }
       },
       "additionalProperties": false
@@ -4659,6 +4681,67 @@
         "retain",
         "export-then-retain",
         "delete-by-request"
+      ]
+    },
+    "WebBundleDecl": {
+      "description": "A web bundle of a plugin version: in the manifest\n(`clientExtensions.webBundles`) its identity, digest, size and bridge;\nin the client catalog also where to fetch it and what the tenant granted\n(`urls`, `files`, `permissions`, set by Core only).",
+      "type": "object",
+      "properties": {
+        "bridge": {
+          "description": "The bridge version the bundle speaks at least, `1..=BRIDGE_VERSION`;\nequal to `bundle.json`'s.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "digitalGoods": {
+          "description": "The bundle sells digital goods or services: Core never selects it for\na client under App Store rules (no in-app purchase capability yet).",
+          "type": "boolean"
+        },
+        "files": {
+          "description": "Catalog only, Web and Tauri: `https` base address (ending in `/`) of\nthe unpacked files, a file at `<files><path>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "`[a-z0-9][a-z0-9-]{0,63}`, what [`crate::ui::UiBundleRef::id`] names.",
+          "type": "string"
+        },
+        "permissions": {
+          "description": "Catalog only: the bridge permissions the tenant approved for this\nbundle. Absent grants none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BridgePermission"
+          },
+          "uniqueItems": true
+        },
+        "sha256": {
+          "description": "SHA-256 of the `.fwb` file, 64 lowercase hex digits.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "description": "Bytes of the `.fwb` file, at most [`MAX_WEB_BUNDLE_BYTES`].",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "urls": {
+          "description": "Catalog only: `https` addresses of the `.fwb` file on the tenant's\nmirrors, in failover order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "sha256",
+        "size",
+        "bridge"
       ]
     }
   }

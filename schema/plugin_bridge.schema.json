@@ -1,0 +1,1193 @@
+{
+  "$defs": {
+    "BridgeConversation": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "description": "`single`, `group`, ... as the host names conversation types.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "BridgeError": {
+      "additionalProperties": false,
+      "description": "The error of a failed response.",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/BridgeErrorCode"
+        },
+        "messageKey": {
+          "description": "The kit string a bundle may show ([`BridgeErrorCode::message_key`]).",
+          "type": "string"
+        },
+        "pluginCode": {
+          "description": "`operation_failed` only: the error code the plugin returned, when it\nis one of its own (`[A-Za-z0-9_.-]{1,64}`). Never a Core error text.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "messageKey"
+      ],
+      "type": "object"
+    },
+    "BridgeErrorCode": {
+      "description": "The fixed error codes of the bridge.",
+      "oneOf": [
+        {
+          "const": "invalid_envelope",
+          "description": "Not JSON, unknown fields, or the wrong fields for its type.",
+          "type": "string"
+        },
+        {
+          "const": "unsupported_bridge",
+          "description": "The envelope's bridge is above the host's.",
+          "type": "string"
+        },
+        {
+          "const": "not_ready",
+          "description": "A request before `host.hello`.",
+          "type": "string"
+        },
+        {
+          "const": "method_not_found",
+          "description": "No such method in the envelope's bridge version.",
+          "type": "string"
+        },
+        {
+          "const": "invalid_params",
+          "description": "Parameters of the wrong shape or out of bounds.",
+          "type": "string"
+        },
+        {
+          "const": "payload_too_large",
+          "description": "The envelope or the operation input is too large.",
+          "type": "string"
+        },
+        {
+          "const": "permission_denied",
+          "description": "The bridge permission, operation or capability is not granted (not\nin `bundle.json`, not approved by the tenant, not authorized by the\ncatalog, or a transient operation).",
+          "type": "string"
+        },
+        {
+          "const": "rate_limited",
+          "description": "Over [`BRIDGE_REQUESTS_PER_SECOND`] or\n[`BRIDGE_CONCURRENT_OPERATIONS`].",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "description": "The viewer declined (a confirmation, a capability, an external link).",
+          "type": "string"
+        },
+        {
+          "const": "gesture_required",
+          "description": "`clipboard.write` without a recent user gesture.",
+          "type": "string"
+        },
+        {
+          "const": "quota_exceeded",
+          "description": "`storage` is full for this plugin and user.",
+          "type": "string"
+        },
+        {
+          "const": "not_found",
+          "description": "The file, user or page does not exist or is not visible to the caller.",
+          "type": "string"
+        },
+        {
+          "const": "unavailable",
+          "description": "The host cannot do it here (`ui.resize` outside a sheet, a capability\nthis host lacks, offline).",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
+          "description": "The call did not answer in time; a command's result is unknown.",
+          "type": "string"
+        },
+        {
+          "const": "operation_failed",
+          "description": "The plugin answered with an error.",
+          "type": "string"
+        },
+        {
+          "const": "revoked",
+          "description": "The bundle was withdrawn or the plugin disabled; the host closes it.",
+          "type": "string"
+        },
+        {
+          "const": "internal",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    },
+    "BridgeEvent": {
+      "description": "Event topics.",
+      "oneOf": [
+        {
+          "const": "theme.changed",
+          "description": "[`BridgeTheme`].",
+          "type": "string"
+        },
+        {
+          "const": "locale.changed",
+          "description": "[`LocaleChangedPayload`].",
+          "type": "string"
+        },
+        {
+          "const": "visibility.changed",
+          "description": "[`VisibilityChangedPayload`].",
+          "type": "string"
+        },
+        {
+          "const": "catalog.changed",
+          "description": "`{}`: the plugin's catalog entry changed; re-read what depends on it.",
+          "type": "string"
+        },
+        {
+          "const": "lifecycle.revoked",
+          "description": "[`LifecycleRevokedPayload`]; always delivered, subscribed or not. The\nhost closes the bundle right after.",
+          "type": "string"
+        },
+        {
+          "const": "entity.state",
+          "description": "[`EntityStatePayload`]: shared state of one of this plugin's entities.",
+          "type": "string"
+        }
+      ]
+    },
+    "BridgeGrant": {
+      "additionalProperties": false,
+      "description": "What an open bundle may do: `bundle.json` intersected with what the\ntenant approved and the catalog authorizes. The engine builds it once per\nopening ([`Self::new`]) and checks every request with it\n([`Self::authorize`]); hosts do not repeat the check.",
+      "properties": {
+        "capabilities": {
+          "description": "`bundle.json` capabilities ∩ the catalog's `nativeCapabilities` ∩\nwhat the host offers.",
+          "items": {
+            "$ref": "#/$defs/NativeCapability"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "operations": {
+          "description": "`bundle.json` operations ∩ the catalog's `operations`, without the\ncatalog's `transientOperations`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "permissions": {
+          "description": "`bundle.json` permissions ∩ the catalog entry's approved permissions.",
+          "items": {
+            "$ref": "#/$defs/BridgePermission"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "queryOperations": {
+          "description": "[`Self::operations`] ∩ the catalog's `queryOperations`: what\n`plugin.query` may call.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "permissions",
+        "operations",
+        "queryOperations",
+        "capabilities"
+      ],
+      "type": "object"
+    },
+    "BridgeMessageType": {
+      "description": "`type` of an envelope.",
+      "oneOf": [
+        {
+          "const": "request",
+          "description": "Bundle to host, with `id`, `method` and `params`.",
+          "type": "string"
+        },
+        {
+          "const": "response",
+          "description": "Host to bundle, with the request's `id` and `result` or `error`.",
+          "type": "string"
+        },
+        {
+          "const": "event",
+          "description": "Host to bundle, with `event` and `payload`.",
+          "type": "string"
+        }
+      ]
+    },
+    "BridgePermission": {
+      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "enum": [
+        "plugin.query",
+        "plugin.command",
+        "ui.navigate",
+        "ui.openExternal",
+        "people.resolve",
+        "media.read",
+        "storage",
+        "clipboard"
+      ],
+      "type": "string"
+    },
+    "BridgePerson": {
+      "additionalProperties": false,
+      "properties": {
+        "avatar": {
+          "description": "A `blob:` address.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName"
+      ],
+      "type": "object"
+    },
+    "BridgePresentation": {
+      "description": "Where the bundle is shown (design 8.9).",
+      "oneOf": [
+        {
+          "const": "page",
+          "description": "A page.",
+          "type": "string"
+        },
+        {
+          "const": "detail",
+          "description": "A card's detail, in a sheet.",
+          "type": "string"
+        },
+        {
+          "const": "composerForm",
+          "description": "A composer form: `ui.close` carries the operation result.",
+          "type": "string"
+        }
+      ]
+    },
+    "BridgeTheme": {
+      "additionalProperties": false,
+      "description": "The host theme: its mode and the kit tokens the SDK maps to CSS\nvariables (name to CSS value).",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/BridgeThemeMode"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "type": "object"
+    },
+    "BridgeThemeMode": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
+    "ClipboardWriteParams": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "DiagLevel": {
+      "enum": [
+        "debug",
+        "info",
+        "warn",
+        "error"
+      ],
+      "type": "string"
+    },
+    "DiagLogParams": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/DiagLevel"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "message"
+      ],
+      "type": "object"
+    },
+    "EntityStatePayload": {
+      "additionalProperties": false,
+      "description": "`entity.state` payload: the shared state Core relays for an entity of\nthis plugin ([`crate::state::SharedState`]).",
+      "properties": {
+        "entity": {
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entity",
+        "version",
+        "values"
+      ],
+      "type": "object"
+    },
+    "EventsSubscribeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "items": {
+            "$ref": "#/$defs/BridgeEvent"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "topics"
+      ],
+      "type": "object"
+    },
+    "HelloParams": {
+      "additionalProperties": false,
+      "description": "`host.hello` parameters.",
+      "properties": {
+        "sdk": {
+          "description": "The SDK and its version (`plugin-web-sdk/1.0.0`), for diagnostics.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "HelloResult": {
+      "additionalProperties": false,
+      "description": "`host.hello` result: the context of this opening.",
+      "properties": {
+        "arguments": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Page arguments, or the card payload of a detail.",
+          "type": "object"
+        },
+        "bridge": {
+          "description": "The bridge the host speaks.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capabilities": {
+          "default": [],
+          "description": "The granted capabilities ([`BridgeGrant::capabilities`]).",
+          "items": {
+            "$ref": "#/$defs/NativeCapability"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "contributionId": {
+          "type": "string"
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BridgeConversation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "locale": {
+          "type": "string"
+        },
+        "permissions": {
+          "description": "The granted permissions ([`BridgeGrant::permissions`]).",
+          "items": {
+            "$ref": "#/$defs/BridgePermission"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "pluginId": {
+          "type": "string"
+        },
+        "presentation": {
+          "$ref": "#/$defs/BridgePresentation"
+        },
+        "route": {
+          "description": "The route opened ([`crate::ui::UiBundleRef::route`]).",
+          "type": "string"
+        },
+        "savedState": {
+          "description": "What the bundle saved with `ui.saveState` before the host destroyed\nit in the background."
+        },
+        "theme": {
+          "$ref": "#/$defs/BridgeTheme"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bridge",
+        "pluginId",
+        "version",
+        "contributionId",
+        "route",
+        "locale",
+        "theme",
+        "presentation",
+        "permissions"
+      ],
+      "type": "object"
+    },
+    "HostCapabilityParams": {
+      "additionalProperties": false,
+      "description": "`host.capability` parameters: the capability and its parameters as a\ndeclarative action gives them ([`crate::ui::NativeParams`]).",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/NativeCapability"
+        },
+        "params": true
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "LifecycleRevokedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/RevokeReason"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "LocaleChangedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "locale": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "locale"
+      ],
+      "type": "object"
+    },
+    "MediaReadParams": {
+      "additionalProperties": false,
+      "properties": {
+        "fileId": {
+          "description": "A file the plugin uploaded privately.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileId"
+      ],
+      "type": "object"
+    },
+    "MediaReadResult": {
+      "additionalProperties": false,
+      "properties": {
+        "contentType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "A `blob:` address.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "NativeCapability": {
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "oneOf": [
+        {
+          "enum": [
+            "selectImage",
+            "selectFile",
+            "camera",
+            "microphone",
+            "clipboardWrite"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "paymentConfirmation",
+          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
+          "type": "string"
+        },
+        {
+          "const": "documentCapture",
+          "description": "The host frames, compresses and strips an identity document photo,\nuploads it privately and writes `{fileId}` into a `document` input.",
+          "type": "string"
+        },
+        {
+          "const": "locationOnce",
+          "description": "One position fix, confirmed by the viewer each time, truncated to the\ndeclared precision and written into a `location` input of the same\nprecision ([`UiLocationValue`]).",
+          "type": "string"
+        },
+        {
+          "const": "rtcSession",
+          "description": "A host-held audio/video session; signalling goes through plugin\noperations.",
+          "type": "string"
+        }
+      ]
+    },
+    "PeopleResolveParams": {
+      "additionalProperties": false,
+      "properties": {
+        "userIds": {
+          "description": "At most [`MAX_BRIDGE_PEOPLE`].",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "userIds"
+      ],
+      "type": "object"
+    },
+    "PeopleResolveResult": {
+      "additionalProperties": false,
+      "description": "`people.resolve` result: the users the caller may see, others left out.",
+      "properties": {
+        "people": {
+          "items": {
+            "$ref": "#/$defs/BridgePerson"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "people"
+      ],
+      "type": "object"
+    },
+    "PluginCommandParams": {
+      "additionalProperties": false,
+      "description": "`plugin.command` parameters.",
+      "properties": {
+        "commandId": {
+          "description": "The id of an earlier attempt whose result is unknown, to recover it\nfrom the host's command log; new commands leave it out and the host\ngenerates one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input": {
+          "default": {}
+        },
+        "operation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "type": "object"
+    },
+    "PluginOperationResult": {
+      "additionalProperties": false,
+      "description": "`plugin.query` and `plugin.command` result.",
+      "properties": {
+        "commandId": {
+          "description": "Commands: the id the host logged the command under.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "description": "The operation's `data`. A `data.message` of a command is posted by\nthe host as for a declarative action."
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "PluginQueryParams": {
+      "additionalProperties": false,
+      "description": "`plugin.query` parameters.",
+      "properties": {
+        "input": {
+          "default": {},
+          "description": "An object, at most [`MAX_UI_ACTION_INPUT_BYTES`] serialized."
+        },
+        "operation": {
+          "description": "Wire id of a query operation of the plugin.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "type": "object"
+    },
+    "RevokeReason": {
+      "oneOf": [
+        {
+          "const": "withdrawn",
+          "description": "The platform withdrew the bundle.",
+          "type": "string"
+        },
+        {
+          "const": "suspended",
+          "description": "The platform suspended the plugin.",
+          "type": "string"
+        },
+        {
+          "const": "disabled",
+          "description": "The tenant disabled or uninstalled the plugin.",
+          "type": "string"
+        },
+        {
+          "const": "replaced",
+          "description": "The catalog no longer selects this bundle for the contribution (a\nversion change, L3 turned off).",
+          "type": "string"
+        }
+      ]
+    },
+    "StorageGetResult": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "`null` when the key is not set."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "StorageKeyParams": {
+      "additionalProperties": false,
+      "description": "`storage.get` and `storage.remove` parameters.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "StorageKeysParams": {
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "StorageKeysResult": {
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "type": "object"
+    },
+    "StorageSetParams": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "description": "At most [`MAX_BRIDGE_STORAGE_VALUE_BYTES`] serialized."
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
+    "UiCloseParams": {
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "description": "A composer form: the operation result whose `data.message` the host\nposts. Ignored elsewhere."
+        }
+      },
+      "type": "object"
+    },
+    "UiConfirmParams": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "destructive": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "UiConfirmResult": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "confirmed"
+      ],
+      "type": "object"
+    },
+    "UiNavigateParams": {
+      "additionalProperties": false,
+      "description": "`ui.navigate` parameters: exactly one of `page` and `bundleRoute`.",
+      "properties": {
+        "arguments": {
+          "additionalProperties": true,
+          "description": "Page arguments.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "bundleRoute": {
+          "description": "A route of this bundle.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "description": "A page contribution id of this plugin.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "UiOpenExternalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "`https` only ([`is_https_url`]); the host asks the viewer first and\nopens the system browser (D-13).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "UiResizeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "description": "CSS pixels, `1..=MAX_BRIDGE_RESIZE_HEIGHT`; sheets only.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "height"
+      ],
+      "type": "object"
+    },
+    "UiSaveStateParams": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "description": "At most [`MAX_BRIDGE_SAVED_STATE_BYTES`] serialized; returned in the\nnext `host.hello` of the same opening."
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "UiSetTitleParams": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "UiToastKind": {
+      "enum": [
+        "info",
+        "success",
+        "error"
+      ],
+      "type": "string"
+    },
+    "UiToastParams": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/UiToastKind",
+          "default": "info"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "VisibilityChangedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "visible"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One bridge message. Which fields a message has depends on its `type`\n([`Self::validate`]); `method` and `event` stay strings so an unknown one\ngets an answer rather than a parse failure.",
+  "properties": {
+    "bridge": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BridgeError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Failed response."
+    },
+    "event": {
+      "description": "Event: the topic's wire name ([`BridgeEvent`]).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "description": "Request and response: `[A-Za-z0-9_.:-]{1,64}`, chosen by the bundle.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "method": {
+      "description": "Request: the method's wire name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "params": {
+      "description": "Request: the method's parameters, an object (absent reads as `{}`)."
+    },
+    "payload": {
+      "description": "Event: the topic's payload."
+    },
+    "result": {
+      "description": "Successful response."
+    },
+    "type": {
+      "$ref": "#/$defs/BridgeMessageType"
+    }
+  },
+  "required": [
+    "bridge",
+    "type"
+  ],
+  "title": "BridgeEnvelope",
+  "type": "object",
+  "x-flare-bridge-error-keys": {
+    "cancelled": "plugin.bridge.cancelled",
+    "gesture_required": "plugin.bridge.gestureRequired",
+    "internal": "plugin.bridge.internal",
+    "invalid_envelope": "plugin.bridge.invalidEnvelope",
+    "invalid_params": "plugin.bridge.invalidParams",
+    "method_not_found": "plugin.bridge.methodNotFound",
+    "not_found": "plugin.bridge.notFound",
+    "not_ready": "plugin.bridge.notReady",
+    "operation_failed": "plugin.bridge.operationFailed",
+    "payload_too_large": "plugin.bridge.payloadTooLarge",
+    "permission_denied": "plugin.bridge.permissionDenied",
+    "quota_exceeded": "plugin.bridge.quotaExceeded",
+    "rate_limited": "plugin.bridge.rateLimited",
+    "revoked": "plugin.bridge.revoked",
+    "timeout": "plugin.bridge.timeout",
+    "unavailable": "plugin.bridge.unavailable",
+    "unsupported_bridge": "plugin.bridge.unsupportedBridge"
+  },
+  "x-flare-bridge-events": {
+    "catalog.changed": null,
+    "entity.state": "EntityStatePayload",
+    "lifecycle.revoked": "LifecycleRevokedPayload",
+    "locale.changed": "LocaleChangedPayload",
+    "theme.changed": "BridgeTheme",
+    "visibility.changed": "VisibilityChangedPayload"
+  },
+  "x-flare-bridge-methods": {
+    "clipboard.write": {
+      "operation": false,
+      "params": "ClipboardWriteParams",
+      "permission": "clipboard",
+      "result": null,
+      "since": 1
+    },
+    "diag.log": {
+      "operation": false,
+      "params": "DiagLogParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "events.subscribe": {
+      "operation": false,
+      "params": "EventsSubscribeParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "host.capability": {
+      "operation": true,
+      "params": "HostCapabilityParams",
+      "permission": "capability",
+      "result": null,
+      "since": 1
+    },
+    "host.hello": {
+      "operation": false,
+      "params": "HelloParams",
+      "permission": null,
+      "result": "HelloResult",
+      "since": 1
+    },
+    "media.read": {
+      "operation": false,
+      "params": "MediaReadParams",
+      "permission": "media.read",
+      "result": "MediaReadResult",
+      "since": 1
+    },
+    "people.resolve": {
+      "operation": false,
+      "params": "PeopleResolveParams",
+      "permission": "people.resolve",
+      "result": "PeopleResolveResult",
+      "since": 1
+    },
+    "plugin.command": {
+      "operation": true,
+      "params": "PluginCommandParams",
+      "permission": "plugin.command",
+      "result": "PluginOperationResult",
+      "since": 1
+    },
+    "plugin.query": {
+      "operation": true,
+      "params": "PluginQueryParams",
+      "permission": "plugin.query",
+      "result": "PluginOperationResult",
+      "since": 1
+    },
+    "storage.get": {
+      "operation": false,
+      "params": "StorageKeyParams",
+      "permission": "storage",
+      "result": "StorageGetResult",
+      "since": 1
+    },
+    "storage.keys": {
+      "operation": false,
+      "params": "StorageKeysParams",
+      "permission": "storage",
+      "result": "StorageKeysResult",
+      "since": 1
+    },
+    "storage.remove": {
+      "operation": false,
+      "params": "StorageKeyParams",
+      "permission": "storage",
+      "result": null,
+      "since": 1
+    },
+    "storage.set": {
+      "operation": false,
+      "params": "StorageSetParams",
+      "permission": "storage",
+      "result": null,
+      "since": 1
+    },
+    "ui.close": {
+      "operation": false,
+      "params": "UiCloseParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "ui.confirm": {
+      "operation": false,
+      "params": "UiConfirmParams",
+      "permission": null,
+      "result": "UiConfirmResult",
+      "since": 1
+    },
+    "ui.navigate": {
+      "operation": false,
+      "params": "UiNavigateParams",
+      "permission": "ui.navigate",
+      "result": null,
+      "since": 1
+    },
+    "ui.openExternal": {
+      "operation": false,
+      "params": "UiOpenExternalParams",
+      "permission": "ui.openExternal",
+      "result": null,
+      "since": 1
+    },
+    "ui.resize": {
+      "operation": false,
+      "params": "UiResizeParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "ui.saveState": {
+      "operation": false,
+      "params": "UiSaveStateParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "ui.setTitle": {
+      "operation": false,
+      "params": "UiSetTitleParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "ui.toast": {
+      "operation": false,
+      "params": "UiToastParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    }
+  },
+  "x-flare-bridge-version": 1
+}
