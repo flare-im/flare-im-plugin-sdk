@@ -8,13 +8,18 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
+use flare_plugin_protocol::manifest::ClientPlatform;
 use flare_plugin_protocol::package::MANIFEST_ENTRY;
+use flare_plugin_protocol::ui::{
+    ClientUiDescriptor, Selected, UI_VOCABULARY_VERSION, base_vocabulary, engine_vocabulary,
+};
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
 use serde_json::{Map, Value, json};
 
+use crate::check::preview_problems;
 use crate::publish::percent_encoded;
-use crate::source;
+use crate::source::{self, PluginSource};
 
 const DEV_PATH: &str = "/api/v1/admin/plugin-registry/dev";
 const AUDIT_REASON: &str = "flare-plugin dev";
@@ -30,6 +35,9 @@ pub struct Options {
     pub process: String,
     pub deployment_id: Option<String>,
     pub config: Option<PathBuf>,
+    /// The UI vocabulary version the preview renders with: 1 (before client descriptors) or
+    /// [`UI_VOCABULARY_VERSION`].
+    pub vocabulary: u32,
 }
 
 enum Failure {
@@ -83,6 +91,10 @@ pub fn run(options: &Options) -> Result<()> {
             Ok(seen) if watch.due(&seen, Instant::now()) => match register(&client, options) {
                 Ok(line) => {
                     println!("{line}");
+                    match preview_text(options) {
+                        Ok(text) => print!("{text}"),
+                        Err(error) => eprintln!("{error:#}"),
+                    }
                     watch.succeeded(seen);
                     started = true;
                 }
@@ -102,6 +114,74 @@ pub fn run(options: &Options) -> Result<()> {
         }
         sleep(POLL);
     }
+}
+
+/// The build a preview client reports: above every `minClient` floor, so a floor never hides a
+/// presentation from the preview.
+const PREVIEW_BUILD: u64 = i64::MAX as u64;
+
+fn preview_text(options: &Options) -> Result<String> {
+    preview_report(&source::load(&options.dir)?, options.vocabulary)
+}
+
+/// What a client on UI vocabulary `vocabulary` gets of each contribution, selected the way Core
+/// selects (first variant the client satisfies, else the upgrade placeholder), and whether the
+/// contribution's `preview` sample renders that presentation. The preview client is a
+/// declarative one: no web bundle runtime, so bundle variants are skipped as on a client without.
+pub fn preview_report(source: &PluginSource, vocabulary: u32) -> Result<String> {
+    let vocab = match vocabulary {
+        1 => base_vocabulary(),
+        UI_VOCABULARY_VERSION => engine_vocabulary(),
+        other => bail!("no UI vocabulary version {other}: expected 1 or {UI_VOCABULARY_VERSION}"),
+    };
+    let extensions = &source.manifest.client_extensions;
+    let platform = extensions
+        .platforms
+        .first()
+        .copied()
+        .unwrap_or(ClientPlatform::Web);
+    let descriptor = ClientUiDescriptor::new(&vocab, platform, PREVIEW_BUILD, "dev", None);
+    let mut text = format!("preview with UI vocabulary {vocabulary}:\n");
+    for contribution in &extensions.contributions {
+        let selected = contribution.select(&descriptor);
+        let outcome = selected.outcome();
+        let line = match &selected {
+            Selected::Upgrade(placeholder) => {
+                let floor = placeholder.upgrade.as_ref().and_then(|u| u.min_build);
+                match floor {
+                    Some(build) => format!("upgrade placeholder (minBuild {build})"),
+                    None => "upgrade placeholder".to_owned(),
+                }
+            }
+            Selected::Unsupported(_) => {
+                "unsupported on this platform (a native capability the host withholds)".to_owned()
+            }
+            Selected::Variant {
+                contribution: chosen,
+                ..
+            } => {
+                let name = chosen.variant.as_deref().unwrap_or("(only)");
+                let problems = contribution
+                    .preview
+                    .as_ref()
+                    .map(|preview| preview_problems(chosen, preview));
+                match problems {
+                    None => format!("variant {name} ({outcome}), no preview to render"),
+                    Some(problems) if problems.is_empty() => {
+                        format!("variant {name} ({outcome}), preview renders")
+                    }
+                    Some(problems) => {
+                        format!(
+                            "variant {name} ({outcome}), preview fails: {}",
+                            problems.join("; ")
+                        )
+                    }
+                }
+            }
+        };
+        text.push_str(&format!("  {}: {line}\n", contribution.id));
+    }
+    Ok(text)
 }
 
 fn inputs(options: &Options) -> Result<Vec<u8>> {
@@ -247,6 +327,59 @@ mod tests {
             summary(&data, "201", "http://127.0.0.1:7900"),
             "unchanged: acme.poll 1.0.0 (sha256:x) in application 201, \
              deployment dev-acme.poll at http://127.0.0.1:7900"
+        );
+    }
+
+    fn scaffolded_source() -> (tempfile::TempDir, PluginSource) {
+        let parent = tempfile::tempdir().unwrap();
+        let dir = crate::scaffold::plugin(parent.path(), "acme.poll").unwrap();
+        let source = source::load(&dir).unwrap();
+        (parent, source)
+    }
+
+    #[test]
+    fn the_preview_names_the_vocabulary_and_refuses_an_unknown_one() {
+        let (_dir, source) = scaffolded_source();
+        let text = preview_report(&source, 1).unwrap();
+        assert!(
+            text.starts_with("preview with UI vocabulary 1:\n"),
+            "{text}"
+        );
+        assert!(preview_report(&source, 99).is_err());
+    }
+
+    #[test]
+    fn a_variant_beyond_the_chosen_vocabulary_falls_back_in_the_preview() {
+        let parent = tempfile::tempdir().unwrap();
+        let dir = crate::scaffold::plugin(parent.path(), "acme.poll").unwrap();
+        let path = dir.join("manifest.json");
+        let mut manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let stats = json!({"title": "Notice", "blocks": [{"kind": "stats", "items": [
+            {"label": "A", "valuePath": "/visits"}, {"label": "B", "valuePath": "/visits"}]}]});
+        manifest["clientExtensions"]["contributions"] = json!([{
+            "id": "acme.poll.card",
+            "kind": "message-content",
+            "entityPath": "/noticeId",
+            "requiredPermissions": ["acme.poll.publish"],
+            "schemaVersion": 1,
+            "schema": {"title": "Notice", "blocks": [{"kind": "text", "path": "/title"}]},
+            "preview": {"noticeId": "n1", "title": "Hello", "visits": 3},
+            "variants": [
+                {"id": "stats", "requires": {"blocks": ["stats"]}, "schema": stats},
+                {"id": "basic"}
+            ]
+        }]);
+        fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+        let source = source::load(&dir).unwrap();
+        let old = preview_report(&source, 1).unwrap();
+        assert!(
+            old.contains("variant basic (fallback), preview renders"),
+            "{old}"
+        );
+        let new = preview_report(&source, UI_VOCABULARY_VERSION).unwrap();
+        assert!(
+            new.contains("variant stats (variant), preview renders"),
+            "{new}"
         );
     }
 }

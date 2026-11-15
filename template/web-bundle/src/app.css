@@ -1,0 +1,18 @@
+html,
+body {
+  margin: 0;
+  background: var(--flare-color-bg-secondary);
+  color: var(--flare-color-text-primary);
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: var(--flare-text-body-font-size);
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--flare-size-spacing-lg);
+  padding: var(--flare-size-spacing-lg);
+}
+.list {
+  border-radius: var(--flare-size-radius-card);
+  overflow: hidden;
+}

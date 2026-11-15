@@ -14,7 +14,8 @@ name = "flare-plugin"
 path = "src/main.rs"
 
 [dependencies]
-flare-plugin-protocol = { version = "0.1.0", path = "../../flare-protocol/flare-plugin-protocol" }
+# The bundle reader and writer: `flare-plugin bundle`.
+flare-plugin-protocol = { version = "0.1.0", path = "../../flare-protocol/flare-plugin-protocol", features = ["bundle-archive"] }
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }

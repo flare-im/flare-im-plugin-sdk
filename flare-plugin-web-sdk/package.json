@@ -1,0 +1,65 @@
+{
+  "name": "@flare-im/plugin-web-sdk",
+  "version": "0.1.0",
+  "description": "Bridge client, kit theme, Web Components, Vue layer, Vite preset and mock host for Flare plugin web bundles",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/flare-im/flare-plugin-devkit",
+    "directory": "flare-plugin-web-sdk"
+  },
+  "sideEffects": [
+    "./src/components/**",
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./components": "./src/components/index.ts",
+    "./vue": "./src/vue/index.ts",
+    "./theme.css": "./src/theme.gen.css",
+    "./components.css": "./src/components/components.css",
+    "./vite": {
+      "types": "./vite-preset/index.d.mts",
+      "default": "./vite-preset/index.mjs"
+    },
+    "./dev-host": {
+      "types": "./dev-host/index.d.mts",
+      "default": "./dev-host/index.mjs"
+    }
+  },
+  "files": [
+    "src",
+    "vite-preset",
+    "dev-host",
+    "scripts"
+  ],
+  "scripts": {
+    "gen": "npm run gen:types && npm run gen:theme",
+    "gen:types": "node scripts/gen-types.mjs",
+    "gen:theme": "node scripts/gen-theme.mjs",
+    "check:gen": "node scripts/gen-types.mjs --check && node scripts/gen-theme.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "vite": "^6.0.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.7",
+    "happy-dom": "^20.14.0",
+    "typescript": "~5.6.2",
+    "vite": "^6.4.3",
+    "vitest": "^3.2.6",
+    "vue": "^3.5.42"
+  }
+}

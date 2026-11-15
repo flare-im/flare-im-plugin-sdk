@@ -21,7 +21,10 @@ cargo install --path flare-plugin-cli
 | `flare-plugin check <dir>` | Validates `manifest.json`, prints warnings and the derived plugin kind |
 | `flare-plugin pack <dir> --key <file> --key-id <id>` | Signs the manifest and writes a reproducible `.fpkg` |
 | `flare-plugin publish <file> --url <console> --token <token>` | Uploads a package to the platform |
-| `flare-plugin dev <dir> --app <id> --url <core admin> --token <token>` | Runs a local process as the plugin in an application flagged for development, and re-registers it when `manifest.json` changes |
+| `flare-plugin dev <dir> --app <id> --url <core admin> --token <token>` | Runs a local process as the plugin in an application flagged for development, and re-registers it when `manifest.json` changes. `--vocabulary 1` previews what an older client build gets |
+| `flare-plugin bundle build <web-dir> [--plugin <dir>]` | Runs the web project's build, then checks its output with the platform's web bundle rules |
+| `flare-plugin bundle verify <dist or file.fwb> [--plugin <dir>]` | Checks a build or a packed bundle; with a plugin directory, also its operations, capabilities and the digest the manifest declares |
+| `flare-plugin bundle pack <dist> --plugin <dir>` | Writes a reproducible `.fwb` and records its digest and size in the manifest's `webBundles`; sign the plugin with `flare-plugin pack` afterwards |
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
@@ -32,3 +35,18 @@ The template contains placeholder artifact metadata. Replace it with the digest 
 Use the public sibling source checkouts for development and CI. The manual registry packaging check requires the matching `flare-plugin-protocol` crate to be available on crates.io.
 
 See the [manifest schema](schema/) and [template](template/) when validating or generating a plugin manifest.
+
+## Web bundles
+
+Most plugin UI is declarative: blocks, inputs and actions in the manifest that the design kit draws on every platform. A page, a card's "view all" detail or a "+" form that blocks cannot express can ship as a web bundle: a reviewed set of static files that runs sandboxed on its own origin, with no cookies, no network and no host objects, and reaches the host only through the bridge. The message card itself stays declarative.
+
+- Start from [template/web-bundle](template/web-bundle/). It depends on `@flare-im/plugin-web-sdk` ([flare-plugin-web-sdk](flare-plugin-web-sdk/)): the typed bridge client (`connect`, `client.plugin.query/command`, `client.ui.*`, `client.storage.*`, events), the kit theme as CSS variables, Web Components, a Vue layer and the Vite preset `defineFlareBundleConfig`.
+- `vite` serves a mock host at `/__flare/` that checks envelopes, permissions and rates in the same order as the engine. Handlers in `dev-mocks.mjs` answer queries and commands, and may forward them to a lab stack.
+- The bundle's `bundle.json` names its entry, bridge version, bridge permissions (`plugin.query`, `plugin.command`, `ui.navigate`, `ui.openExternal`, `people.resolve`, `media.read`, `storage`, `clipboard`), the manifest operations it calls (never a transient one) and the host capabilities it uses. The granted set is `bundle.json` intersected with what the tenant approved.
+- Limits: 10 MiB packed, 20 MiB unpacked, 512 files, 4 MiB per file; lowercase paths; html (the entry only), js, css, json, woff2, png, svg and webp. The entry has no inline or external scripts, no event attributes and no `javascript:` addresses. The preset fails the build on `eval`, `new Function` or an external `import()`.
+- Declare the bundle in the manifest (`clientExtensions.webBundles`) and open it from a contribution variant that lists a declarative fallback after it. `flare-plugin bundle pack` fills in the digest and size.
+- Platform staff upload the `.fwb`, and a second reviewer approves it before any tenant can apply the version. Withdrawing a bundle closes pages already open and is final for that version.
+- Hosts offer bundles from Chromium 111, Firefox 115 and Safari 16 on the web, Android System WebView 111 and iOS 16. Older hosts, and deployments with web bundles turned off, get the declarative variant. A page reads its declarative form first and switches to the bundle only when the answer is marked `bundle: true`; a failed open stays on the declarative page.
+- `client.media.read(fileId)` resolves to `{url: "blob:…", contentType, size}`: the host answers with a `data:` address of at most 4 MiB (`MAX_BRIDGE_MEDIA_BYTES`), which the SDK turns into a `blob:` address. Call `URL.revokeObjectURL` when done; `mediaBlob(result)` gives the Blob.
+
+The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-plugin-protocol`; after a protocol change run `npm run gen` in `flare-plugin-web-sdk`.

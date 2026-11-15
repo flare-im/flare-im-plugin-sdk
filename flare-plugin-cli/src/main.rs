@@ -1,4 +1,5 @@
 //! The `flare-plugin` command. Each subcommand is one module.
+mod bundle;
 mod check;
 mod dev;
 mod pack;
@@ -85,6 +86,50 @@ enum Command {
         /// A JSON file with the plugin's configuration; defaults to `{}`
         #[arg(long)]
         config: Option<PathBuf>,
+        /// The UI vocabulary version the preview of each contribution is rendered with: 1 shows
+        /// what a client from before client descriptors gets, 2 the current one
+        #[arg(long, default_value_t = flare_plugin_protocol::ui::UI_VOCABULARY_VERSION)]
+        vocabulary: u32,
+    },
+    /// Web bundles: build, verify and pack the sandboxed pages of a plugin
+    Bundle {
+        #[command(subcommand)]
+        command: BundleCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum BundleCommand {
+    /// Run the web project's build, then verify its output directory
+    Build {
+        /// The web project (where `npm run build` runs)
+        dir: PathBuf,
+        /// The build command, run with the shell in `dir`
+        #[arg(long, default_value = "npm run build")]
+        command: String,
+        /// The build output, relative to `dir`
+        #[arg(long, default_value = "dist")]
+        out_dir: PathBuf,
+        /// A plugin directory: also check operations and capabilities against its manifest
+        #[arg(long)]
+        plugin: Option<PathBuf>,
+    },
+    /// Check a build directory or a .fwb file with the platform's rules
+    Verify {
+        path: PathBuf,
+        /// A plugin directory: also check operations and capabilities against its manifest
+        #[arg(long)]
+        plugin: Option<PathBuf>,
+    },
+    /// Write the .fwb of a build directory and record its digest and size in the plugin
+    /// manifest; sign the manifest afterwards with `flare-plugin pack`
+    Pack {
+        dir: PathBuf,
+        #[arg(long)]
+        plugin: PathBuf,
+        /// Defaults to `<pluginId>-<version>-<bundleId>.fwb` in the current directory
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -107,6 +152,9 @@ fn main() -> Result<()> {
         Command::Check { dir } => {
             let source = source::load(&dir)?;
             print!("{}", check::report(&source));
+            if !check::errors(&source).is_empty() {
+                anyhow::bail!("the plugin is not ready to publish");
+            }
         }
         Command::Pack {
             dir,
@@ -134,6 +182,7 @@ fn main() -> Result<()> {
             process,
             deployment_id,
             config,
+            vocabulary,
         } => dev::run(&dev::Options {
             dir,
             app,
@@ -142,7 +191,29 @@ fn main() -> Result<()> {
             process,
             deployment_id,
             config,
+            vocabulary,
         })?,
+        Command::Bundle { command } => match command {
+            BundleCommand::Build {
+                dir,
+                command,
+                out_dir,
+                plugin,
+            } => print!(
+                "{}",
+                bundle::build(&dir, &command, &out_dir, plugin.as_deref())?.report()
+            ),
+            BundleCommand::Verify { path, plugin } => {
+                print!("{}", bundle::verify(&path, plugin.as_deref())?.report())
+            }
+            BundleCommand::Pack { dir, plugin, out } => {
+                let written = bundle::pack(&dir, &plugin, out.as_deref())?;
+                println!(
+                    "wrote {}; sign the updated manifest with `flare-plugin pack`",
+                    written.display()
+                );
+            }
+        },
     }
     Ok(())
 }

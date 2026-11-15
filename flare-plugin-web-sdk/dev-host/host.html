@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flare plugin dev host</title>
+    <link rel="stylesheet" href="/__flare/host.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <strong id="title">Plugin</strong>
+      <label>Theme <select id="theme"><option>light</option><option>dark</option></select></label>
+      <label>Locale <select id="locale"></select></label>
+      <label>Presentation
+        <select id="presentation"><option>page</option><option>detail</option><option value="composerForm">composer form</option></select>
+      </label>
+      <label>Width <select id="width"><option value="390">phone</option><option value="768">tablet</option><option value="100%">full</option></select></label>
+      <button id="visibility" type="button">Hide</button>
+      <button id="catalog" type="button">Catalog changed</button>
+      <button id="revoke" type="button">Revoke</button>
+      <button id="reload" type="button">Reload</button>
+    </header>
+    <main class="stage">
+      <div id="viewport" class="viewport">
+        <iframe id="frame" title="plugin bundle" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+        <div id="toasts" class="toasts" aria-live="polite"></div>
+        <div id="closed" class="closed" hidden></div>
+      </div>
+      <aside class="log">
+        <div class="log-head"><strong>Bridge</strong><button id="clear" type="button">Clear</button></div>
+        <ol id="log"></ol>
+      </aside>
+    </main>
+    <script type="module" src="/__flare/host.js"></script>
+  </body>
+</html>
