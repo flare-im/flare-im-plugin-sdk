@@ -436,7 +436,7 @@
           ]
         },
         "document": {
-          "description": "Rendered with the generic plugin renderer; every action, rows source\nand the detail call admin operations only.",
+          "description": "Rendered with the generic plugin renderer; the rows source and the\ndetail call admin operations. An action calls an admin operation or\nopens another admin page of this plugin, its bound input (a row's\nvalues) being that page's filters (none for a page without a rows\nblock); the detail's actions call admin operations only.",
           "$ref": "#/$defs/UiDocument"
         },
         "id": {
@@ -2174,7 +2174,7 @@
           "type": "object",
           "properties": {
             "actions": {
-              "description": "`0..=4` ids of document actions with operation or page targets (an\nadmin page's: operation targets only). Their `hiddenWhen` and declared\ninput read the row; the block owns them. A page target opens that page\nwith the row's bound input as its arguments.",
+              "description": "`0..=4` ids of document actions with operation or page targets\n(`0..=8` on an admin page, [`UiDocumentLimits`]). Their\n`hiddenWhen` and declared input read the row; the block owns them. A\npage target opens that page with the row's bound input as its\narguments (on an admin page: another admin page of the plugin, the\nbound input its filters).",
               "type": "array",
               "items": {
                 "type": "string"
