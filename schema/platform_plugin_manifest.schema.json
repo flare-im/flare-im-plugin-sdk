@@ -3787,7 +3787,7 @@
           "description": "Initial value of the input's type; options may hold empty placeholder\nitems. Not allowed on members."
         },
         "defaultPath": {
-          "description": "Initial value read from the card data instead (for editing an existing\nentry); falls back to `default` when absent or of the wrong type.",
+          "description": "Initial value read from the card data instead (for editing an existing\nentry); falls back to `default` when absent or of the wrong type. A row\naction's form reads it from the row (`ResolvedUiRowAction::values`).",
           "type": [
             "string",
             "null"
