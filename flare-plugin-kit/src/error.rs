@@ -4,8 +4,11 @@
 //! (`SCREAMING_SNAKE_CASE`, one of the plugin contract's codes). An unknown
 //! outcome (storage failed mid-command) is a gRPC `UNAVAILABLE`: the caller
 //! retries with the same command id instead of assuming nothing happened.
+//! A rejection may explain itself to staff: its `errorMessage` is then a
+//! JSON object of text per locale, otherwise `plugin command rejected`.
 use flare_grpc_proto::capability::GenericResponse;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use tonic::{Response, Status};
 
 /// Codes shared by every plugin built on the kit; plugins add their own.
@@ -40,6 +43,12 @@ pub enum KitError {
 pub trait Rejection: std::fmt::Display {
     /// `None` when the outcome is unknown.
     fn code(&self) -> Option<&'static str>;
+    /// What staff read for the rejection, per locale (`zh-CN`, `en-US`):
+    /// at most 4 locales of at most 300 characters without control
+    /// characters (the protocol's `rejection` convention). Empty: none.
+    fn message(&self) -> Vec<(&'static str, &'static str)> {
+        Vec::new()
+    }
 }
 impl Rejection for KitError {
     fn code(&self) -> Option<&'static str> {
@@ -75,13 +84,21 @@ pub fn respond<E: Rejection>(
             ..Default::default()
         })),
         Err(error) => match error.code() {
-            Some(code) => Ok(Response::new(GenericResponse {
-                ok: false,
-                request_id: request_id.into(),
-                error_code: code.into(),
-                error_message: "plugin command rejected".into(),
-                ..Default::default()
-            })),
+            Some(code) => {
+                let message = error.message();
+                Ok(Response::new(GenericResponse {
+                    ok: false,
+                    request_id: request_id.into(),
+                    error_code: code.into(),
+                    error_message: if message.is_empty() {
+                        "plugin command rejected".into()
+                    } else {
+                        serde_json::to_string(&message.into_iter().collect::<BTreeMap<_, _>>())
+                            .map_err(|_| Status::internal("plugin response encoding"))?
+                    },
+                    ..Default::default()
+                }))
+            }
             None => Err(Status::unavailable("plugin outcome unknown")),
         },
     }
@@ -131,5 +148,37 @@ mod tests {
             .into_inner();
         assert!(ok.ok);
         assert_eq!(ok.payload.unwrap().value, br#"{"a":1}"#);
+    }
+
+    #[test]
+    fn a_rejection_with_an_explanation_carries_it_in_each_language() {
+        struct Fixed;
+        impl std::fmt::Display for Fixed {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("node fixed")
+            }
+        }
+        impl Rejection for Fixed {
+            fn code(&self) -> Option<&'static str> {
+                Some("NODE_FIXED")
+            }
+            fn message(&self) -> Vec<(&'static str, &'static str)> {
+                vec![
+                    ("zh-CN", "触发条件不能移动。"),
+                    ("en-US", "The trigger cannot move."),
+                ]
+            }
+        }
+        let rejected = respond::<Fixed>("r1", Err(Fixed)).unwrap().into_inner();
+        assert!(!rejected.ok);
+        assert_eq!(rejected.error_code, "NODE_FIXED");
+        assert_eq!(
+            rejected.error_message,
+            r#"{"en-US":"The trigger cannot move.","zh-CN":"触发条件不能移动。"}"#
+        );
+        let plain = respond::<KitError>("r1", Err(KitError::NotMember))
+            .unwrap()
+            .into_inner();
+        assert_eq!(plain.error_message, "plugin command rejected");
     }
 }
