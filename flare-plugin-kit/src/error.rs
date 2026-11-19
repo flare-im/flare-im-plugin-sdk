@@ -44,8 +44,11 @@ pub trait Rejection: std::fmt::Display {
     /// `None` when the outcome is unknown.
     fn code(&self) -> Option<&'static str>;
     /// What staff read for the rejection, per locale (`zh-CN`, `en-US`):
-    /// at most 4 locales of at most 300 characters without control
-    /// characters (the protocol's `rejection` convention). Empty: none.
+    /// at most 4 locales of at most 300 characters without control or
+    /// format characters (bidi controls, zero-width characters) or line and
+    /// paragraph separators, at most 1024 bytes as the serialized object (the
+    /// protocol's `rejection` convention; Core forwards no longer one). Empty:
+    /// none.
     fn message(&self) -> Vec<(&'static str, &'static str)> {
         Vec::new()
     }
