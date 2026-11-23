@@ -100,6 +100,33 @@ describe("handshake", () => {
   });
 });
 
+describe("device", () => {
+  it("uses one bridge for capture, image picking and file picking", async () => {
+    const { client, host } = await connected();
+    for (const [method, name] of [
+      ["takePhoto", "camera"], ["pickImage", "selectImage"], ["pickFile", "selectFile"],
+    ] as const) {
+      const pending = client.device[method]("receipt");
+      const request = host.last("host.capability");
+      expect(request.params).toEqual({ name, params: { into: "receipt" } });
+      host.reply(request.id!, { fileId: "private-1" });
+      await expect(pending).resolves.toEqual({ fileId: "private-1" });
+    }
+  });
+
+  it("returns one QR result and preserves cancellation", async () => {
+    const { client, host } = await connected();
+    const result = client.device.scanCode();
+    const request = host.last("host.capability");
+    expect(request.params).toEqual({ name: "scanCode" });
+    host.reply(request.id!, { text: "VISITOR-42", format: "qr" });
+    await expect(result).resolves.toEqual({ text: "VISITOR-42", format: "qr" });
+    const cancelled = client.device.scanCode();
+    host.fail(host.last("host.capability").id!, { code: "cancelled" });
+    await expect(cancelled).rejects.toMatchObject({ code: "cancelled" });
+  });
+});
+
 describe("requests", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -216,8 +243,11 @@ describe("requests", () => {
     const results = Array.from({ length: BRIDGE_CONCURRENT_OPERATIONS + 2 }, (_, i) => client.plugin.query(`op${i}`));
     expect(host.sent.filter((e) => e.method === "plugin.query")).toHaveLength(BRIDGE_CONCURRENT_OPERATIONS);
     // Non-operations are not held back.
-    void client.ui.setTitle("t");
-    expect(host.last("ui.setTitle")).toBeDefined();
+    const title = client.ui.setTitle("t");
+    const titleRequest = host.last("ui.setTitle");
+    expect(titleRequest).toBeDefined();
+    host.reply(titleRequest.id!, null);
+    await title;
     const first = host.sent.find((e) => e.method === "plugin.query")!;
     host.reply(first.id!, { data: 1 });
     await results[0];

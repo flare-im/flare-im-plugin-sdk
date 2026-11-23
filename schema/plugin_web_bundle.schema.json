@@ -91,6 +91,11 @@
           ]
         },
         {
+          "description": "Scan one QR code with a host-owned camera or image picker.",
+          "type": "string",
+          "const": "scanCode"
+        },
+        {
           "description": "Host-owned verification. Secrets remain in an ephemeral host flow.",
           "type": "string",
           "const": "reauthenticate"

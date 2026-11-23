@@ -24,8 +24,10 @@ import {
   type HostCapabilityParams,
   type MediaReadResult,
   type BridgePerson,
+  type BridgeScanResult,
   type PluginOperationResult,
   type UiConfirmParams,
+  type UiFileReference,
   type UiNavigateParams,
   type UiToastKind,
 } from "./types.gen";
@@ -393,6 +395,29 @@ export class FlareBridgeClient {
     capability: (name: HostCapabilityParams["name"], params?: Record<string, unknown>, options?: RequestOptions) =>
       this.request("host.capability", params === undefined ? { name } : { name, params }, options),
   };
+
+  readonly device = {
+    supports: (name: "camera" | "scanCode" | "selectImage" | "selectFile"): boolean =>
+      this.hello?.capabilities?.includes(name) ?? false,
+    takePhoto: (into: string, options?: RequestOptions) => this.pickDeviceFile("camera", into, options),
+    pickImage: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectImage", into, options),
+    pickFile: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectFile", into, options),
+    scanCode: async (options?: RequestOptions): Promise<BridgeScanResult> => {
+      const result = await this.host.capability("scanCode", undefined, options);
+      if (result && typeof result === "object" && "format" in result && result.format === "qr" && typeof result.text === "string") return result;
+      throw new FlareBridgeError("invalid_envelope", { method: "host.capability" });
+    },
+  };
+
+  private async pickDeviceFile(
+    name: "camera" | "selectImage" | "selectFile",
+    into: string,
+    options?: RequestOptions,
+  ): Promise<UiFileReference> {
+    const result = await this.host.capability(name, { into }, options);
+    if (result && typeof result === "object" && "fileId" in result && typeof result.fileId === "string" && result.fileId) return result;
+    throw new FlareBridgeError("invalid_envelope", { method: "host.capability" });
+  }
 
   readonly people = {
     resolve: async (userIds: string[]): Promise<BridgePerson[]> => {

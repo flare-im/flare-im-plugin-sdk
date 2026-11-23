@@ -289,6 +289,29 @@
         }
       ]
     },
+    "BridgeScanFormat": {
+      "enum": [
+        "qr"
+      ],
+      "type": "string"
+    },
+    "BridgeScanResult": {
+      "additionalProperties": false,
+      "description": "A QR code captured by the host. The wire carries a format and bounded plain text.",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/BridgeScanFormat"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "text"
+      ],
+      "type": "object"
+    },
     "BridgeTheme": {
       "additionalProperties": false,
       "description": "The host theme: its mode and the kit tokens the SDK maps to CSS\nvariables (name to CSS value).",
@@ -503,6 +526,37 @@
       ],
       "type": "object"
     },
+    "HostCapabilityResult": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UiFileReference"
+        },
+        {
+          "$ref": "#/$defs/BridgeScanResult"
+        },
+        {
+          "properties": {
+            "location": {
+              "$ref": "#/$defs/UiLocationValue"
+            }
+          },
+          "required": [
+            "location"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": true
+          },
+          "required": [
+            "data"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "The value returned by `host.capability`; the requested capability determines its shape."
+    },
     "LifecycleRevokedPayload": {
       "additionalProperties": false,
       "properties": {
@@ -578,6 +632,11 @@
             "microphone",
             "clipboardWrite"
           ],
+          "type": "string"
+        },
+        {
+          "const": "scanCode",
+          "description": "Scan one QR code with a host-owned camera or image picker.",
           "type": "string"
         },
         {
@@ -840,6 +899,64 @@
       ],
       "type": "object"
     },
+    "UiFileReference": {
+      "additionalProperties": false,
+      "description": "A durable reference to a completed upload. URLs, grants and local paths are\ntransport state and never form values or journal payloads.",
+      "properties": {
+        "fileId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileId"
+      ],
+      "type": "object"
+    },
+    "UiLocationPrecision": {
+      "oneOf": [
+        {
+          "const": "coarse",
+          "description": "About a kilometre: a city, a district.",
+          "type": "string"
+        },
+        {
+          "const": "fine",
+          "description": "As precise as the device gives, for a check-in at a place.",
+          "type": "string"
+        }
+      ]
+    },
+    "UiLocationValue": {
+      "additionalProperties": false,
+      "description": "The value of a `location` input: one fix the host truncated to the\ninput's precision ([`UiLocationValue::fits`]). The plugin server checks\nit again; a client is never trusted with a position.",
+      "properties": {
+        "accuracyM": {
+          "description": "Metres, whole.",
+          "format": "double",
+          "type": "number"
+        },
+        "latitude": {
+          "format": "double",
+          "type": "number"
+        },
+        "longitude": {
+          "format": "double",
+          "type": "number"
+        },
+        "precision": {
+          "$ref": "#/$defs/UiLocationPrecision"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude",
+        "accuracyM",
+        "precision"
+      ],
+      "type": "object"
+    },
     "UiNavigateParams": {
       "additionalProperties": false,
       "description": "`ui.navigate` parameters: exactly one of `page` and `bundleRoute`.",
@@ -1071,7 +1188,7 @@
       "operation": true,
       "params": "HostCapabilityParams",
       "permission": "capability",
-      "result": null,
+      "result": "HostCapabilityResult",
       "since": 1
     },
     "host.hello": {

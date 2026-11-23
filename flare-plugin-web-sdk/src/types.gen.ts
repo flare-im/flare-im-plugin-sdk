@@ -73,6 +73,14 @@ export interface BridgePerson {
 /** Where the bundle is shown (design 8.9). */
 export type BridgePresentation = "page" | "detail" | "composerForm";
 
+export type BridgeScanFormat = "qr";
+
+/** A QR code captured by the host. The wire carries a format and bounded plain text. */
+export interface BridgeScanResult {
+  format: BridgeScanFormat;
+  text: string;
+}
+
 /**
  * The host theme: its mode and the kit tokens the SDK maps to CSS
  * variables (name to CSS value).
@@ -150,6 +158,13 @@ export interface HostCapabilityParams {
   params?: unknown;
 }
 
+/** The value returned by `host.capability`; the requested capability determines its shape. */
+export type HostCapabilityResult = UiFileReference | BridgeScanResult | {
+  location: UiLocationValue;
+} | {
+  data: unknown;
+};
+
 export interface LifecycleRevokedPayload {
   reason: RevokeReason;
 }
@@ -179,7 +194,7 @@ export interface MediaReadResult {
  * never for who uses it. Secrets stay in the host: a plugin gets a result
  * its server can verify (a `fileId`, a signed ticket, a session handle).
  */
-export type NativeCapability = "selectImage" | "selectFile" | "camera" | "microphone" | "clipboardWrite" | "paymentConfirmation" | "documentCapture" | "locationOnce" | "rtcSession";
+export type NativeCapability = "selectImage" | "selectFile" | "camera" | "microphone" | "clipboardWrite" | "scanCode" | "reauthenticate" | "paymentConfirmation" | "documentCapture" | "locationOnce" | "rtcSession";
 
 export interface PeopleResolveParams {
   /** At most `MAX_BRIDGE_PEOPLE`. */
@@ -265,6 +280,29 @@ export interface UiConfirmParams {
 
 export interface UiConfirmResult {
   confirmed: boolean;
+}
+
+/**
+ * A durable reference to a completed upload. URLs, grants and local paths are
+ * transport state and never form values or journal payloads.
+ */
+export interface UiFileReference {
+  fileId: string;
+}
+
+export type UiLocationPrecision = "coarse" | "fine";
+
+/**
+ * The value of a `location` input: one fix the host truncated to the
+ * input's precision (`UiLocationValue::fits`). The plugin server checks
+ * it again; a client is never trusted with a position.
+ */
+export interface UiLocationValue {
+  /** Metres, whole. */
+  accuracyM: number;
+  latitude: number;
+  longitude: number;
+  precision: UiLocationPrecision;
 }
 
 /** `ui.navigate` parameters: exactly one of `page` and `bundleRoute`. */
@@ -369,7 +407,7 @@ export interface BridgeMethodMap {
   "clipboard.write": { params: ClipboardWriteParams; result: null };
   "diag.log": { params: DiagLogParams; result: null };
   "events.subscribe": { params: EventsSubscribeParams; result: null };
-  "host.capability": { params: HostCapabilityParams; result: null };
+  "host.capability": { params: HostCapabilityParams; result: HostCapabilityResult };
   "host.hello": { params: HelloParams; result: HelloResult };
   "media.read": { params: MediaReadParams; result: MediaReadResult };
   "people.resolve": { params: PeopleResolveParams; result: PeopleResolveResult };

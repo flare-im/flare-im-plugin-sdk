@@ -892,6 +892,11 @@
           ]
         },
         {
+          "description": "Scan one QR code with a host-owned camera or image picker.",
+          "type": "string",
+          "const": "scanCode"
+        },
+        {
           "description": "Host-owned verification. Secrets remain in an ephemeral host flow.",
           "type": "string",
           "const": "reauthenticate"
@@ -1480,6 +1485,11 @@
         },
         "target": {
           "$ref": "#/$defs/UiActionTarget"
+        },
+        "values": {
+          "description": "Resolved admin page actions only ([`crate::admin::AdminPage::resolve`];\nnever declared): by input name, the page data at its `input` path, null\nwhere the page holds none. The console holds no page data and sends\nthese back as the action's input. A null reaches the operation as absent\nunless the root `required` of its input schema lists it (then refused).",
+          "type": "object",
+          "additionalProperties": true
         }
       },
       "additionalProperties": false,
