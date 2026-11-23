@@ -28,6 +28,7 @@ import {
   type PluginOperationResult,
   type UiConfirmParams,
   type UiFileReference,
+  type UiLocationValue,
   type UiNavigateParams,
   type UiToastKind,
 } from "./types.gen";
@@ -397,9 +398,10 @@ export class FlareBridgeClient {
   };
 
   readonly device = {
-    supports: (name: "camera" | "scanCode" | "selectImage" | "selectFile"): boolean =>
+    supports: (name: "camera" | "microphone" | "scanCode" | "selectImage" | "selectFile" | "locationOnce"): boolean =>
       this.hello?.capabilities?.includes(name) ?? false,
     takePhoto: (into: string, options?: RequestOptions) => this.pickDeviceFile("camera", into, options),
+    recordAudio: (into: string, options?: RequestOptions) => this.pickDeviceFile("microphone", into, options),
     pickImage: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectImage", into, options),
     pickFile: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectFile", into, options),
     scanCode: async (options?: RequestOptions): Promise<BridgeScanResult> => {
@@ -407,10 +409,18 @@ export class FlareBridgeClient {
       if (result && typeof result === "object" && "format" in result && result.format === "qr" && typeof result.text === "string") return result;
       throw new FlareBridgeError("invalid_envelope", { method: "host.capability" });
     },
+    getLocation: async (precision: "coarse" | "fine" = "coarse", options?: RequestOptions): Promise<UiLocationValue> => {
+      const result = await this.host.capability("locationOnce", { precision }, options);
+      if (result && typeof result === "object" && "location" in result &&
+          Number.isFinite(result.location?.latitude) && Number.isFinite(result.location?.longitude)) {
+        return result.location;
+      }
+      throw new FlareBridgeError("invalid_envelope", { method: "host.capability" });
+    },
   };
 
   private async pickDeviceFile(
-    name: "camera" | "selectImage" | "selectFile",
+    name: "camera" | "microphone" | "selectImage" | "selectFile",
     into: string,
     options?: RequestOptions,
   ): Promise<UiFileReference> {

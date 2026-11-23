@@ -101,10 +101,10 @@ describe("handshake", () => {
 });
 
 describe("device", () => {
-  it("uses one bridge for capture, image picking and file picking", async () => {
+  it("uses one bridge for camera, microphone and pickers", async () => {
     const { client, host } = await connected();
     for (const [method, name] of [
-      ["takePhoto", "camera"], ["pickImage", "selectImage"], ["pickFile", "selectFile"],
+      ["takePhoto", "camera"], ["recordAudio", "microphone"], ["pickImage", "selectImage"], ["pickFile", "selectFile"],
     ] as const) {
       const pending = client.device[method]("receipt");
       const request = host.last("host.capability");
@@ -112,6 +112,15 @@ describe("device", () => {
       host.reply(request.id!, { fileId: "private-1" });
       await expect(pending).resolves.toEqual({ fileId: "private-1" });
     }
+  });
+
+  it("returns a single location with coarse precision by default", async () => {
+    const { client, host } = await connected();
+    const result = client.device.getLocation();
+    const request = host.last("host.capability");
+    expect(request.params).toEqual({ name: "locationOnce", params: { precision: "coarse" } });
+    host.reply(request.id!, { location: { latitude: 31.23, longitude: 121.47 } });
+    await expect(result).resolves.toEqual({ latitude: 31.23, longitude: 121.47 });
   });
 
   it("returns one QR result and preserves cancellation", async () => {
