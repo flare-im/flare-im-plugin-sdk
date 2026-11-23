@@ -1,0 +1,26 @@
+use flare_plugin_host::{resource::HostResourceClient, PluginRuntimeHost, VerifiedPluginUser};
+use serde_json::json;
+use tokio::sync::OnceCell;
+use tonic::Status;
+
+// Each deployment shares the Core channel. Each call carries the current user's own delegation.
+static BRIDGE: OnceCell<HostResourceClient> = OnceCell::const_new();
+
+pub async fn message(runtime: &PluginRuntimeHost, user: &VerifiedPluginUser) -> Result<String, Status> {
+    if user.configuration["useServiceMessage"] != true {
+        return Ok(super::configured_message(&user.configuration).to_owned());
+    }
+    let bridge = BRIDGE.get_or_try_init(|| async {
+        let authority = std::env::var("FLARE_PLUGIN_HOST_BRIDGE_URL")
+            .map_err(|_| Status::failed_precondition("host bridge is not configured"))?;
+        HostResourceClient::connect(&authority).await
+    }).await?;
+    let response = bridge.call_service(runtime, user, "{{target}}", "{{target}}.facts",
+        &user.request_id, json!({})).await?;
+    if !response.ok {
+        return Err(Status::failed_precondition("service declined the query"));
+    }
+    let data = response.data.ok_or_else(|| Status::data_loss("missing service result"))?;
+    let message = data["message"].as_str().ok_or_else(|| Status::data_loss("missing service message"))?;
+    Ok(message.to_owned())
+}

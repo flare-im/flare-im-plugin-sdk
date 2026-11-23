@@ -1,0 +1,17 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { FlareButton, FlareEmptyState, FlareSkeleton, useFlare, useFlareQuery } from "@flare-im/plugin-web-sdk/vue";
+
+const { locale } = useFlare();
+const zh = computed(() => locale.value.startsWith("zh"));
+const { data, error, loading, refresh } = useFlareQuery<{ text: string }>("{{op}}");
+</script>
+<template>
+  <main class="page">
+    <h1>{{ zh ? "{{title}}" : "{{english}}" }}</h1>
+    <FlareSkeleton v-if="loading && !data" :rows="2" />
+    <FlareEmptyState v-else-if="error" icon="error" :title="zh ? '读取失败' : 'Could not load'" :description="error.code" />
+    <p v-else-if="data" aria-live="polite">{{ data.text }}</p>
+    <FlareButton variant="secondary" :loading="loading" @click="refresh()">{{ zh ? "刷新" : "Refresh" }}</FlareButton>
+  </main>
+</template>

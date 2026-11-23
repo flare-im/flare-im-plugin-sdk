@@ -994,6 +994,13 @@
           },
           "maxItems": 96
         },
+        "pageBundles": {
+          "description": "Optional reviewed Vue presentation for each staff page. The page still defines its\nnavigation, permission, data and actions when the bundle is unavailable.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "pages": {
           "type": "array",
           "items": {
@@ -1442,6 +1449,20 @@
             }
           ]
         },
+        "disabledReason": {
+          "description": "Why the action is unavailable (translated through `texts`): required\nwith `disabledWhen` and only with it. A resolved action carries it only\nwhile a condition matches; kits read its presence as disabled.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "disabledWhen": {
+          "description": "Presentation only: the action is drawn disabled, with `disabledReason`\nunder it (docs/plugin-experience.md R2.5), when any condition matches\n(`0..=4`, read like `hiddenWhen`, which goes first). Disabling is never\na permission either. Not on an action a rows block owns.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiCondition"
+          }
+        },
         "form": {
           "description": "Ids of document inputs the host collects first (at most\n[`MAX_UI_INPUTS`], operation or transient reauthenticate targets);\ntheir validated values join the action input under their ids, which\nmust not repeat a declared input name.",
           "type": "array",
@@ -1449,12 +1470,30 @@
             "type": "string"
           }
         },
+        "group": {
+          "description": "Presentation only: the page list group the action is drawn in\n(docs/plugin-experience.md R2.1). Absent: one ungrouped list.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiActionGroup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hiddenWhen": {
           "description": "Presentation only: the action is omitted when any condition matches. The\nplugin still authorizes every invocation; hiding is never a permission.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/UiCondition"
           }
+        },
+        "icon": {
+          "description": "Presentation only: a kit icon name drawn beside the action's label\n([`crate::manifest::is_ui_icon_name`]); a name a kit does not know\ndraws no icon.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "type": "string"
@@ -1497,6 +1536,14 @@
         "id",
         "label",
         "target"
+      ]
+    },
+    "UiActionGroup": {
+      "description": "The list group a page draws a destination action in: `common` (everyday\ndestinations) or `records` (records and settings). Presentation only.",
+      "type": "string",
+      "enum": [
+        "common",
+        "records"
       ]
     },
     "UiActionPlacement": {
@@ -2230,6 +2277,13 @@
                 "$ref": "#/$defs/UiCondition"
               }
             },
+            "icon": {
+              "description": "A kit icon name ([`crate::manifest::is_ui_icon_name`]) leading every\nrow of a page list in a 36 circle, which makes each row a record laid\nout like a ledger line (docs/plugin-experience.md R2.3, 5.8): the\nfirst column is its value at the end, with the toned columns as tags\nunder it; the second titles it and the others make the line under the\ntitle. A name a kit does not know draws no icon. Presentation only.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "keyPath": {
               "description": "Inside a row: its stable key (scalar); rows without one are skipped.",
               "type": "string"
@@ -2810,6 +2864,68 @@
             "timePath",
             "titlePath"
           ]
+        },
+        {
+          "description": "The outcome of a flow (a payment, a submission): the state at\n`statePath` mapped to a title and a tone (`1..=32` values), with an\noptional amount and description. At most one per document; kits draw it\nas the result layout (docs/plugin-experience.md R7). An unmapped state\nresolves `unmapped`, neutral.",
+          "type": "object",
+          "properties": {
+            "amountPath": {
+              "description": "An amount shown large under the title.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "descriptionPath": {
+              "description": "A scalar in the data shown as the explanation.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "format": {
+              "description": "How the amount reads, as for a field; its paths read the data.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UiFieldFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "hiddenWhen": {
+              "description": "Not shown when any condition (`0..=4`) matches the resolved data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/UiCondition"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "result"
+            },
+            "required": {
+              "description": "See [`UiBlock::is_required`].",
+              "type": "boolean"
+            },
+            "statePath": {
+              "type": "string"
+            },
+            "values": {
+              "description": "Keys `1..=64` bytes; labels translated through `texts`.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/UiStatusValue"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statePath",
+            "values"
+          ]
         }
       ]
     },
@@ -2886,10 +3002,10 @@
           ]
         },
         "values": {
-          "description": "Labels for enumerated cell values (`0..=32`), translated through `texts`.",
+          "description": "Labels for enumerated cell values (`0..=32`), words or words with a\ntone ([`UiValueLabel`]), translated through `texts`.",
           "type": "object",
           "additionalProperties": {
-            "type": "string"
+            "$ref": "#/$defs/UiValueLabel"
           }
         }
       },
@@ -3131,6 +3247,14 @@
             }
           ]
         },
+        "tabs": {
+          "description": "page only: `2..=4` sibling pages of this plugin shown as tabs (this\npage among them, each declaring the same tabs), such as received and\nsent records. Presentation only; resolved as\n[`crate::ui::ResolvedPluginView::tabs`]. The same for every variant.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiPageTab"
+          },
+          "maxItems": 4
+        },
         "upgrade": {
           "description": "Catalog only, set by Core: this is an upgrade placeholder; the client\nshows it as `upgrade_required`.",
           "anyOf": [
@@ -3351,6 +3475,13 @@
             "$ref": "#/$defs/UiBlock"
           }
         },
+        "errors": {
+          "description": "What a refusal of one of this document's actions means to the\nviewer, by the plugin's refusal code (`[A-Z][A-Z0-9_]*`, at most 64\nbytes; at most [`MAX_UI_ERROR_TEXTS`] codes), translated through\n`texts` ([`Self::refusal_text`]). The engine hands the host these\nwords with a refusal of that code; without them the host says its\nown generic line (docs/plugin-experience.md R8).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "fields": {
           "type": "array",
           "default": [],
@@ -3486,10 +3617,10 @@
           "type": "string"
         },
         "values": {
-          "description": "Display labels for enumerated values (a status shown as words, not as its wire value).",
+          "description": "Display labels for enumerated values (a status shown as words, not as\nits wire value): words, or words with a tone ([`UiValueLabel`]). In a\nmap with a toned label a value outside it resolves `unmapped`.",
           "type": "object",
           "additionalProperties": {
-            "type": "string"
+            "$ref": "#/$defs/UiValueLabel"
           }
         }
       },
@@ -3507,6 +3638,13 @@
           "type": "object",
           "properties": {
             "assetPath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "currencyPath": {
+              "description": "The currency code beside the amount (`CNY`, an asset's code): hosts\nwrite the amount with it (docs/plugin-experience.md R10, a symbol in\nfront where the currency has one, else the code after the number).\nA value that is no code (`1..=32` of letters, digits, `_`, `.`, `-`)\nis left out.",
               "type": [
                 "string",
                 "null"
@@ -3812,6 +3950,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "help": {
+          "description": "What the value should be, said under the field (translated through\n`texts`, like the label): the rule a placeholder must not carry, so\nthe placeholder stays an example (docs/plugin-experience.md R6).",
+          "type": [
+            "string",
+            "null"
           ]
         },
         "id": {
@@ -4199,6 +4344,23 @@
         "operation"
       ]
     },
+    "UiPageTab": {
+      "description": "One tab of a page: a sibling `page` contribution of the same plugin and\nits label (translated through `texts`). Kits draw a page's tabs as a\nsegmented control under its header; choosing one replaces the shown page\nwith that page (no new back step), opened with the same arguments.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "label"
+      ]
+    },
     "UiPageTransition": {
       "type": "object",
       "properties": {
@@ -4220,6 +4382,13 @@
           "type": "string"
         },
         "pluginId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "run": {
+          "description": "An action of the opened page the host runs once that page has loaded\nfor this navigation, as if the viewer chose it (the next step of what\nthey just did, such as paying for what they sent): only when the\nresolved page lists it as a shown, enabled operation without a form\nor confirmation, and never on a refresh, a return or a later open. It\nasks for no consent of its own, so a payment still waits for the\nhost's confirmation. Not with `actionId`.",
           "type": [
             "string",
             "null"
@@ -4687,6 +4856,17 @@
         }
       },
       "additionalProperties": false
+    },
+    "UiValueLabel": {
+      "description": "A field's or a column's label for one enumerated value: words\n(`\"已完成\"`, drawn as text) or words with a tone\n(`{\"label\": \"已完成\", \"tone\": \"success\"}`, drawn as a tag). Both\ntranslate like the plain form.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UiStatusValue"
+        }
+      ]
     },
     "UiValueLabels": {
       "description": "Labels for an enumerated value inside each entry or row, shown as that\nitem's badge: the scalar at `path` (inside the item) mapped to a label,\ntranslated through `texts`, and a tone. An unmapped value is shown as\nsent, neutral, as in a status block; an item without a value has no\nbadge. `1..=32` values, keys `1..=64` bytes.",

@@ -17,6 +17,9 @@ cargo install --path flare-plugin-cli
 | Command | What it does |
 |---|---|
 | `flare-plugin new plugin acme.poll` | Creates `acme.poll/` with a manifest, README and changelog |
+| `flare-plugin new plugin acme.bulletin --pages both` | Creates a runnable service with independently optional Vue App and staff pages |
+| `flare-plugin new plugin acme.bulletin --pages both --read-from acme.directory` | Includes a delegated gRPC query to `acme.directory.facts`. Enable it per app with `useServiceMessage` |
+| `flare-plugin new metaservice acme.directory --pages none` | Creates a service with a delegated operation. Both starters accept `none`, `app`, `admin` or `both` |
 | `flare-plugin new hook spam-filter` | Creates a `pre_send` hook service in `spam-filter/` |
 | `flare-plugin check <dir>` | Validates `manifest.json`, prints warnings and the derived plugin kind |
 | `flare-plugin pack <dir> --key <file> --key-id <id>` | Signs the manifest and writes a reproducible `.fpkg` |

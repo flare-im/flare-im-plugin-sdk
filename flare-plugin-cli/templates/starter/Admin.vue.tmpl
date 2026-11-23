@@ -1,0 +1,17 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { FlareEmptyState, FlareListRow, useFlare } from "@flare-im/plugin-web-sdk/vue";
+
+interface Page { title?: string; blocks?: { kind: string; rows?: { key: string; cells: { text: string }[] }[] }[] }
+const { hello, locale } = useFlare();
+const page = (hello.arguments?.page ?? {}) as Page;
+const rows = computed(() => page.blocks?.find(block => block.kind === "rows")?.rows ?? []);
+const zh = computed(() => locale.value.startsWith("zh"));
+</script>
+<template>
+  <main class="page">
+    <h1>{{ page.title || (zh ? "{{title}}" : "{{english}}") }}</h1>
+    <FlareListRow v-for="row in rows" :key="row.key" :title="row.cells[0]?.text || '—'" />
+    <FlareEmptyState v-if="!rows.length" :title="zh ? '暂无记录' : 'No records'" />
+  </main>
+</template>

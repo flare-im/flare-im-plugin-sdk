@@ -19,6 +19,9 @@ cargo install --path flare-plugin-cli
 | 命令 | 作用 |
 |---|---|
 | `flare-plugin new plugin acme.poll` | 生成 `acme.poll/`，含 Manifest、README 和更新日志 |
+| `flare-plugin new plugin acme.bulletin --pages both` | 生成可运行的插件以及独立的 Vue App 页和管理页 |
+| `flare-plugin new plugin acme.bulletin --pages both --read-from acme.directory` | 加入委托读取 `acme.directory.facts` 的内网 gRPC 示例。由应用配置 `useServiceMessage` 开启 |
+| `flare-plugin new metaservice acme.directory --pages none` | 生成可供其他插件委托调用的元服务。两种项目都可选 `none`、`app`、`admin` 或 `both` |
 | `flare-plugin new hook spam-filter` | 在 `spam-filter/` 生成 `pre_send` Hook 服务 |
 | `flare-plugin check <dir>` | 校验 `manifest.json`，输出警告和推导出的插件类型 |
 | `flare-plugin pack <dir> --key <file> --key-id <id>` | 签名 Manifest，写出可复现的 `.fpkg` |

@@ -17,7 +17,7 @@ const HOOK_GITIGNORE: &str = include_str!("../templates/hook/gitignore.tmpl");
 const NAME_SLOT: &str = "{{name}}";
 
 /// The manifest template under a new identity. The first segment of the id names the publisher.
-fn manifest_for(plugin_id: &str) -> String {
+pub(super) fn manifest_for(plugin_id: &str) -> String {
     let publisher = plugin_id.split('.').next().unwrap_or(plugin_id);
     PLUGIN_MANIFEST
         .lines()
@@ -72,10 +72,11 @@ pub fn hook(parent: &Path, name: &str) -> Result<PathBuf> {
     )
 }
 
-fn write_new(dir: &Path, files: &[(&str, &str)]) -> Result<PathBuf> {
+pub(super) fn write_new(dir: &Path, files: &[(&str, &str)]) -> Result<PathBuf> {
     if dir.exists() {
         bail!("{} already exists", dir.display());
     }
+    fs::create_dir(dir).with_context(|| format!("creating {}", dir.display()))?;
     for (name, content) in files {
         let path = dir.join(name);
         if let Some(parent) = path.parent() {

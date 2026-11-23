@@ -3,7 +3,9 @@
 use std::fmt::Write;
 
 use flare_plugin_protocol::manifest::{PluginKind, PluginRuntime, UiContribution};
-use flare_plugin_protocol::ui::{UI_VOCABULARY_VERSION, UiBlock, UiRequires, base_vocabulary};
+use flare_plugin_protocol::ui::{
+    UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat, UiRequires, base_vocabulary,
+};
 use serde_json::Value;
 
 use crate::source::PluginSource;
@@ -131,6 +133,45 @@ pub(crate) fn asset_image_errors(contribution: &UiContribution) -> Vec<String> {
     found
 }
 
+/// Last path segments that name an enumerated value: a field or column reading one shows the wire
+/// value unless it labels its values (docs/plugin-experience.md R3).
+const ENUMERATED: [&str; 6] = ["status", "state", "kind", "type", "reason", "reasonCode"];
+
+/// The fields and columns of `document` that read an enumerated value without labelling it.
+pub(crate) fn unlabelled_enums(document: &UiDocument) -> Vec<String> {
+    let enumerated = |path: &str| {
+        path.rsplit('/')
+            .next()
+            .is_some_and(|last| ENUMERATED.contains(&last))
+    };
+    let labelled = |values: bool, format: &Option<UiFieldFormat>| {
+        values || matches!(format, Some(UiFieldFormat::Enum(_)))
+    };
+    let mut fields: Vec<&UiField> = document.fields.iter().collect();
+    let mut found = Vec::new();
+    for block in document.all_blocks() {
+        match block {
+            UiBlock::Fields(block) => fields.extend(&block.fields),
+            UiBlock::Rows(rows) => found.extend(
+                rows.columns
+                    .iter()
+                    .filter(|c| {
+                        enumerated(&c.path) && !labelled(!c.values.is_empty(), &c.value_format)
+                    })
+                    .map(|c| format!("column {} ({})", c.label, c.path)),
+            ),
+            _ => {}
+        }
+    }
+    found.extend(
+        fields
+            .into_iter()
+            .filter(|f| enumerated(&f.path) && !labelled(!f.values.is_empty(), &f.format))
+            .map(|f| format!("field {} ({})", f.label, f.path)),
+    );
+    found
+}
+
 pub fn warnings(source: &PluginSource) -> Vec<String> {
     let manifest = &source.manifest;
     let mut found = Vec::new();
@@ -176,6 +217,22 @@ pub fn warnings(source: &PluginSource) -> Vec<String> {
         if contribution.preview.is_none() {
             found.push(format!(
                 "contribution {} has no preview: the market cannot render a sample",
+                contribution.id
+            ));
+        }
+        let mut unlabelled = Vec::new();
+        for (presentation, _) in contribution.expansions() {
+            unlabelled.extend(unlabelled_enums(&presentation.schema));
+            if let Some(detail) = &presentation.detail {
+                unlabelled.extend(unlabelled_enums(&detail.document));
+            }
+        }
+        unlabelled.sort();
+        unlabelled.dedup();
+        for item in unlabelled {
+            found.push(format!(
+                "contribution {}: {item} shows an enumerated value without `values`: clients \
+                 would show its wire value",
                 contribution.id
             ));
         }
@@ -287,6 +344,39 @@ mod tests {
         manifest["clientExtensions"]["contributions"] = serde_json::json!([contribution]);
         std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
         source::load(&dir).unwrap()
+    }
+
+    #[test]
+    fn an_enumerated_field_without_values_is_a_warning() {
+        let unlabelled = |source: &PluginSource| {
+            warnings(source)
+                .into_iter()
+                .filter(|warning| warning.contains("enumerated value"))
+                .collect::<Vec<_>>()
+        };
+        let bare = with_contribution(|c| {
+            c["schema"]["fields"] = serde_json::json!([
+                {"label": "Title", "path": "/title"},
+                {"label": "Status", "path": "/order/status"}
+            ]);
+            c["preview"]["order"] = serde_json::json!({"status": "open"});
+        });
+        let found = unlabelled(&bare);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("field Status (/order/status)"),
+            "{found:?}"
+        );
+
+        let labelled = with_contribution(|c| {
+            c["schema"]["fields"] = serde_json::json!([
+                {"label": "Title", "path": "/title"},
+                {"label": "Status", "path": "/order/status",
+                 "values": {"open": {"label": "Open", "tone": "info"}}}
+            ]);
+            c["preview"]["order"] = serde_json::json!({"status": "open"});
+        });
+        assert!(unlabelled(&labelled).is_empty());
     }
 
     #[test]

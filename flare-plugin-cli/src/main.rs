@@ -6,6 +6,7 @@ mod pack;
 mod publish;
 mod scaffold;
 mod source;
+mod starter;
 
 use std::path::PathBuf;
 
@@ -25,12 +26,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a plugin or a hook service in a new directory named after it
+    /// Create a plugin, metaservice or hook in a new directory named after it
     New {
         #[arg(value_enum)]
         kind: Kind,
         /// A plugin id such as `acme.poll`, or a hook crate name such as `spam-filter`
         name: String,
+        /// Generate a runnable service with the selected UI surfaces.
+        #[arg(long, value_enum)]
+        pages: Option<starter::Pages>,
+        /// Include a user-delegated gRPC read of <PLUGIN_ID>.facts in a runnable plugin starter.
+        #[arg(long, value_name = "PLUGIN_ID", requires = "pages")]
+        read_from: Option<String>,
     },
     /// Validate a plugin directory and report its derived kind
     Check { dir: PathBuf },
@@ -136,15 +143,38 @@ enum BundleCommand {
 #[derive(Clone, Copy, ValueEnum)]
 enum Kind {
     Plugin,
+    Metaservice,
     Hook,
 }
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::New { kind, name } => {
+        Command::New {
+            kind,
+            name,
+            pages,
+            read_from,
+        } => {
+            anyhow::ensure!(
+                read_from.is_none() || matches!(kind, Kind::Plugin),
+                "--read-from is supported on plugin starters"
+            );
             let parent = std::env::current_dir()?;
             let created = match kind {
-                Kind::Plugin => scaffold::plugin(&parent, &name)?,
+                Kind::Plugin => match pages {
+                    Some(pages) => {
+                        starter::project(&parent, &name, false, pages, read_from.as_deref())?
+                    }
+                    None => scaffold::plugin(&parent, &name)?,
+                },
+                Kind::Metaservice => starter::project(
+                    &parent,
+                    &name,
+                    true,
+                    pages.unwrap_or(starter::Pages::None),
+                    None,
+                )?,
+                Kind::Hook if pages.is_some() => anyhow::bail!("hooks do not have plugin pages"),
                 Kind::Hook => scaffold::hook(&parent, &name)?,
             };
             println!("created {}", created.display());

@@ -1,0 +1,6 @@
+# Read the installed home page with an employee PAT scoped to this app and page.
+# Set FLARE_ADMIN_ORIGIN (https://... including any API base prefix),
+# FLARE_APP_ID and FLARE_STAFF_PAT in your HTTP client's local environment.
+GET {{$processEnv FLARE_ADMIN_ORIGIN}}/admin/v1/apps/{{$processEnv FLARE_APP_ID}}/plugins/{{id}}/admin/view/pages/home
+Authorization: Bearer {{$processEnv FLARE_STAFF_PAT}}
+Accept: application/json
