@@ -113,6 +113,47 @@ jobs:
       - name: doctest
         run: cargo test --locked --doc
 
+  # web-sdk 是插件 UI 的安全边界（bridge 限流、权限序、envelope 校验），
+  # 但此前它的 47 个测试与生成校验不在任何 CI 里：插件契约变更后
+  # 而没人跑 npm run gen，types.gen.ts 与 bridge-methods.gen.json 会静默过期。
+  # gen-theme 跨仓读 flare-im-design 的 tokens，所以同级仓要拉。
+  web-sdk:
+    name: Web SDK（契约生成 + 类型 + 测试）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flare-plugin-web-sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 拉取同级仓库
+        working-directory: .
+        run: |
+          BR="${GITHUB_REF_NAME:-main}"
+          clone() {
+            git clone --depth 1 -b "$BR" "$1" "$2" 2>/dev/null \
+              || git clone --depth 1 "$1" "$2"
+          }
+          clone https://github.com/flare-im/flare-im-design.git "../flare-im-design"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 安装依赖
+        run: npm install
+
+      - name: 生成产物新鲜度（schema → TS / tokens → theme）
+        run: npm run check:gen
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: vitest
+        run: npm test
+
   publishable:
     if: github.event_name == 'workflow_dispatch' && inputs.verify_registry
     name: 外部能否构建

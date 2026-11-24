@@ -150,6 +150,27 @@ pub fn host_publisher(
     }
 }
 
+/// Best-effort delivery of already committed entity state.
+#[tonic::async_trait]
+pub trait StatePublication: Send + Sync {
+    async fn flush(&self) -> Result<u32, KitError>;
+}
+
+/// Uses the same leased queue as the periodic publisher.
+pub struct RuntimeStatePublication {
+    pub pool: PgPool,
+    pub publisher: Arc<dyn StatePublisher>,
+}
+
+#[tonic::async_trait]
+impl StatePublication for RuntimeStatePublication {
+    async fn flush(&self) -> Result<u32, KitError> {
+        Ok(publish_due(&self.pool, self.publisher.as_ref(), 100)
+            .await?
+            .published)
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct PublishReport {
     pub published: u32,
