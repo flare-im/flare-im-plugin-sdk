@@ -1005,8 +1005,12 @@ pub enum BridgeScanFormat {
 pub enum HostCapabilityResult {
     File(crate::ui::UiFileReference),
     Scan(BridgeScanResult),
-    Location { location: crate::ui::UiLocationValue },
-    Operation { data: Value },
+    Location {
+        location: crate::ui::UiLocationValue,
+    },
+    Operation {
+        data: Value,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
