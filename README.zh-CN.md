@@ -10,7 +10,7 @@
 
 ## flare-plugin 命令
 
-并列检出 `flare-protocol` 后，从本仓安装：
+从本仓安装：
 
 ```sh
 cargo install --path flare-plugin-cli
@@ -50,7 +50,7 @@ cargo install --path flare-plugin-cli
 
 ## 构建
 
-将 `flare-protocol`、`flare-protocol-grpc` 和 `flare-server-runtime` 并列检出，并安装 `protoc`。
+将 `flare-protocol-grpc` 和 `flare-server-runtime` 并列检出，并安装 `protoc`。
 
 ```sh
 cargo test --manifest-path flare-plugin-host/Cargo.toml

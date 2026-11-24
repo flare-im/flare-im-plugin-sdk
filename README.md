@@ -8,7 +8,7 @@ Start with [Build your own plugin](flare-plugin-host/docs/build-your-own-plugin.
 
 ## The flare-plugin command
 
-Install it from this repository, with `flare-protocol` checked out alongside:
+Install it from this repository:
 
 ```sh
 cargo install --path flare-plugin-cli
@@ -31,7 +31,7 @@ cargo install --path flare-plugin-cli
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
-Clone [flare-protocol](https://github.com/flare-im/flare-protocol), [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc), and [flare-server-runtime](https://github.com/flare-im/flare-server-runtime) alongside this repository. Run `cargo test --manifest-path flare-plugin-host/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
+Clone [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc), and [flare-server-runtime](https://github.com/flare-im/flare-server-runtime) alongside this repository. Run `cargo test --manifest-path flare-plugin-host/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
 
 The template contains placeholder artifact metadata. Replace it with the digest and signature reference from your release pipeline. `flare-plugin check` warns until you do.
 
