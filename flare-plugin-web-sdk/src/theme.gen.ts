@@ -64,6 +64,7 @@ export const LIGHT_THEME_VARIABLES: Readonly<Record<string, string>> = {
   "--flare-size-font-size-5xl": "24px",
   "--flare-size-font-size-auth-title": "28px",
   "--flare-size-font-size-auth-headline": "36px",
+  "--flare-size-icon-size-xs": "14px",
   "--flare-size-icon-size-lg": "24px",
   "--flare-size-icon-size-md": "20px",
   "--flare-size-icon-size-sm": "16px",
@@ -131,10 +132,12 @@ export const LIGHT_THEME_VARIABLES: Readonly<Record<string, string>> = {
   "--flare-transition-normal": "200ms cubic-bezier(0.22, 1, 0.36, 1)",
   "--flare-transition-slow": "260ms cubic-bezier(0.22, 1, 0.36, 1)",
   "--flare-transition-spring": "360ms cubic-bezier(0.34, 1.4, 0.5, 1)",
+  "--flare-transition-refresh-loop": "1200ms cubic-bezier(0, 0, 1, 1)",
   "--flare-opacity-disabled": "0.5",
   "--flare-opacity-muted": "0.7",
   "--flare-opacity-tint-weak": "0.10",
   "--flare-opacity-tint-strong": "0.24",
+  "--flare-opacity-dim": "0.4",
 };
 
 /** What the dark theme redefines. */
