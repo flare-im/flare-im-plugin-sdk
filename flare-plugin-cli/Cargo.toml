@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.94.0"
 license = "Apache-2.0"
 description = "The flare-plugin command: scaffold, check, pack, publish and develop Flare plugins"
-repository = "https://github.com/flare-im/flare-plugin-devkit"
+repository = "https://github.com/flare-im/flare-im-plugin-sdk"
 # Installed from this repository: it embeds ../template, which a registry package could not reach.
 publish = false
 

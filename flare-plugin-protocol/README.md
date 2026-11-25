@@ -63,8 +63,8 @@ The host bridge reads are `im.conversation.read`, `im.conversation.participants.
 ```sh
 cargo test
 cargo run --bin plugin-manifest -- path/to/plugin.json
-cargo run --bin plugin-schema -- ../../flare-plugin-devkit/schema/platform_plugin_manifest.schema.json
-cargo run --features bundle-archive --bin plugin-bridge-schema -- ../../flare-plugin-devkit/schema
+cargo run --bin plugin-schema -- ../../flare-im-plugin-sdk/schema/platform_plugin_manifest.schema.json
+cargo run --features bundle-archive --bin plugin-bridge-schema -- ../../flare-im-plugin-sdk/schema
 cargo test --features bundle-archive
 ```
 

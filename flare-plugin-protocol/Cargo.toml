@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.94.0"
 license = "Apache-2.0"
 description = "Business-neutral Flare plugin manifests, registry, grants and lifecycle contracts"
-repository = "https://github.com/flare-im/flare-plugin-devkit"
+repository = "https://github.com/flare-im/flare-im-plugin-sdk"
 
 [features]
 # Reading and writing web bundle archives (`bundle::check_archive`,

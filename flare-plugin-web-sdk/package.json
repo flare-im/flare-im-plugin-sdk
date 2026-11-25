@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/flare-im/flare-plugin-devkit",
+    "url": "https://github.com/flare-im/flare-im-plugin-sdk",
     "directory": "flare-plugin-web-sdk"
   },
   "sideEffects": [
