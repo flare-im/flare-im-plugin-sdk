@@ -93,7 +93,7 @@ fn authority_and_time_fields_cannot_be_rewritten_or_extend_assurance() {
         let mut c = claims();
         match change {
             "audience" => c.aud = "other:staff-reauth".into(),
-            "purpose" => c.iss = "flare-social-pin-reauth".into(),
+            "purpose" => c.iss = "flare-im-pin-reauth".into(),
             "future" => {
                 c.issued_at_ms = NOW + 5001;
                 c.expires_at_ms = NOW + 10_000;
