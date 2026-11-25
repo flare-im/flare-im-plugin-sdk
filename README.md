@@ -2,9 +2,9 @@
 
 English · [Simplified Chinese](README.zh-CN.md)
 
-Build gRPC or WebAssembly plugins for Flare IM. The repository contains the `flare-plugin` command, the Apache-2.0 host library, shared plugin scaffolding, WASM runtime, and a manifest schema and example template.
+The developer SDK for Flare IM plugins, gRPC or WebAssembly: the `flare-plugin` command, the shared plugin kit, the plugin protocol, the Web SDK, and a manifest schema and example template. The Apache-2.0 host integration library that plugins and Core link, and the bounded server WASM runtime, live in [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime).
 
-Start with [Build your own plugin](flare-plugin-host/docs/build-your-own-plugin.md). The [echo plugin](flare-plugin-host/examples/echo_plugin.rs) demonstrates the host contract.
+Start with [Build your own plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/docs/build-your-own-plugin.md). The [echo plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/examples/echo_plugin.rs) demonstrates the host contract.
 
 ## The flare-plugin command
 
@@ -31,11 +31,11 @@ cargo install --path flare-plugin-cli
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
-Clone [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc), and [flare-server-runtime](https://github.com/flare-im/flare-server-runtime) alongside this repository. Run `cargo test --manifest-path flare-plugin-host/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
+Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc) and [flare-server-runtime](https://github.com/flare-im/flare-server-runtime) alongside this repository; `flare-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --manifest-path flare-plugin-kit/Cargo.toml` and `cargo test --manifest-path flare-plugin-cli/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
 
 The template contains placeholder artifact metadata. Replace it with the digest and signature reference from your release pipeline. `flare-plugin check` warns until you do.
 
-Use the public sibling source checkouts for development and CI. The manual registry packaging check requires the matching `flare-plugin-protocol` crate to be available on crates.io.
+Use the public sibling source checkouts for development and CI.
 
 See the [manifest schema](schema/) and [template](template/) when validating or generating a plugin manifest.
 

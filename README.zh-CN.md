@@ -2,10 +2,10 @@
 
 [English](README.md) · 简体中文
 
-用 `flare-plugin` 命令、公开的 Apache-2.0 宿主库、脚手架和 WASM 运行时开发 Flare IM 插件。本仓还提供 Manifest schema 和示例模板。
+Flare IM 插件的开发者 SDK，适用于 gRPC 和 WebAssembly 插件：`flare-plugin` 命令、插件公共骨架、插件协议、Web SDK，以及 Manifest schema 和示例模板。插件与 Core 共同链接的 Apache-2.0 宿主接入库和受限的服务端 WASM 运行时在 [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime)。
 
-- [插件开发指南](flare-plugin-host/docs/build-your-own-plugin.md)介绍 gRPC 或 WASM 的开发入口。
-- [Echo 示例](flare-plugin-host/examples/echo_plugin.rs)演示宿主契约。
+- [插件开发指南](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/docs/build-your-own-plugin.md)介绍 gRPC 或 WASM 的开发入口。
+- [Echo 示例](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/examples/echo_plugin.rs)演示宿主契约。
 - [Manifest schema](schema/) 和[模板](template/)用于校验和生成插件声明。
 
 ## flare-plugin 命令
@@ -50,10 +50,11 @@ cargo install --path flare-plugin-cli
 
 ## 构建
 
-将 `flare-protocol-grpc` 和 `flare-server-runtime` 并列检出，并安装 `protoc`。
+将 `flare-im-plugin-runtime`、`flare-protocol-grpc` 和 `flare-server-runtime` 并列检出（`flare-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
 
 ```sh
-cargo test --manifest-path flare-plugin-host/Cargo.toml
+cargo test --manifest-path flare-plugin-kit/Cargo.toml
+cargo test --manifest-path flare-plugin-cli/Cargo.toml
 ```
 
-本地与 CI 使用公开源码依赖。手动验证 registry 打包时，需要 crates.io 上存在对应版本的 `flare-plugin-protocol`。发布时用流水线产出的摘要和签名引用替换示例 Manifest 的占位值，`flare-plugin check` 在替换前会一直警告。
+本地与 CI 使用公开源码依赖。发布时用流水线产出的摘要和签名引用替换示例 Manifest 的占位值，`flare-plugin check` 在替换前会一直警告。
