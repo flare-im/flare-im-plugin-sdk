@@ -5,6 +5,16 @@
 
 ## 未发布
 
+### 通用资源与会话角色（不兼容旧清单）
+
+- 宿主能力不再内置业务资源：Core 不提供的能力 id 是业务资源（`ResourceCapability`，3–8 段小写点分名，不在 `flare` 下），
+  读取为 `ResourceRequest::Resource`（`{"capability","params"}`），Core 把 `ResourceAuthorityRequest` 转给按命名空间登记的
+  权威方。删除群成员读取的专用变体与 `GroupMemberLookup`、`GroupMemberView`；群成员读取改名
+  `im.group.member.read`，由 IM Server 提供。`HostCapability` 不再是 `Copy`，`id()` 返回 `&str`。
+- `UiAudience.groupRoles` 改为 `conversationRoles`：业务层给群会话成员的不透明角色 id（1–16 个，`[a-z][a-z0-9_-]*`，
+  ≤32 字节）；`admits` 取查看者的角色列表。删除 `UiGroupRole`。
+- `PluginManifest::kind`：除 `plugin.service.dispatch` 外的宿主能力都算会话内能力。
+
 ### 插件体验交接（K1，都是可选字段，旧清单与旧订单解析不变）
 
 - `UiDocument.errors`：文档按插件的拒绝码（`[A-Z][A-Z0-9_]*`，≤64 字节，≤32 个）声明给查看者的话，经 `texts`

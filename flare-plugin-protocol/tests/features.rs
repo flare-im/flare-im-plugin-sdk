@@ -282,7 +282,7 @@ fn the_kind_follows_host_access_and_message_content() {
         parse(&value).unwrap().kind()
     };
     assert_eq!(with_capability("im.conversation.read"), PluginKind::Im);
-    assert_eq!(with_capability("social.group.member.read"), PluginKind::Im);
+    assert_eq!(with_capability("im.group.member.read"), PluginKind::Im);
     assert_eq!(
         with_capability("plugin.service.dispatch"),
         PluginKind::Business

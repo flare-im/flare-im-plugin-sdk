@@ -1,4 +1,4 @@
-//! Shared plugin contracts. No IM/Social business logic, transport, persistence,
+//! Shared plugin contracts. No IM or business-layer logic, transport, persistence,
 //! process orchestration or commercial authorization lives in this crate.
 
 pub mod admin;

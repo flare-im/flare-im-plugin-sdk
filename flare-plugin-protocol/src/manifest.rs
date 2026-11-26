@@ -279,7 +279,7 @@ pub struct PluginAsset {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PluginKind {
-    /// Reads IM or Social resources, or renders inside messages.
+    /// Reads conversation or business resources, or renders inside messages.
     Im,
     /// Everything else: Core only forwards its opaque data.
     Business,
@@ -1311,18 +1311,16 @@ impl PluginManifest {
     }
 
     /// Derived from the manifest, never declared: [`PluginKind::Im`] when an
-    /// operation declares a host capability of the `im.` or `social.`
-    /// namespace or a contribution renders inside a message, otherwise
-    /// [`PluginKind::Business`].
+    /// operation declares a conversation-bound host capability (any but
+    /// `plugin.service.dispatch`) or a contribution renders inside a message,
+    /// otherwise [`PluginKind::Business`].
     pub fn kind(&self) -> PluginKind {
         let host_access = self
             .capabilities
             .iter()
             .flat_map(|capability| &capability.operations)
             .flat_map(|operation| &operation.host_capabilities)
-            .any(|capability| {
-                capability.id().starts_with("im.") || capability.id().starts_with("social.")
-            });
+            .any(|capability| *capability != crate::resource::HostCapability::ServiceDispatch);
         let message_content = self
             .client_extensions
             .contributions

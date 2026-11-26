@@ -28,50 +28,188 @@ pub const MAX_REALTIME_PACKET_TYPE_BYTES: usize = 64;
 /// A realtime packet is dropped by clients once this old.
 pub const MAX_REALTIME_TTL_MS: u32 = 120_000;
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
-)]
+/// Serialized `params` of a [`ResourceRead`].
+pub const MAX_RESOURCE_PARAMS_BYTES: usize = 2 * 1024;
+/// Bytes of a [`ResourceCapability`] id.
+pub const MAX_RESOURCE_CAPABILITY_BYTES: usize = 128;
+
+/// A host capability id. Core owns the fixed ones; every other id is a
+/// business resource ([`ResourceCapability`]) that Core routes, by namespace,
+/// to the authority registered for it without knowing what it means.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HostCapability {
-    #[serde(rename = "im.conversation.read")]
     ConversationRead,
-    #[serde(rename = "im.conversation.participants.read")]
     ConversationParticipantsRead,
     /// Read: which of up to 50 user ids are members of the bound conversation
     /// ([`ResourceRequest::ConversationMembersCheck`], [`MembersCheckView`]).
-    #[serde(rename = "im.conversation.members.check")]
     ConversationMembersCheck,
-    #[serde(rename = "social.group.member.read")]
-    SocialGroupMemberRead,
     /// Write: publish [`SharedState`] for an entity bound to a message of the
     /// calling plugin. Requested with [`ResourceWriteRequest`].
-    #[serde(rename = "im.plugin.entity_state.publish")]
     EntityStatePublish,
     /// Write: deliver a non-durable packet to online devices of members of one
     /// conversation. Requested with [`ResourceWriteRequest::RealtimeDeliver`].
-    #[serde(rename = "im.realtime.deliver")]
     RealtimeDeliver,
-    #[serde(rename = "plugin.service.dispatch")]
     ServiceDispatch,
+    /// Read: a resource a business layer serves ([`ResourceRequest::Resource`]).
+    Resource(ResourceCapability),
 }
+/// The capabilities Core serves itself.
+pub const CORE_HOST_CAPABILITIES: [HostCapability; 6] = [
+    HostCapability::ConversationRead,
+    HostCapability::ConversationParticipantsRead,
+    HostCapability::ConversationMembersCheck,
+    HostCapability::EntityStatePublish,
+    HostCapability::RealtimeDeliver,
+    HostCapability::ServiceDispatch,
+];
 impl HostCapability {
-    pub fn id(self) -> &'static str {
+    pub fn id(&self) -> &str {
         match self {
             Self::ConversationRead => "im.conversation.read",
             Self::ConversationParticipantsRead => "im.conversation.participants.read",
             Self::ConversationMembersCheck => "im.conversation.members.check",
-            Self::SocialGroupMemberRead => "social.group.member.read",
             Self::EntityStatePublish => "im.plugin.entity_state.publish",
             Self::RealtimeDeliver => "im.realtime.deliver",
             Self::ServiceDispatch => "plugin.service.dispatch",
+            Self::Resource(resource) => resource.as_str(),
+        }
+    }
+    /// The Core capability `id` names, if it names one.
+    pub fn core(id: &str) -> Option<Self> {
+        CORE_HOST_CAPABILITIES
+            .iter()
+            .find(|capability| capability.id() == id)
+            .cloned()
+    }
+    /// A Core capability, or else a business resource id.
+    pub fn parse(id: &str) -> Result<Self> {
+        match Self::core(id) {
+            Some(capability) => Ok(capability),
+            None => ResourceCapability::new(id).map(Self::Resource),
         }
     }
     /// Writes take a [`ResourceWriteRequest`]; every other capability is a read.
-    pub fn is_write(self) -> bool {
+    pub fn is_write(&self) -> bool {
         matches!(
             self,
             Self::EntityStatePublish | Self::RealtimeDeliver | Self::ServiceDispatch
         )
     }
+}
+impl Serialize for HostCapability {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.id())
+    }
+}
+impl<'de> Deserialize<'de> for HostCapability {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let id = String::deserialize(deserializer)?;
+        Self::parse(&id).map_err(serde::de::Error::custom)
+    }
+}
+impl JsonSchema for HostCapability {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "HostCapability".into()
+    }
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let core: Vec<&str> = CORE_HOST_CAPABILITIES
+            .iter()
+            .map(HostCapability::id)
+            .collect();
+        schemars::json_schema!({
+            "anyOf": [
+                {"description": "A capability Core serves.", "type": "string", "enum": core},
+                generator.subschema_for::<ResourceCapability>(),
+            ]
+        })
+    }
+}
+
+/// A business resource capability id such as `<namespace>.<resource>.read`:
+/// three to eight dot-separated lowercase segments (`[a-z][a-z0-9_]*`), at
+/// most 128 bytes, never a Core capability and never under the `flare`
+/// namespace Core reserves. Core holds no list of them: it serves one only
+/// through the authority registered for a namespace the id is in.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct ResourceCapability(String);
+impl ResourceCapability {
+    pub fn new(id: impl Into<String>) -> Result<Self> {
+        let id = id.into();
+        let segments = id.split('.').count();
+        if id.len() <= MAX_RESOURCE_CAPABILITY_BYTES
+            && (3..=8).contains(&segments)
+            && dotted_lowercase(&id)
+            && !id.starts_with("flare.")
+            && HostCapability::core(&id).is_none()
+        {
+            Ok(Self(id))
+        } else {
+            Err(ProtocolError::Denied("invalid resource capability"))
+        }
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    /// Whether the id lies in `namespace` (`im.group` holds `im.group.member.read`).
+    pub fn in_namespace(&self, namespace: &str) -> bool {
+        self.0
+            .strip_prefix(namespace)
+            .is_some_and(|rest| rest.starts_with('.'))
+    }
+}
+impl<'de> Deserialize<'de> for ResourceCapability {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+impl JsonSchema for ResourceCapability {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ResourceCapability".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "A business resource Core routes by namespace to its registered authority.",
+            "type": "string",
+            "maxLength": MAX_RESOURCE_CAPABILITY_BYTES,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,7}$",
+            "not": {"pattern": "^flare\\."}
+        })
+    }
+}
+/// Whether a resource authority may be registered for `namespace`: one to
+/// seven dot-separated lowercase segments that hold no Core capability and are
+/// not under `flare`.
+pub fn valid_authority_namespace(namespace: &str) -> bool {
+    namespace.len() < MAX_RESOURCE_CAPABILITY_BYTES
+        && namespace.split('.').count() <= 7
+        && dotted_lowercase(namespace)
+        && namespace != "flare"
+        && !namespace.starts_with("flare.")
+        && !CORE_HOST_CAPABILITIES.iter().any(|capability| {
+            capability.id() == namespace
+                || capability
+                    .id()
+                    .strip_prefix(namespace)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+}
+fn dotted_lowercase(value: &str) -> bool {
+    value.split('.').all(|segment| {
+        let bytes = segment.as_bytes();
+        !bytes.is_empty()
+            && bytes[0].is_ascii_lowercase()
+            && bytes
+                .iter()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,11 +228,21 @@ pub enum ResourceRequest {
         #[serde(rename = "userIds")]
         user_ids: Vec<String>,
     },
-    #[serde(rename = "social.group.member.read")]
-    SocialGroupMemberRead {
-        #[serde(rename = "userId")]
-        user_id: String,
-    },
+    /// `{"capability":"<resource id>","params":{...}}`: a business resource
+    /// read. Core forwards `params` with the bound conversation to the
+    /// authority registered for the id's namespace and returns its JSON object.
+    #[serde(untagged)]
+    Resource(ResourceRead),
+}
+/// A business resource read ([`ResourceRequest::Resource`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceRead {
+    pub capability: ResourceCapability,
+    /// At most [`MAX_RESOURCE_PARAMS_BYTES`] serialized; their meaning belongs
+    /// to the authority.
+    #[serde(default)]
+    pub params: serde_json::Map<String, serde_json::Value>,
 }
 impl ResourceRequest {
     pub fn capability(&self) -> HostCapability {
@@ -104,7 +252,7 @@ impl ResourceRequest {
                 HostCapability::ConversationParticipantsRead
             }
             Self::ConversationMembersCheck { .. } => HostCapability::ConversationMembersCheck,
-            Self::SocialGroupMemberRead { .. } => HostCapability::SocialGroupMemberRead,
+            Self::Resource(read) => HostCapability::Resource(read.capability.clone()),
         }
     }
     pub fn validate(&self) -> Result<()> {
@@ -128,7 +276,12 @@ impl ResourceRequest {
             {
                 Ok(())
             }
-            Self::SocialGroupMemberRead { user_id } if valid_resource_id(user_id) => Ok(()),
+            Self::Resource(read)
+                if serde_json::to_vec(&read.params)
+                    .is_ok_and(|bytes| bytes.len() <= MAX_RESOURCE_PARAMS_BYTES) =>
+            {
+                Ok(())
+            }
             _ => Err(ProtocolError::Denied("invalid resource request")),
         }
     }
@@ -324,20 +477,16 @@ impl MembersCheckView {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What Core sends the authority of a business resource: the `params` of a
+/// [`ResourceRead`] with the conversation the call is bound to, as Core read it
+/// for the calling member. A plugin never names the conversation itself; the
+/// authority decides what the conversation means for its resource.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupMemberView {
-    pub group_id: String,
-    pub user_id: String,
-    pub roles: Vec<i32>,
-    pub muted: bool,
-}
-
-/// Internal trusted Core-to-Social request. A plugin never chooses group_id:
-/// Core resolves it from the current, member-authorized conversation detail.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GroupMemberLookup {
-    pub group_id: String,
-    pub user_id: String,
+pub struct ResourceAuthorityRequest {
+    pub conversation_id: String,
+    pub conversation_type: String,
+    /// The business channel the conversation is mapped to (empty when none).
+    pub channel_id: String,
+    pub params: serde_json::Map<String, serde_json::Value>,
 }

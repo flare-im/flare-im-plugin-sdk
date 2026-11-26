@@ -1,5 +1,5 @@
 //! Short-lived, target-bound plugin tickets. Deliberately not an IM signed
-//! context or a platform control assertion: other IM/Social APIs cannot accept
+//! context or a platform control assertion: other IM or business-layer APIs cannot accept
 //! this ticket as a user token. Signing keys must be independent of Cell keys.
 //!
 //! These credentials share one envelope format and differ in their signing

@@ -12,7 +12,7 @@
           "hostCapabilities": [
             "im.conversation.read",
             "im.conversation.participants.read",
-            "social.group.member.read"
+            "im.group.member.read"
           ],
           "id": "create",
           "idempotent": true,
@@ -241,7 +241,7 @@
           "hostCapabilities": [
             "im.conversation.read",
             "im.conversation.participants.read",
-            "social.group.member.read"
+            "im.group.member.read"
           ],
           "id": "claim",
           "idempotent": true,
@@ -1370,7 +1370,7 @@
         "packet.participant",
         "im.conversation.read",
         "im.conversation.participants.read",
-        "social.group.member.read"
+        "im.group.member.read"
       ],
       "description": "Reserve funds for a packet in a conversation the actor belongs to",
       "id": "flare.redpacket.send",
@@ -1382,7 +1382,7 @@
         "packet.participant",
         "im.conversation.read",
         "im.conversation.participants.read",
-        "social.group.member.read"
+        "im.group.member.read"
       ],
       "description": "Claim a share of a packet in a conversation the actor belongs to",
       "id": "flare.redpacket.receive",

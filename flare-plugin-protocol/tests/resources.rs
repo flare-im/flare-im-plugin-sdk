@@ -58,9 +58,14 @@ fn callbacks_cannot_choose_identity_conversation_url_or_unbounded_pages() {
     for id in ["", "*", "../tenant", "x\n", "https://host"] {
         assert!(!valid_resource_id(id));
     }
-    assert!(
-        serde_json::from_value::<ResourceRequest>(json!({"capability":"im.sql.execute"})).is_err()
-    );
+    // An id Core does not serve is only a business resource read: its params
+    // go to the namespace's authority, never fields of its own like a URL.
+    for refused in [
+        json!({"capability":"im.sql.execute","sql":"DROP TABLE"}),
+        json!({"capability":"flare.sql.execute"}),
+    ] {
+        assert!(serde_json::from_value::<ResourceRequest>(refused).is_err());
+    }
 }
 
 #[test]
@@ -271,4 +276,90 @@ fn realtime_delivery_is_a_bounded_write_to_named_conversation_members() {
         "{} bytes",
         bytes.len()
     );
+}
+
+#[test]
+fn a_business_resource_is_any_id_outside_core_and_the_flare_namespace() {
+    use flare_plugin_protocol::resource::{ResourceCapability, valid_authority_namespace};
+    let parse = |id: &str| serde_json::from_value::<HostCapability>(json!(id));
+    assert_eq!(
+        parse("im.conversation.read").unwrap(),
+        HostCapability::ConversationRead
+    );
+    let resource = parse("im.group.member.read").unwrap();
+    assert_eq!(resource.id(), "im.group.member.read");
+    assert!(!resource.is_write());
+    assert_eq!(
+        serde_json::to_value(&resource).unwrap(),
+        json!("im.group.member.read")
+    );
+    for refused in [
+        "flare.group.member.read",
+        "im.group",
+        "Im.group.member.read",
+        "im..member.read",
+        "im.group.member-read",
+        "a.b.c.d.e.f.g.h.i",
+    ] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+    assert!(ResourceCapability::new("im.conversation.read").is_err());
+    let capability = ResourceCapability::new("im.group.member.read").unwrap();
+    assert!(capability.in_namespace("im.group") && capability.in_namespace("im"));
+    assert!(!capability.in_namespace("im.gro") && !capability.in_namespace("im.group.member.read"));
+
+    assert!(valid_authority_namespace("im.group"));
+    assert!(valid_authority_namespace("crm"));
+    for refused in [
+        "im",
+        "im.conversation",
+        "plugin",
+        "flare",
+        "flare.x",
+        "im.realtime",
+        "IM.group",
+        "",
+    ] {
+        assert!(!valid_authority_namespace(refused), "{refused}");
+    }
+}
+
+#[test]
+fn a_business_resource_read_carries_its_id_and_params() {
+    let request: ResourceRequest = serde_json::from_value(
+        json!({"capability": "im.group.member.read", "params": {"userId": "u1"}}),
+    )
+    .unwrap();
+    request.validate().unwrap();
+    assert_eq!(request.capability().id(), "im.group.member.read");
+    let ResourceRequest::Resource(read) = &request else {
+        panic!("a business resource read");
+    };
+    assert_eq!(read.params["userId"], "u1");
+    assert_eq!(
+        serde_json::to_value(&request).unwrap(),
+        json!({"capability": "im.group.member.read", "params": {"userId": "u1"}})
+    );
+    // A Core id never falls through to the business shape.
+    assert!(
+        serde_json::from_value::<ResourceRequest>(
+            json!({"capability": "im.conversation.read", "params": {}})
+        )
+        .is_err()
+    );
+    for refused in [
+        json!({"capability": "flare.group.member.read"}),
+        json!({"capability": "im.group.member.read", "userId": "u1"}),
+    ] {
+        assert!(
+            serde_json::from_value::<ResourceRequest>(refused.clone()).is_err(),
+            "{refused}"
+        );
+    }
+    let big: ResourceRequest = serde_json::from_value(json!({
+        "capability": "im.group.member.read",
+        "params": {"blob": "x".repeat(4096)}
+    }))
+    .unwrap();
+    assert!(big.validate().is_err());
 }

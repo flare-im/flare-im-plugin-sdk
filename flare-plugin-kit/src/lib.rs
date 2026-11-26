@@ -14,7 +14,7 @@
 //! - [`outbox`] and [`events`]: audit events to NATS JetStream, or off;
 //! - [`caller`] and [`membership`]: verified user and staff callers, the
 //!   ticket-bound conversation confirmed with `im.conversation.read`, group
-//!   roles from `social.group.member.read`;
+//!   roles from `im.group.member.read`;
 //! - [`entity_state`]: shared state in call results, staged in the business
 //!   transaction and published with the runtime credential;
 //! - [`error`]: definite rejection codes and the `GenericResponse`.

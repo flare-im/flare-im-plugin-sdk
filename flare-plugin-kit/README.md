@@ -9,7 +9,7 @@
 | `migration` | 按版本号连续的迁移步骤，由 schema owner 在一个事务里执行（advisory lock 串行），不降级；`grant` 给运行角色授最小权限；运行进程只做 `check` |
 | `commands` | 命令幂等表 `plugin_commands`：键为（租户, 操作者, commandId），没有 commandId 时用 Core 的 request id；同请求重放原结果，不同请求报 `COMMAND_CONFLICT`；`forget_entity` 删掉某个实体的旧结果，`prune` 做保留期清理。键空间互不相交：命令部分是 `command:<commandId>`、`request:<requestId>`，或插件自定的 `CommandKey::fixed`（`<scope>:<id>`，如每个投票人每个投票一个键）；操作者部分按 `Actor` 分类，成员是 user id，员工是 `$staff:<id>`，平台和任务是 `$<name>`。用户票据只准入 `[A-Za-z0-9_:-]` 的 user id，所以无论租户怎么给用户取名，都占不到员工和平台的键。新代码用 `CommandKey::of`；`CommandKey::new` 按原样存操作者，不接受 `$` 开头 |
 | `outbox`、`events` | 审计事件与业务变更同事务写入 `plugin_outbox`，租约投递到 NATS JetStream（流由运维预建，插件只检查），事件 ID 稳定，消费方按 ID 去重；可整体关闭 |
-| `caller`、`membership` | `UserCaller`、`StaffCaller` 持有准入直到释放；`require_member` 要求票据绑定的会话就是实体所在会话，并经 `im.conversation.read` 确认成员身份；`group_roles` 经 `social.group.member.read` 查群角色 |
+| `caller`、`membership` | `UserCaller`、`StaffCaller` 持有准入直到释放；`require_member` 要求票据绑定的会话就是实体所在会话，并经 `im.conversation.read` 确认成员身份；`group_roles` 经 IM Server 的 `im.group.member.read` 查群角色 |
 | `entity_state` | `with_states` 把 `sharedState`、`messageState` 放进调用结果；`stage` 在业务事务里登记实体的最新状态；`publish_due` 用运行时凭据补发 Core 还没确认的版本（租约、指数退避，最多 12 次；已结束的实体不重试） |
 | `error` | `RejectionCode` 风格的拒绝码；`respond` 生成 `GenericResponse`：成功、明确拒绝（`ok:false` + `errorCode`）或结果未知（`UNAVAILABLE`）。`Rejection::message` 不为空时，明确拒绝的 `errorMessage` 是按键排序的 JSON 对象，语言对应说明（至多 4 种语言、每条至多 300 字，不含控制字符、格式字符（bidi 控制符、零宽字符）与行段分隔符，整个对象至多 1024 字节，即协议 `rejection` 的约定；更长的说明 Core 不转发），否则是 `plugin command rejected` |
 

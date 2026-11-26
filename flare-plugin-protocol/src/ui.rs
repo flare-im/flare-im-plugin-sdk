@@ -1141,32 +1141,34 @@ pub enum UiConversationType {
     Single,
     Group,
 }
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(rename_all = "lowercase")]
-pub enum UiGroupRole {
-    Owner,
-    Admin,
-    Member,
-}
-/// Who sees a composer-action entry. An empty list admits everyone; roles apply
-/// in group conversations only.
+/// Roles per [`UiAudience::conversation_roles`].
+pub const MAX_UI_AUDIENCE_ROLES: usize = 16;
+/// Who sees a composer-action entry. An empty list admits everyone.
+/// `conversationRoles` are opaque role ids the business layer gives its
+/// members in a group conversation (for example `owner`, `admin`, `member`);
+/// they apply in group conversations only, and the host matches them against
+/// the viewer's roles there without interpreting them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiAudience {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conversation_types: Vec<UiConversationType>,
+    /// `1..=16` unique ids, each `[a-z][a-z0-9_-]*` of at most 32 bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub group_roles: Vec<UiGroupRole>,
+    pub conversation_roles: Vec<String>,
 }
 impl UiAudience {
     pub fn validate(&self) -> Result<()> {
         let types: BTreeSet<_> = self.conversation_types.iter().collect();
-        let roles: BTreeSet<_> = self.group_roles.iter().collect();
+        let roles: BTreeSet<_> = self.conversation_roles.iter().collect();
         if types.len() != self.conversation_types.len()
-            || roles.len() != self.group_roles.len()
-            || (!self.group_roles.is_empty()
+            || roles.len() != self.conversation_roles.len()
+            || self.conversation_roles.len() > MAX_UI_AUDIENCE_ROLES
+            || !self
+                .conversation_roles
+                .iter()
+                .all(|role| valid_audience_role(role))
+            || (!self.conversation_roles.is_empty()
                 && self.conversation_types == [UiConversationType::Single])
         {
             return Err(ProtocolError::Denied("invalid UI audience"));
@@ -1174,14 +1176,25 @@ impl UiAudience {
         Ok(())
     }
     /// Whether the entry is shown in a conversation of `conversation` type to a
-    /// viewer with `role` there (`None` when the host does not know it; a group
-    /// entry restricted by role is then hidden).
-    pub fn admits(&self, conversation: UiConversationType, role: Option<UiGroupRole>) -> bool {
+    /// viewer holding `roles` there (empty when the host does not know them; a
+    /// group entry restricted by role is then hidden).
+    pub fn admits(&self, conversation: UiConversationType, roles: &[&str]) -> bool {
         (self.conversation_types.is_empty() || self.conversation_types.contains(&conversation))
             && (conversation != UiConversationType::Group
-                || self.group_roles.is_empty()
-                || role.is_some_and(|role| self.group_roles.contains(&role)))
+                || self.conversation_roles.is_empty()
+                || roles
+                    .iter()
+                    .any(|role| self.conversation_roles.iter().any(|wanted| wanted == role)))
     }
+}
+fn valid_audience_role(role: &str) -> bool {
+    let bytes = role.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 32
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
 
 /// The "view all" document of a message-content contribution or of an admin

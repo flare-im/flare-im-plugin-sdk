@@ -830,30 +830,21 @@
       "additionalProperties": false
     },
     "HostCapability": {
-      "oneOf": [
+      "anyOf": [
         {
+          "description": "A capability Core serves.",
           "type": "string",
           "enum": [
             "im.conversation.read",
             "im.conversation.participants.read",
-            "social.group.member.read",
+            "im.conversation.members.check",
+            "im.plugin.entity_state.publish",
+            "im.realtime.deliver",
             "plugin.service.dispatch"
           ]
         },
         {
-          "description": "Read: which of up to 50 user ids are members of the bound conversation\n([`ResourceRequest::ConversationMembersCheck`], [`MembersCheckView`]).",
-          "type": "string",
-          "const": "im.conversation.members.check"
-        },
-        {
-          "description": "Write: publish [`SharedState`] for an entity bound to a message of the\ncalling plugin. Requested with [`ResourceWriteRequest`].",
-          "type": "string",
-          "const": "im.plugin.entity_state.publish"
-        },
-        {
-          "description": "Write: deliver a non-durable packet to online devices of members of one\nconversation. Requested with [`ResourceWriteRequest::RealtimeDeliver`].",
-          "type": "string",
-          "const": "im.realtime.deliver"
+          "$ref": "#/$defs/ResourceCapability"
         }
       ]
     },
@@ -1363,6 +1354,15 @@
         "displayName"
       ]
     },
+    "ResourceCapability": {
+      "description": "A business resource Core routes by namespace to its registered authority.",
+      "type": "string",
+      "maxLength": 128,
+      "not": {
+        "pattern": "^flare\\."
+      },
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,7}$"
+    },
     "RiskLevel": {
       "type": "string",
       "enum": [
@@ -1639,19 +1639,20 @@
       ]
     },
     "UiAudience": {
-      "description": "Who sees a composer-action entry. An empty list admits everyone; roles apply\nin group conversations only.",
+      "description": "Who sees a composer-action entry. An empty list admits everyone.\n`conversationRoles` are opaque role ids the business layer gives its\nmembers in a group conversation (for example `owner`, `admin`, `member`);\nthey apply in group conversations only, and the host matches them against\nthe viewer's roles there without interpreting them.",
       "type": "object",
       "properties": {
+        "conversationRoles": {
+          "description": "`1..=16` unique ids, each `[a-z][a-z0-9_-]*` of at most 32 bytes.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "conversationTypes": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/UiConversationType"
-          }
-        },
-        "groupRoles": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/UiGroupRole"
           }
         }
       },
@@ -3864,14 +3865,6 @@
         "prepareOperation",
         "completeOperation",
         "purpose"
-      ]
-    },
-    "UiGroupRole": {
-      "type": "string",
-      "enum": [
-        "owner",
-        "admin",
-        "member"
       ]
     },
     "UiHeroTone": {

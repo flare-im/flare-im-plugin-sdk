@@ -810,9 +810,12 @@ fn contribution_kind_rules_for_v2_fields() {
     );
     for audience in [
         json!({"conversationTypes": ["group", "group"]}),
-        json!({"conversationTypes": ["single"], "groupRoles": ["owner"]}),
+        json!({"conversationTypes": ["single"], "conversationRoles": ["owner"]}),
         json!({"conversationTypes": ["channel"]}),
-        json!({"groupRoles": ["admin", "admin"]}),
+        json!({"conversationRoles": ["admin", "admin"]}),
+        json!({"conversationRoles": ["Admin"]}),
+        json!({"conversationRoles": [""]}),
+        json!({"groupRoles": ["admin"]}),
     ] {
         assert!(
             edited(set(1, "audience", audience.clone())).is_err(),
@@ -1328,34 +1331,34 @@ fn detail_is_declared_bound_and_resolved_through_the_catalog() {
 #[test]
 fn audience_admits_by_conversation_type_and_role() {
     use UiConversationType::*;
-    use UiGroupRole::*;
     let everyone = UiAudience::default();
-    assert!(everyone.admits(Single, None) && everyone.admits(Group, None));
+    assert!(everyone.admits(Single, &[]) && everyone.admits(Group, &[]));
     let groups = contribution("example.poll.create").audience.unwrap();
-    assert!(groups.admits(Group, None));
-    assert!(!groups.admits(Single, Some(Owner)));
+    assert!(groups.admits(Group, &[]));
+    assert!(!groups.admits(Single, &["owner"]));
     let admins = UiAudience {
         conversation_types: vec![Group],
-        group_roles: vec![Owner, Admin],
+        conversation_roles: vec!["owner".into(), "admin".into()],
     };
     admins.validate().unwrap();
-    assert!(admins.admits(Group, Some(Admin)));
-    assert!(!admins.admits(Group, Some(Member)));
+    assert!(admins.admits(Group, &["admin"]));
+    assert!(admins.admits(Group, &["member", "owner"]));
+    assert!(!admins.admits(Group, &["member"]));
     assert!(
-        !admins.admits(Group, None),
+        !admins.admits(Group, &[]),
         "an unknown role hides a role-restricted entry"
     );
     let roles_anywhere = UiAudience {
         conversation_types: vec![],
-        group_roles: vec![Owner],
+        conversation_roles: vec!["owner".into()],
     };
     assert!(
-        roles_anywhere.admits(Single, None),
+        roles_anywhere.admits(Single, &[]),
         "roles apply in groups only"
     );
     assert_eq!(
         serde_json::to_value(&admins).unwrap(),
-        json!({"conversationTypes": ["group"], "groupRoles": ["owner", "admin"]})
+        json!({"conversationTypes": ["group"], "conversationRoles": ["owner", "admin"]})
     );
 }
 
