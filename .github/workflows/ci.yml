@@ -12,7 +12,7 @@ env:
 
 # 本仓没有根 Cargo.toml —— 它是说明壳，每个插件是自成一体的 crate。
 # 所以每个 job 都要 cd 进具体 crate，别在仓根跑 cargo。
-# flare-strom-sfu 有自己的远端且被本仓 gitignore，不在这里构建。
+# flare-im-plugin-call-server 有自己的远端且被本仓 gitignore，不在这里构建。
 
 jobs:
   protocol:
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: flare-plugin-protocol
+        working-directory: flare-im-plugin-protocol
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [flare-plugin-kit, flare-plugin-cli]
+        crate: [flare-im-plugin-kit, flare-im-plugin-cli]
     services:
       postgres:
         image: postgres:16
@@ -75,7 +75,7 @@ jobs:
           clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-server-core。
           clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
-          # flare-plugin-kit 建在宿主接入库之上，它在运行时仓。
+          # flare-im-plugin-kit 建在宿主接入库之上，它在运行时仓。
           clone https://github.com/flare-im/flare-im-plugin-runtime.git "../flare-im-plugin-runtime"
 
       - uses: dtolnay/rust-toolchain@stable

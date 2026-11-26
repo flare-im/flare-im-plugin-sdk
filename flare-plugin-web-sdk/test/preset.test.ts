@@ -12,7 +12,7 @@ import { checkEntryHtml, checkFiles, flareBundle, flareVueOptions, isBundlePath,
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "fixtures", "app");
 const dist = join(app, "dist");
-const cliManifest = join(here, "..", "..", "flare-plugin-cli", "Cargo.toml");
+const cliManifest = join(here, "..", "..", "flare-im-plugin-cli", "Cargo.toml");
 
 function files(dir: string, root = dir, out: Record<string, Buffer> = {}) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

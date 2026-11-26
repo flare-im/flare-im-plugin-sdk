@@ -35,7 +35,7 @@ import {
 
 export const SDK_VERSION = "0.1.0";
 
-// Mirrors of the protocol's limits (flare_plugin_protocol::bridge), checked before sending.
+// Mirrors of the protocol's limits (flare_im_plugin_protocol::bridge), checked before sending.
 export const MAX_BRIDGE_ENVELOPE_BYTES = 64 * 1024;
 export const BRIDGE_CONCURRENT_OPERATIONS = 4;
 export const MAX_BRIDGE_PEOPLE = 50;
@@ -44,7 +44,7 @@ export const MAX_BRIDGE_SAVED_STATE_BYTES = 64 * 1024;
 export const MAX_BRIDGE_CLIPBOARD_BYTES = 16 * 1024;
 export const MAX_BRIDGE_MESSAGE_BYTES = 512;
 export const MAX_BRIDGE_DIAG_BYTES = 1024;
-/** The largest file `media.read` hands a bundle: the bundle file limit (flare_plugin_protocol::bundle). */
+/** The largest file `media.read` hands a bundle: the bundle file limit (flare_im_plugin_protocol::bundle). */
 export const MAX_BRIDGE_MEDIA_BYTES = 4 * 1024 * 1024;
 
 /** Default wait for an answer. */

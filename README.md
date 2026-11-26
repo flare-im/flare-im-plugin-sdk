@@ -4,14 +4,14 @@ English · [Simplified Chinese](README.zh-CN.md)
 
 The developer SDK for Flare IM plugins, gRPC or WebAssembly: the `flare-plugin` command, the shared plugin kit, the plugin protocol, the Web SDK, and a manifest schema and example template. The Apache-2.0 host integration library that plugins and Core link, and the bounded server WASM runtime, live in [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime).
 
-Start with [Build your own plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/docs/build-your-own-plugin.md). The [echo plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/examples/echo_plugin.rs) demonstrates the host contract.
+Start with [Build your own plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-im-plugin-host/docs/build-your-own-plugin.md). The [echo plugin](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-im-plugin-host/examples/echo_plugin.rs) demonstrates the host contract.
 
 ## The flare-plugin command
 
 Install it from this repository:
 
 ```sh
-cargo install --path flare-plugin-cli
+cargo install --path flare-im-plugin-cli
 ```
 
 | Command | What it does |
@@ -31,7 +31,7 @@ cargo install --path flare-plugin-cli
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
-Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --manifest-path flare-plugin-kit/Cargo.toml` and `cargo test --manifest-path flare-plugin-cli/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
+Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-im-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --manifest-path flare-im-plugin-kit/Cargo.toml` and `cargo test --manifest-path flare-im-plugin-cli/Cargo.toml` from the repository root. The protobuf compiler must be on PATH.
 
 The template contains placeholder artifact metadata. Replace it with the digest and signature reference from your release pipeline. `flare-plugin check` warns until you do.
 
@@ -52,4 +52,4 @@ Most plugin UI is declarative: blocks, inputs and actions in the manifest that t
 - Hosts offer bundles from Chromium 111, Firefox 115 and Safari 16 on the web, Android System WebView 111 and iOS 16. Older hosts, and deployments with web bundles turned off, get the declarative variant. A page reads its declarative form first and switches to the bundle only when the answer is marked `bundle: true`; a failed open stays on the declarative page.
 - `client.media.read(fileId)` resolves to `{url: "blob:…", contentType, size}`: the host answers with a `data:` address of at most 4 MiB (`MAX_BRIDGE_MEDIA_BYTES`), which the SDK turns into a `blob:` address. Call `URL.revokeObjectURL` when done; `mediaBlob(result)` gives the Blob.
 
-The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-plugin-protocol`; after a protocol change run `npm run gen` in `flare-plugin-web-sdk`.
+The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-im-plugin-protocol`; after a protocol change run `npm run gen` in `flare-plugin-web-sdk`.

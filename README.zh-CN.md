@@ -4,8 +4,8 @@
 
 Flare IM 插件的开发者 SDK，适用于 gRPC 和 WebAssembly 插件：`flare-plugin` 命令、插件公共骨架、插件协议、Web SDK，以及 Manifest schema 和示例模板。插件与 Core 共同链接的 Apache-2.0 宿主接入库和受限的服务端 WASM 运行时在 [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime)。
 
-- [插件开发指南](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/docs/build-your-own-plugin.md)介绍 gRPC 或 WASM 的开发入口。
-- [Echo 示例](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/examples/echo_plugin.rs)演示宿主契约。
+- [插件开发指南](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-im-plugin-host/docs/build-your-own-plugin.md)介绍 gRPC 或 WASM 的开发入口。
+- [Echo 示例](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-im-plugin-host/examples/echo_plugin.rs)演示宿主契约。
 - [Manifest schema](schema/) 和[模板](template/)用于校验和生成插件声明。
 
 ## flare-plugin 命令
@@ -13,7 +13,7 @@ Flare IM 插件的开发者 SDK，适用于 gRPC 和 WebAssembly 插件：`flare
 从本仓安装：
 
 ```sh
-cargo install --path flare-plugin-cli
+cargo install --path flare-im-plugin-cli
 ```
 
 | 命令 | 作用 |
@@ -46,15 +46,15 @@ cargo install --path flare-plugin-cli
 - 宿主从 Web 端 Chromium 111、Firefox 115、Safari 16，Android System WebView 111 和 iOS 16 起提供 Web 包；更旧的宿主和关闭了 Web 包的部署拿到声明式变体。页面先读声明式页面，回答带 `bundle: true` 时才切到 Web 包，打不开就留在声明式页面。
 - `client.media.read(fileId)` 返回 `{url: "blob:…", contentType, size}`：宿主经桥回最大 4 MiB（`MAX_BRIDGE_MEDIA_BYTES`）的 `data:` 地址，SDK 转成 `blob:` 地址；用完调 `URL.revokeObjectURL`，`mediaBlob(result)` 取 Blob。
 
-[包 schema](schema/plugin_web_bundle.schema.json) 和[桥 schema](schema/plugin_bridge.schema.json) 由 `flare-plugin-protocol` 生成；协议变了之后在 `flare-plugin-web-sdk` 里运行 `npm run gen`。
+[包 schema](schema/plugin_web_bundle.schema.json) 和[桥 schema](schema/plugin_bridge.schema.json) 由 `flare-im-plugin-protocol` 生成；协议变了之后在 `flare-plugin-web-sdk` 里运行 `npm run gen`。
 
 ## 构建
 
-将 `flare-im-plugin-runtime`、`flare-im-protocol-grpc` 和 `flare-im-server-runtime` 并列检出（`flare-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
+将 `flare-im-plugin-runtime`、`flare-im-protocol-grpc` 和 `flare-im-server-runtime` 并列检出（`flare-im-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
 
 ```sh
-cargo test --manifest-path flare-plugin-kit/Cargo.toml
-cargo test --manifest-path flare-plugin-cli/Cargo.toml
+cargo test --manifest-path flare-im-plugin-kit/Cargo.toml
+cargo test --manifest-path flare-im-plugin-cli/Cargo.toml
 ```
 
 本地与 CI 使用公开源码依赖。发布时用流水线产出的摘要和签名引用替换示例 Manifest 的占位值，`flare-plugin check` 在替换前会一直警告。

@@ -1,4 +1,4 @@
-// The build-time mirror of the protocol's bundle rules (flare_plugin_protocol::bundle): paths,
+// The build-time mirror of the protocol's bundle rules (flare_im_plugin_protocol::bundle): paths,
 // file types, limits, the entry document and script findings. It catches mistakes while
 // building; `flare-plugin bundle verify` runs the protocol's own `check_archive` and is what
 // the platform enforces.
