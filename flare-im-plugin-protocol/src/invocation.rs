@@ -11,7 +11,7 @@
 //!   platform callback of the plugin (the entity lifecycle `unbound`), with no
 //!   user or staff behind it;
 //! - [`PluginTenantStateClaims`]: Core → plugin, Core's reconciler delivers one
-//!   tenant state to the deployment (`PluginRuntime.ApplyTenant`);
+//!   tenant state to the deployment (`PluginRuntimeService.ApplyTenant`);
 //! - [`PluginDataClaims`]: Core → plugin, Core forwards one platform data job
 //!   request ([`crate::data`]) to a deployment;
 //! - [`PluginRuntimeClaims`]: plugin → Core, the plugin deployment itself calls a
@@ -303,7 +303,7 @@ impl PluginSystemCallClaims {
     }
 }
 
-/// Core's system ticket for one `PluginRuntime.ApplyTenant`. It names the exact
+/// Core's system ticket for one `PluginRuntimeService.ApplyTenant`. It names the exact
 /// state it covers, so it cannot carry another revision, configuration or
 /// enable decision, and it verifies only with
 /// [`PluginCallVerifier::verify_tenant_state`]. The host compares every field

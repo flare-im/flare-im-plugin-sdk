@@ -76,7 +76,7 @@ jobs:
               || git clone --depth 1 "$1" "$2"
           }
           clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
-          # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-server-core。
+          # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-im-server-runtime。
           clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
           # flare-im-plugin-kit 建在宿主接入库之上，它在运行时仓。
           clone https://github.com/flare-im/flare-im-plugin-runtime.git "../flare-im-plugin-runtime"

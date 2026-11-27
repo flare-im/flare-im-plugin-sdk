@@ -19,7 +19,7 @@
 //!   transaction and published with the runtime credential;
 //! - [`error`]: definite rejection codes, the `GenericResponse` and
 //!   [`plugin_error!`] for the plugin's `Error` and `Result`;
-//! - [`dispatch`]: `ExtensionPlugin.Call` with the ticket each operation
+//! - [`dispatch`]: `ExtensionPluginService.Call` with the ticket each operation
 //!   requires ([`extension_plugin!`]);
 //! - [`migration::run_cli`]: the schema owner's migrate command;
 //! - [`process`]: the `main.rs` wiring of a member plugin process.

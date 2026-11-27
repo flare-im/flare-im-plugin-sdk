@@ -312,6 +312,6 @@
   ],
   "pluginId": "example.poll",
   "publisher": { "displayName": "Flare", "publisherId": "flare" },
-  "runtime": { "kind": "grpc", "protocol": "flare.capability.v1", "service": "flare.capability.v1.ExtensionPlugin" },
+  "runtime": { "kind": "grpc", "protocol": "flare.capability.v1", "service": "flare.capability.v1.ExtensionPluginService" },
   "version": "0.2.0"
 }

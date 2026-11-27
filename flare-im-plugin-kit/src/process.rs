@@ -12,7 +12,7 @@ use crate::{
     migration::Migrations,
     outbox::{self, Outbox},
 };
-use flare_grpc_proto::capability::extension_plugin_server::ExtensionPlugin;
+use flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginService;
 use flare_im_plugin_host::PluginRuntimeHost;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -162,7 +162,7 @@ impl PluginProcess {
     /// Serve `service` with the state publisher (safety net for every staged
     /// state, including those call results carried) and the event delivery
     /// worker running, until SIGINT/SIGTERM.
-    pub async fn serve<S: ExtensionPlugin>(
+    pub async fn serve<S: ExtensionPluginService>(
         mut self,
         service: S,
     ) -> Result<(), Box<dyn std::error::Error>> {

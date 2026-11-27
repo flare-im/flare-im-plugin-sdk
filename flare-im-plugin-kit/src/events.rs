@@ -2,7 +2,7 @@
 //! provisions. The plugin only inspects the stream; its broker identity may
 //! publish to its own subjects and nothing else. Core is not involved.
 use crate::outbox::{EventSink, OutboxEvent};
-use flare_server_core::{
+use flare_im_server_runtime::{
     Context, EventEnvelope,
     mq::producer::{Producer, ProducerError},
     nats::{NatsProducer, NatsProducerConfig, NatsStreamSpec},

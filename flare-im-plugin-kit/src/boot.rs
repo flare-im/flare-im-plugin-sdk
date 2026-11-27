@@ -1,8 +1,8 @@
 //! Runtime host wiring: verified manifest and tenant state from the operator
 //! environment, the release check, bounded serving and background workers.
 use flare_grpc_proto::capability::{
-    extension_plugin_server::{ExtensionPlugin, ExtensionPluginServer},
-    plugin_runtime_server::PluginRuntimeServer,
+    extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
+    plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
 use flare_im_plugin_host::PluginRuntimeHost;
 use serde_json::Value;
@@ -56,7 +56,7 @@ pub fn ensure_release(
 
 /// Serve the runtime control service and the business service on one
 /// listener until SIGINT/SIGTERM, then drain within 30 seconds.
-pub async fn serve<S: ExtensionPlugin>(
+pub async fn serve<S: ExtensionPluginService>(
     runtime: PluginRuntimeHost,
     listen: SocketAddr,
     service: S,
@@ -66,8 +66,8 @@ pub async fn serve<S: ExtensionPlugin>(
             .timeout(Duration::from_secs(30))
             .concurrency_limit_per_connection(64)
             .max_concurrent_streams(Some(64))
-            .add_service(PluginRuntimeServer::new(runtime.clone()))
-            .add_service(ExtensionPluginServer::new(service))
+            .add_service(PluginRuntimeServiceServer::new(runtime.clone()))
+            .add_service(ExtensionPluginServiceServer::new(service))
             .serve_with_shutdown(listen, async move {
                 let _ = stop.await;
             })

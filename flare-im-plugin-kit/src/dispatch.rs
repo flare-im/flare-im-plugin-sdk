@@ -1,4 +1,4 @@
-//! `ExtensionPlugin.Call` shared by the business plugins: the payload limit,
+//! `ExtensionPluginService.Call` shared by the business plugins: the payload limit,
 //! the ticket the operation requires (a platform system ticket for lifecycle
 //! operations, a staff ticket for console operations, a user ticket for the
 //! rest) and the response mapping. A plugin implements [`PluginCalls`] with
@@ -13,7 +13,7 @@ use tonic::{Request, Response, Status};
 
 #[doc(hidden)]
 pub use flare_grpc_proto::capability::{
-    GenericRequest, GenericResponse, extension_plugin_server::ExtensionPlugin,
+    GenericRequest, GenericResponse, extension_plugin_service_server::ExtensionPluginService,
 };
 #[doc(hidden)]
 pub use {sqlx, tonic};
@@ -101,7 +101,7 @@ pub async fn call<P: PluginCalls>(
 macro_rules! extension_plugin {
     ($service:ty) => {
         #[$crate::dispatch::tonic::async_trait]
-        impl $crate::dispatch::ExtensionPlugin for $service {
+        impl $crate::dispatch::ExtensionPluginService for $service {
             async fn call(
                 &self,
                 request: $crate::dispatch::tonic::Request<$crate::dispatch::GenericRequest>,

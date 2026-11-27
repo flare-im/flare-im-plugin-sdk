@@ -36,7 +36,7 @@ pub fn parse_message(raw: &str) -> Option<BTreeMap<String, String>> {
 }
 
 /// Unicode format characters (general category `Cf`), the set
-/// `flare_server_core::auth::stated_reason` refuses in an audit reason; this
+/// `flare_im_server_runtime::auth::stated_reason` refuses in an audit reason; this
 /// crate does not depend on it.
 const FORMAT: &[(char, char)] = &[
     ('\u{00AD}', '\u{00AD}'),
