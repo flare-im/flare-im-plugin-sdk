@@ -822,6 +822,30 @@ fn contribution_kind_rules_for_v2_fields() {
             "{audience}"
         );
     }
+    // clientAction: composer-action only, lowerCamelCase, at most 32 characters.
+    let declared = edited(set(1, "clientAction", json!("audioCall"))).unwrap();
+    assert_eq!(
+        declared.client_extensions.contributions[1]
+            .client_action
+            .as_deref(),
+        Some("audioCall")
+    );
+    assert_eq!(
+        rejected_field(edited(set(0, "clientAction", json!("audioCall")))),
+        "clientExtensions.contributions.clientAction"
+    );
+    for action in [
+        "AudioCall",
+        "audio-call",
+        "",
+        "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q",
+    ] {
+        assert_eq!(
+            rejected_field(edited(set(1, "clientAction", json!(action)))),
+            "clientExtensions.contributions.clientAction",
+            "{action}"
+        );
+    }
     // detail: message-content only, declared operation, no rows.
     assert_eq!(
         rejected_field(edited(set(

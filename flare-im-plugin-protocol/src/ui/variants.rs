@@ -708,6 +708,7 @@ impl UiContribution {
             entity_path: self.entity_path.clone(),
             forwardable: self.forwardable,
             audience: self.audience.clone(),
+            client_action: None,
             detail: None,
             viewer_state: None,
             entity_lifecycle: self.entity_lifecycle.clone(),

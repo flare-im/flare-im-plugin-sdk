@@ -347,6 +347,7 @@ fn placeholder(raw: &Map<String, Value>, kind: UiContributionKind) -> Option<UiC
         entity_path: None,
         forwardable: false,
         audience: None,
+        client_action: None,
         detail: None,
         viewer_state: None,
         entity_lifecycle: None,

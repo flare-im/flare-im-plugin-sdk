@@ -327,6 +327,17 @@ pub enum ClientPlatform {
 /// Kit icon registry names: kebab-case, starting with a letter (`red-packet`).
 pub const UI_ICON_PATTERN: &str = r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
 pub const UI_ICON_MAX_LEN: usize = 32;
+/// Host action names a composer entry can stand for: lowerCamelCase (`audioCall`).
+pub const UI_CLIENT_ACTION_PATTERN: &str = r"^[a-z][A-Za-z0-9]*$";
+pub const UI_CLIENT_ACTION_MAX_LEN: usize = 32;
+
+/// Whether `name` is a valid [`UiContribution::client_action`].
+pub fn is_ui_client_action(name: &str) -> bool {
+    let mut chars = name.chars();
+    name.len() <= UI_CLIENT_ACTION_MAX_LEN
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_alphanumeric())
+}
 /// Order of a contribution that declares none.
 pub const DEFAULT_UI_ORDER: i32 = 1000;
 
@@ -365,6 +376,13 @@ pub struct UiContribution {
     /// plugin still authorizes every invocation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audience: Option<crate::ui::UiAudience>,
+    /// composer-action only: the host action the entry stands for, such as
+    /// `audioCall`. A host lists the entry only while it offers that action
+    /// for this plugin and runs it natively instead of opening the
+    /// contribution; a host without it hides the entry. Presentation only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = UI_CLIENT_ACTION_MAX_LEN), regex(pattern = UI_CLIENT_ACTION_PATTERN))]
+    pub client_action: Option<String>,
     /// message-content only: the "view all" document and the operation that
     /// returns its data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1609,6 +1627,18 @@ impl PluginManifest {
                 "composer-action only",
             )?;
             audience.validate()?;
+        }
+        if let Some(action) = &contribution.client_action {
+            ensure(
+                kind == UiContributionKind::ComposerAction,
+                "clientExtensions.contributions.clientAction",
+                "composer-action only",
+            )?;
+            ensure(
+                is_ui_client_action(action),
+                "clientExtensions.contributions.clientAction",
+                "lowerCamelCase, at most 32 characters",
+            )?;
         }
         if let Some(availability) = &contribution.availability {
             ensure(

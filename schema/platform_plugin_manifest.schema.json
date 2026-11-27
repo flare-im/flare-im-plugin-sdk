@@ -3107,6 +3107,15 @@
             }
           ]
         },
+        "clientAction": {
+          "description": "composer-action only: the host action the entry stands for, such as\n`audioCall`. A host lists the entry only while it offers that action\nfor this plugin and runs it natively instead of opening the\ncontribution; a host without it hides the entry. Presentation only.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 32,
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        },
         "detail": {
           "description": "message-content only: the \"view all\" document and the operation that\nreturns its data.",
           "anyOf": [
