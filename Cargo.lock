@@ -803,7 +803,7 @@ dependencies = [
  "flare-im-server-runtime-base",
  "flare-im-server-runtime-infra",
  "flare-im-server-runtime-messaging",
- "flare-im-server-runtime-runtime",
+ "flare-im-server-runtime-lifecycle",
  "flare-im-server-runtime-transport",
 ]
 
@@ -872,7 +872,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "flare-im-server-runtime-base",
- "flare-im-server-runtime-runtime",
+ "flare-im-server-runtime-lifecycle",
  "futures",
  "futures-util",
  "prometheus",
@@ -889,7 +889,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "flare-im-server-runtime-runtime"
+name = "flare-im-server-runtime-lifecycle"
 version = "1.1.1"
 dependencies = [
  "anyhow",
@@ -916,7 +916,7 @@ dependencies = [
  "chrono",
  "flare-im-server-runtime-base",
  "flare-im-server-runtime-infra",
- "flare-im-server-runtime-runtime",
+ "flare-im-server-runtime-lifecycle",
  "futures",
  "http",
  "prost",
