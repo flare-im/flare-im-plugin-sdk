@@ -121,7 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: flare-plugin-web-sdk
+        working-directory: flare-im-plugin-web-sdk
     steps:
       - uses: actions/checkout@v4
         with:

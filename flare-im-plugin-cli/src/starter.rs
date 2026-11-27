@@ -61,7 +61,7 @@ fn web_project(
     for (path, source) in WEB {
         files.push((format!("{surface}/{path}"), source.replace("example.notice.board", page)
             .replace("example.notice", id).replace("example-notice-web","flare-starter-page")
-            .replace("\"@flare-im/plugin-web-sdk\": \"^0.1.0\"", "\"@flare-im/plugin-web-sdk\": \"file:../../flare-im-plugin-sdk/flare-plugin-web-sdk\"")
+            .replace("\"@flare-im/plugin-web-sdk\": \"^0.1.0\"", "\"@flare-im/plugin-web-sdk\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
             .replace("Notices",title)));
     }
 }

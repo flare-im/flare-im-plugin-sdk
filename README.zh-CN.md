@@ -46,7 +46,7 @@ cargo install --path flare-im-plugin-cli
 - 宿主从 Web 端 Chromium 111、Firefox 115、Safari 16，Android System WebView 111 和 iOS 16 起提供 Web 包；更旧的宿主和关闭了 Web 包的部署拿到声明式变体。页面先读声明式页面，回答带 `bundle: true` 时才切到 Web 包，打不开就留在声明式页面。
 - `client.media.read(fileId)` 返回 `{url: "blob:…", contentType, size}`：宿主经桥回最大 4 MiB（`MAX_BRIDGE_MEDIA_BYTES`）的 `data:` 地址，SDK 转成 `blob:` 地址；用完调 `URL.revokeObjectURL`，`mediaBlob(result)` 取 Blob。
 
-[包 schema](schema/plugin_web_bundle.schema.json) 和[桥 schema](schema/plugin_bridge.schema.json) 由 `flare-im-plugin-protocol` 生成；协议变了之后在 `flare-plugin-web-sdk` 里运行 `npm run gen`。
+[包 schema](schema/plugin_web_bundle.schema.json) 和[桥 schema](schema/plugin_bridge.schema.json) 由 `flare-im-plugin-protocol` 生成；协议变了之后在 `flare-im-plugin-web-sdk` 里运行 `npm run gen`。
 
 ## 构建
 
