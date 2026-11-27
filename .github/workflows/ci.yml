@@ -10,37 +10,44 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
 
-# 本仓没有根 Cargo.toml —— 它是说明壳，每个插件是自成一体的 crate。
-# 所以每个 job 都要 cd 进具体 crate，别在仓根跑 cargo。
+# 仓根 Cargo.toml 是本仓唯一的 workspace（protocol、kit、cli），共用一份 Cargo.lock。
+# cargo 一律在仓根跑；workspace 要读全部成员，所以每个 job 都先拉同级仓库。
 # flare-im-plugin-call-server 有自己的远端且被本仓 gitignore，不在这里构建。
 
 jobs:
   protocol:
     name: Plugin protocol contracts
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: flare-im-plugin-protocol
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 拉取同级仓库
+        run: |
+          BR="${GITHUB_REF_NAME:-main}"
+          clone() {
+            git clone --depth 1 -b "$BR" "$1" "$2" 2>/dev/null \
+              || git clone --depth 1 "$1" "$2"
+          }
+          clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
+          clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
+          # flare-im-plugin-kit 建在宿主接入库之上，它在运行时仓。
+          clone https://github.com/flare-im/flare-im-plugin-runtime.git "../flare-im-plugin-runtime"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: 安装 protoc
+        run: sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
       - name: Naming gate
-        run: bash ../scripts/check-naming.sh
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo test --features bundle-archive
+        run: bash scripts/check-naming.sh
+      - run: cargo clippy --locked -p flare-im-plugin-protocol --all-targets -- -D warnings
+      - run: cargo test --locked -p flare-im-plugin-protocol
+      - run: cargo test --locked -p flare-im-plugin-protocol --features bundle-archive
 
   check:
-    name: Check ${{ matrix.crate }}
+    name: Check workspace
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [flare-im-plugin-kit, flare-im-plugin-cli]
     services:
       postgres:
         image: postgres:16
@@ -54,9 +61,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    defaults:
-      run:
-        working-directory: ${{ matrix.crate }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,7 +69,6 @@ jobs:
       # 多仓库结构：path 依赖指向同级仓库目录。单仓 checkout 后这些路径不存在，
       # cargo 会直接解析失败，所以按开发时的布局把依赖仓拉到同级位置。
       - name: 拉取同级仓库
-        working-directory: .
         run: |
           BR="${GITHUB_REF_NAME:-main}"
           clone() {
@@ -94,7 +97,7 @@ jobs:
       # --all-targets 是必须的：examples/tests 不在默认目标里，
       # 本仓曾因此让一个加了字段后没跟上的 example 长期编不过而无人发现。
       - name: clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Test with an owned database
         env:
@@ -102,12 +105,12 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres             -c "COMMENT ON DATABASE flare_plugin_test_devkit IS 'flare-plugin-owned/v1'"
-          cargo test --locked --all-targets -- --include-ignored --test-threads=1
+          cargo test --locked --workspace --all-targets -- --include-ignored --test-threads=1
 
       # 文档里的代码片段会被 rustdoc 当 doctest 编译。
       # 这是文档腐坏唯一的自动信号：API 改了名而文档没跟上，这里会红。
       - name: doctest
-        run: cargo test --locked --doc
+        run: cargo test --locked --workspace --doc
 
   # web-sdk 是插件 UI 的安全边界（bridge 限流、权限序、envelope 校验），
   # 但此前它的 47 个测试与生成校验不在任何 CI 里：插件契约变更后

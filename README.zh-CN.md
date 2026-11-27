@@ -53,8 +53,7 @@ cargo install --path flare-im-plugin-cli
 将 `flare-im-plugin-runtime`、`flare-im-protocol-grpc` 和 `flare-im-server-runtime` 并列检出（`flare-im-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
 
 ```sh
-cargo test --manifest-path flare-im-plugin-kit/Cargo.toml
-cargo test --manifest-path flare-im-plugin-cli/Cargo.toml
+cargo test --workspace
 ```
 
 本地与 CI 使用公开源码依赖。发布时用流水线产出的摘要和签名引用替换示例 Manifest 的占位值，`flare-plugin check` 在替换前会一直警告。
