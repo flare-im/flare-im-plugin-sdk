@@ -117,9 +117,91 @@ pub fn encode<T: serde::Serialize>(value: &T) -> Result<Value, KitError> {
     serde_json::to_value(value).map_err(|_| KitError::Invalid)
 }
 
+/// The plugin's `Error` and `Result`: a definite rejection from its contract's
+/// `RejectionCode` (anything with `as_str()`), or a kit error.
+#[macro_export]
+macro_rules! plugin_error {
+    ($name:literal, $code:ty) => {
+        #[derive(Debug)]
+        pub enum Error {
+            Rejected($code),
+            Kit($crate::KitError),
+        }
+        impl ::std::fmt::Display for Error {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                match self {
+                    Self::Rejected(code) => {
+                        write!(f, concat!($name, " command rejected: {}"), code.as_str())
+                    }
+                    Self::Kit(error) => ::std::fmt::Display::fmt(error, f),
+                }
+            }
+        }
+        impl ::std::error::Error for Error {
+            fn source(&self) -> Option<&(dyn ::std::error::Error + 'static)> {
+                match self {
+                    Self::Rejected(_) => None,
+                    Self::Kit(error) => ::std::error::Error::source(error),
+                }
+            }
+        }
+        impl From<$code> for Error {
+            fn from(code: $code) -> Self {
+                Self::Rejected(code)
+            }
+        }
+        impl From<$crate::KitError> for Error {
+            fn from(error: $crate::KitError) -> Self {
+                Self::Kit(error)
+            }
+        }
+        impl From<$crate::dispatch::sqlx::Error> for Error {
+            fn from(error: $crate::dispatch::sqlx::Error) -> Self {
+                Self::Kit($crate::KitError::Storage(error))
+            }
+        }
+        impl $crate::Rejection for Error {
+            fn code(&self) -> Option<&'static str> {
+                match self {
+                    Self::Rejected(code) => Some(code.as_str()),
+                    Self::Kit(error) => $crate::Rejection::code(error),
+                }
+            }
+        }
+        pub type Result<T> = ::std::result::Result<T, Error>;
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod generated {
+        #[derive(Debug, Clone, Copy)]
+        pub struct Code;
+        impl Code {
+            pub fn as_str(&self) -> &'static str {
+                "POLL_CLOSED"
+            }
+        }
+        crate::plugin_error!("poll", Code);
+    }
+
+    #[test]
+    fn plugin_errors_keep_their_rejection_and_storage_codes() {
+        use generated::{Code, Error, Result};
+        let reject = || -> Result<()> { Err(Code.into()) };
+        let Err(rejected) = reject() else {
+            panic!("a rejection")
+        };
+        assert_eq!(rejected.code(), Some("POLL_CLOSED"));
+        assert_eq!(rejected.to_string(), "poll command rejected: POLL_CLOSED");
+        assert_eq!(
+            Error::from(KitError::Denied).code(),
+            KitError::Denied.code()
+        );
+        assert_eq!(Error::from(sqlx::Error::RowNotFound).code(), None);
+    }
     #[test]
     fn definite_rejections_carry_codes_and_unknown_outcomes_do_not() {
         let codes = [

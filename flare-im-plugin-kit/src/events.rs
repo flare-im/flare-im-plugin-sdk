@@ -189,8 +189,7 @@ mod tests {
             created_at_ms: 1000,
         };
         let kinds = &["plugin.poll.created"];
-        let (subject, message) =
-            envelope(&event, "plugin.poll", "plugin.poll", kinds).unwrap();
+        let (subject, message) = envelope(&event, "plugin.poll", "plugin.poll", kinds).unwrap();
         assert_eq!(subject, "plugin.poll.201.plugin.poll.created");
         assert_eq!(message.event_id, event.id);
         event.tenant_id = "201.>".into();

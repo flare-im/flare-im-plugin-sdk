@@ -162,6 +162,58 @@ impl Migrations {
     }
 }
 
+/// The schema owner's pool from `url_variable`: one connection, never the
+/// service's own database identity.
+pub async fn owner_pool(url_variable: &str) -> Result<PgPool, crate::boot::BoxError> {
+    let url =
+        std::env::var(url_variable).map_err(|_| "independent schema owner identity required")?;
+    Ok(sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(std::time::Duration::from_secs(5))
+        .connect(&url)
+        .await
+        .map_err(|_| "migration database unavailable")?)
+}
+
+/// `<command> apply [RUNTIME_ROLE]`: apply the reviewed schema steps with the
+/// schema owner identity in `url_variable`, then grant RUNTIME_ROLE (an
+/// existing login used by this plugin alone) its least privileges.
+/// Repeatable; never downgrades. Prints the receipt last.
+pub async fn run_cli(
+    command: &str,
+    url_variable: &str,
+    migrations: Migrations,
+) -> Result<(), crate::boot::BoxError> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let role = match args.as_slice() {
+        [verb] if verb == "apply" => None,
+        [verb, role] if verb == "apply" => Some(role.as_str()),
+        _ => {
+            println!(
+                "{command} apply [RUNTIME_ROLE]\n\
+                 Applies schema {} up to version {} with the schema owner identity in\n\
+                 {url_variable}, then grants RUNTIME_ROLE (an existing\n\
+                 login used by this plugin alone) its least privileges. Repeatable;\n\
+                 never downgrades.",
+                migrations.schema(),
+                migrations.current()
+            );
+            return Ok(());
+        }
+    };
+    let owner = owner_pool(url_variable).await?;
+    let receipt =
+        tokio::time::timeout(std::time::Duration::from_secs(60), migrations.apply(&owner))
+            .await
+            .map_err(|_| "migration budget exceeded; run it again")??;
+    if let Some(role) = role {
+        migrations.grant(&owner, role).await?;
+    }
+    println!("{receipt}");
+    owner.close().await;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
