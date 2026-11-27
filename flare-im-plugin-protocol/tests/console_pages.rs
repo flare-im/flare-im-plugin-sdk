@@ -136,7 +136,7 @@ fn a_format_without_a_source_or_with_two_is_refused() {
 
 fn reference() -> Value {
     json!({
-        "plugin": "flare.wallet", "operation": "flare.wallet.admin.references",
+        "plugin": "plugin.wallet", "operation": "plugin.wallet.admin.references",
         "valuePath": "/value", "labelPath": "/label", "search": "search",
         "params": {"kind": "definitions"}, "parents": {"assetId": "asset"}
     })

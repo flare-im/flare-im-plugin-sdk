@@ -169,7 +169,7 @@ fn staff_claims() -> PluginStaffCallClaims {
     PluginStaffCallClaims {
         scope: Default::default(),
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
         deployment_id: "poll-1".into(),
@@ -178,8 +178,8 @@ fn staff_claims() -> PluginStaffCallClaims {
         configuration_digest: configuration_digest(&json!({})).unwrap(),
         staff_id: "staff-9".into(),
         org_id: Some("org-1".into()),
-        permission: "plugin:flare.poll:manage".into(),
-        operation: "flare.poll.list".into(),
+        permission: "plugin:plugin.poll:manage".into(),
+        operation: "plugin.poll.list".into(),
         request_id: "req-1".into(),
         reason: Some("清理违规投票".into()),
         issued_at_ms: 1000,
@@ -204,7 +204,7 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
     assert!(verifier.verify_staff(&token, 2000).is_err());
     let user = PluginCallClaims {
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
         deployment_id: "poll-1".into(),
@@ -212,7 +212,7 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
         grant_revision: 3,
         configuration_digest: claims.configuration_digest.clone(),
         actor_id: "u1".into(),
-        operation: "flare.poll.vote".into(),
+        operation: "plugin.poll.vote".into(),
         request_id: "req-2".into(),
         conversation_id: Some("c-1".into()),
         issued_at_ms: 1000,
@@ -296,7 +296,7 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
 fn runtime_claims(request: &[u8]) -> PluginRuntimeClaims {
     PluginRuntimeClaims {
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
         deployment_id: "poll-1".into(),

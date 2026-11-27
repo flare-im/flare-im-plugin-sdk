@@ -123,7 +123,7 @@ fn an_input_says_its_rule_under_the_field_in_the_viewers_language() {
 #[test]
 fn a_continuation_names_the_action_its_page_runs_on_landing() {
     let transition: UiPageTransition = serde_json::from_value(json!({
-        "pluginId": "flare.wallet", "page": "flare.wallet.page.checkout",
+        "pluginId": "plugin.wallet", "page": "plugin.wallet.page.checkout",
         "input": {"intentId": "/intentId"}, "run": "authorize"
     }))
     .unwrap();
@@ -131,7 +131,7 @@ fn a_continuation_names_the_action_its_page_runs_on_landing() {
     assert_eq!(
         transition.resolve(&json!({"intentId": "i1"})).unwrap(),
         Some(json!({"kind": "host",
-            "target": {"kind": "page", "page": "flare.wallet.page.checkout", "pluginId": "flare.wallet"},
+            "target": {"kind": "page", "page": "plugin.wallet.page.checkout", "pluginId": "plugin.wallet"},
             "payload": {"intentId": "i1"}, "run": "authorize"}))
     );
     // Without it the navigation is as before.
@@ -161,23 +161,23 @@ fn a_payment_order_may_name_the_plugin_it_is_for() {
     let order = |requested_by: Option<Value>| {
         let mut order = json!({"orderId": "ord-1", "amount": "8.88", "currency": "CNY",
             "payee": "红包", "title": "支付红包", "expiresAtMs": 1_900_000_000_000_i64,
-            "operation": "flare.wallet.payments.confirm"});
+            "operation": "plugin.wallet.payments.confirm"});
         if let Some(by) = requested_by {
             order["requestedBy"] = by;
         }
         json!({"confirmation": order})
     };
     let paid = PaymentConfirmationOrder::from_result(
-        "flare.wallet",
-        &order(Some(json!("flare.redpacket"))),
+        "plugin.wallet",
+        &order(Some(json!("plugin.redpacket"))),
     )
     .unwrap();
-    assert_eq!(paid.requested_by.as_deref(), Some("flare.redpacket"));
+    assert_eq!(paid.requested_by.as_deref(), Some("plugin.redpacket"));
     assert_eq!(
         serde_json::to_value(&paid).unwrap()["requestedBy"],
-        "flare.redpacket"
+        "plugin.redpacket"
     );
-    let old = PaymentConfirmationOrder::from_result("flare.wallet", &order(None)).unwrap();
+    let old = PaymentConfirmationOrder::from_result("plugin.wallet", &order(None)).unwrap();
     assert_eq!(old.requested_by, None);
     assert!(
         serde_json::to_value(&old)
@@ -193,7 +193,7 @@ fn a_payment_order_may_name_the_plugin_it_is_for() {
         json!(7),
     ] {
         assert!(
-            PaymentConfirmationOrder::from_result("flare.wallet", &order(Some(bad.clone())))
+            PaymentConfirmationOrder::from_result("plugin.wallet", &order(Some(bad.clone())))
                 .is_none(),
             "{bad}"
         );

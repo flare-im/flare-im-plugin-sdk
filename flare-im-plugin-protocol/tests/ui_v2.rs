@@ -118,7 +118,7 @@ fn red_packet_0_4_1_manifest_still_parses_and_resolves_as_before() {
     let manifest = PluginManifest::from_json(raw).unwrap();
     assert_eq!(
         (manifest.plugin_id.as_str(), manifest.version.as_str()),
-        ("flare.redpacket", "0.4.1")
+        ("plugin.redpacket", "0.4.1")
     );
     // Re-serialized, no v2 key appears on any contribution or document.
     let reserialized = serde_json::to_string(&manifest.client_extensions).unwrap();
@@ -146,7 +146,7 @@ fn red_packet_0_4_1_manifest_still_parses_and_resolves_as_before() {
         serde_json::to_value(&manifest.client_extensions).unwrap(),
         original["clientExtensions"]
     );
-    let card = manifest.contribution("flare.redpacket.card").unwrap();
+    let card = manifest.contribution("plugin.redpacket.card").unwrap();
     assert_eq!(card.entity_path, None);
     assert!(!card.forwardable);
     let view = card.resolve(

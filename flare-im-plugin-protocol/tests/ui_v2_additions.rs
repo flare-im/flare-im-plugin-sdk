@@ -1036,7 +1036,7 @@ fn manifests_without_the_additions_parse_and_serialize_as_before() {
         serde_json::to_value(&manifest.client_extensions).unwrap(),
         original["clientExtensions"]
     );
-    let card = manifest.contribution("flare.redpacket.card").unwrap();
+    let card = manifest.contribution("plugin.redpacket.card").unwrap();
     let view = card.resolve(
         &json!({"packetId": "p", "greeting": "恭喜", "kind": "lucky", "status": "open"}),
         "en-US",

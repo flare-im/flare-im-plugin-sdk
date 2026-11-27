@@ -21,14 +21,14 @@ use serde_json::{Value, json};
 fn system_claims() -> PluginSystemCallClaims {
     PluginSystemCallClaims {
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
         deployment_id: "poll-1".into(),
         grant_id: "grant-1".into(),
         grant_revision: 3,
         configuration_digest: configuration_digest(&json!({})).unwrap(),
-        operation: "flare.poll.lifecycle.unbound".into(),
+        operation: "plugin.poll.lifecycle.unbound".into(),
         entity: "poll-7".into(),
         reason: UNBOUND_REASON_RECALLED.into(),
         request_id: "req-1".into(),
@@ -56,7 +56,7 @@ fn system_tickets_verify_only_as_system_tickets() {
 
     let user = PluginCallClaims {
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
         deployment_id: "poll-1".into(),
@@ -64,7 +64,7 @@ fn system_tickets_verify_only_as_system_tickets() {
         grant_revision: 3,
         configuration_digest: claims.configuration_digest.clone(),
         actor_id: "u1".into(),
-        operation: "flare.poll.lifecycle.unbound".into(),
+        operation: "plugin.poll.lifecycle.unbound".into(),
         request_id: "req-2".into(),
         conversation_id: None,
         issued_at_ms: 1000,
@@ -78,7 +78,7 @@ fn system_tickets_verify_only_as_system_tickets() {
     let staff = PluginStaffCallClaims {
         scope: Default::default(),
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
         deployment_id: "poll-1".into(),
@@ -87,8 +87,8 @@ fn system_tickets_verify_only_as_system_tickets() {
         configuration_digest: claims.configuration_digest.clone(),
         staff_id: "staff-1".into(),
         org_id: None,
-        permission: "plugin:flare.poll:manage".into(),
-        operation: "flare.poll.admin.close".into(),
+        permission: "plugin:plugin.poll:manage".into(),
+        operation: "plugin.poll.admin.close".into(),
         request_id: "req-3".into(),
         reason: None,
         issued_at_ms: 1000,
@@ -1121,7 +1121,7 @@ fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
         &|a| a["settings"]["uiHints"]["unknownKey"] = json!({"widget": "text"})
     ));
     assert!(reject(
-        &|a| a["events"]["emit"] = json!([{"id": "flare.poll.undeclared", "schemaVersion": 1}])
+        &|a| a["events"]["emit"] = json!([{"id": "plugin.poll.undeclared", "schemaVersion": 1}])
     ));
     assert!(reject(
         &|a| a["lifecycle"]["migrations"][0]["to"] = json!("99.0.0")
@@ -1383,21 +1383,21 @@ fn admin_workspaces_reference_bounded_unique_pages_without_parent_cycles() {
 #[test]
 fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
     assert_eq!(
-        plugin_permission("flare.poll", "manage").as_deref(),
-        Some("plugin:flare.poll:manage")
+        plugin_permission("plugin.poll", "manage").as_deref(),
+        Some("plugin:plugin.poll:manage")
     );
-    assert_eq!(plugin_permission("flare.poll", ""), None);
-    assert_eq!(plugin_permission("flare.poll", "a:b"), None);
+    assert_eq!(plugin_permission("plugin.poll", ""), None);
+    assert_eq!(plugin_permission("plugin.poll", "a:b"), None);
     assert_eq!(
-        plugin_permission_target("plugin:flare.poll:manage"),
-        Some(("flare.poll", "manage"))
+        plugin_permission_target("plugin:plugin.poll:manage"),
+        Some(("plugin.poll", "manage"))
     );
     assert_eq!(plugin_permission_target("core:plugins:write"), None);
     let signer = PluginCallSigner::new("call-1".into(), [7; 32]).unwrap();
     let staff = |permission: &str| PluginStaffCallClaims {
         scope: Default::default(),
         tenant_id: "201".into(),
-        plugin_id: "flare.poll".into(),
+        plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
         deployment_id: "poll-1".into(),
@@ -1407,19 +1407,19 @@ fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
         staff_id: "staff-1".into(),
         org_id: None,
         permission: permission.into(),
-        operation: "flare.poll.admin.close".into(),
+        operation: "plugin.poll.admin.close".into(),
         request_id: "req-1".into(),
         reason: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
     };
-    for ok in ["plugin:flare.poll:manage", "plugin:flare.poll:read"] {
+    for ok in ["plugin:plugin.poll:manage", "plugin:plugin.poll:read"] {
         assert!(signer.sign_staff(&staff(ok), 1000).is_ok(), "{ok}");
     }
     for bad in [
         "plugin:other.plugin:manage",
-        "plugin:flare.poll:",
-        "flare.poll:manage",
+        "plugin:plugin.poll:",
+        "plugin.poll:manage",
     ] {
         assert!(signer.sign_staff(&staff(bad), 1000).is_err(), "{bad}");
     }

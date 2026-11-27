@@ -15,7 +15,7 @@ pub struct EventsConfig {
     url: String,
     replicas: usize,
     stream: &'static str,
-    /// `flare.plugins.<name>`; events go to `<prefix>.<tenant>.<kind>`.
+    /// `plugin.<id>`; events go to `<prefix>.<tenant>.<event>`.
     subject_prefix: &'static str,
     /// Envelope source and event id prefix.
     source: &'static str,
@@ -182,21 +182,21 @@ mod tests {
         let mut event = OutboxEvent {
             id: "poll:201:created:p1".into(),
             tenant_id: "201".into(),
-            kind: "poll.created".into(),
+            kind: "plugin.poll.created".into(),
             payload: serde_json::json!({"pollId": "p1"}),
             fence: 1,
             sequence: 1,
             created_at_ms: 1000,
         };
-        let kinds = &["poll.created"];
+        let kinds = &["plugin.poll.created"];
         let (subject, message) =
-            envelope(&event, "flare.plugins.poll", "flare.poll", kinds).unwrap();
-        assert_eq!(subject, "flare.plugins.poll.201.poll.created");
+            envelope(&event, "plugin.poll", "plugin.poll", kinds).unwrap();
+        assert_eq!(subject, "plugin.poll.201.plugin.poll.created");
         assert_eq!(message.event_id, event.id);
         event.tenant_id = "201.>".into();
-        assert!(envelope(&event, "flare.plugins.poll", "flare.poll", kinds).is_err());
+        assert!(envelope(&event, "plugin.poll", "plugin.poll", kinds).is_err());
         event.tenant_id = "201".into();
-        event.kind = "poll.unknown".into();
-        assert!(envelope(&event, "flare.plugins.poll", "flare.poll", kinds).is_err());
+        event.kind = "plugin.poll.unknown".into();
+        assert!(envelope(&event, "plugin.poll", "plugin.poll", kinds).is_err());
     }
 }

@@ -6,7 +6,7 @@
   },
   "capabilities": [
     {
-      "id": "flare.redpacket",
+      "id": "plugin.redpacket",
       "operations": [
         {
           "hostCapabilities": [
@@ -233,7 +233,7 @@
             "type": "object"
           },
           "permissionIds": [
-            "flare.redpacket.send"
+            "plugin.redpacket.send"
           ],
           "timeoutMs": 10000
         },
@@ -502,7 +502,7 @@
             "type": "object"
           },
           "permissionIds": [
-            "flare.redpacket.receive"
+            "plugin.redpacket.receive"
           ],
           "timeoutMs": 10000
         },
@@ -769,7 +769,7 @@
             "type": "object"
           },
           "permissionIds": [
-            "flare.redpacket.read"
+            "plugin.redpacket.read"
           ],
           "timeoutMs": 10000
         },
@@ -794,7 +794,7 @@
             "type": "object"
           },
           "permissionIds": [
-            "flare.redpacket.read"
+            "plugin.redpacket.read"
           ],
           "timeoutMs": 10000
         },
@@ -827,7 +827,7 @@
             "type": "array"
           },
           "permissionIds": [
-            "flare.redpacket.read"
+            "plugin.redpacket.read"
           ],
           "timeoutMs": 10000
         },
@@ -1093,7 +1093,7 @@
             "type": "object"
           },
           "permissionIds": [
-            "flare.redpacket.read"
+            "plugin.redpacket.read"
           ],
           "timeoutMs": 10000
         }
@@ -1103,10 +1103,10 @@
   "clientExtensions": {
     "contributions": [
       {
-        "id": "flare.redpacket.card",
+        "id": "plugin.redpacket.card",
         "kind": "message-content",
         "requiredPermissions": [
-          "flare.redpacket.read"
+          "plugin.redpacket.read"
         ],
         "schema": {
           "actions": [
@@ -1118,7 +1118,7 @@
               "label": "查看红包",
               "target": {
                 "kind": "operation",
-                "operation": "flare.redpacket.details"
+                "operation": "plugin.redpacket.details"
               }
             },
             {
@@ -1149,7 +1149,7 @@
               "label": "领取红包",
               "target": {
                 "kind": "operation",
-                "operation": "flare.redpacket.claim"
+                "operation": "plugin.redpacket.claim"
               }
             }
           ],
@@ -1218,10 +1218,10 @@
         "schemaVersion": 1
       },
       {
-        "id": "flare.redpacket.wallet",
+        "id": "plugin.redpacket.wallet",
         "kind": "page",
         "requiredPermissions": [
-          "flare.redpacket.read"
+          "plugin.redpacket.read"
         ],
         "schema": {
           "actions": [
@@ -1233,7 +1233,7 @@
               "label": "钱包余额",
               "target": {
                 "kind": "operation",
-                "operation": "flare.redpacket.wallet"
+                "operation": "plugin.redpacket.wallet"
               }
             },
             {
@@ -1244,7 +1244,7 @@
               "label": "交易记录",
               "target": {
                 "kind": "operation",
-                "operation": "flare.redpacket.history"
+                "operation": "plugin.redpacket.history"
               }
             }
           ],
@@ -1265,11 +1265,11 @@
       },
       {
         "icon": "red-packet",
-        "id": "flare.redpacket.send",
+        "id": "plugin.redpacket.send",
         "kind": "composer-action",
         "order": 100,
         "requiredPermissions": [
-          "flare.redpacket.send"
+          "plugin.redpacket.send"
         ],
         "schema": {
           "actions": [
@@ -1279,7 +1279,7 @@
               "label": "发送红包",
               "target": {
                 "kind": "operation",
-                "operation": "flare.redpacket.create"
+                "operation": "plugin.redpacket.create"
               }
             }
           ],
@@ -1355,8 +1355,8 @@
     {
       "defaultEnabled": true,
       "gates": {
-        "contributions": ["flare.redpacket.send"],
-        "operations": ["flare.redpacket.create"]
+        "contributions": ["plugin.redpacket.send"],
+        "operations": ["plugin.redpacket.create"]
       },
       "id": "send",
       "label": { "en-US": "Send red packets", "zh-CN": "发红包" }
@@ -1373,7 +1373,7 @@
         "im.group.member.read"
       ],
       "description": "Reserve funds for a packet in a conversation the actor belongs to",
-      "id": "flare.redpacket.send",
+      "id": "plugin.redpacket.send",
       "riskLevel": "critical"
     },
     {
@@ -1385,7 +1385,7 @@
         "im.group.member.read"
       ],
       "description": "Claim a share of a packet in a conversation the actor belongs to",
-      "id": "flare.redpacket.receive",
+      "id": "plugin.redpacket.receive",
       "riskLevel": "critical"
     },
     {
@@ -1395,11 +1395,11 @@
         "im.conversation.read"
       ],
       "description": "Read the actor's wallet and ledger, and packets of the actor's conversations",
-      "id": "flare.redpacket.read",
+      "id": "plugin.redpacket.read",
       "riskLevel": "high"
     }
   ],
-  "pluginId": "flare.redpacket",
+  "pluginId": "plugin.redpacket",
   "publisher": {
     "displayName": "Flare",
     "publisherId": "flare"
