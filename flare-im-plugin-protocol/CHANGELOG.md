@@ -3,6 +3,15 @@
 `flare-im-plugin-protocol` 的变更。UI 词汇版本（`ui::UI_VOCABULARY_VERSION`）每加一批词汇加 1，
 新增的集合在这里登记；选择变体只看集合，不看版本号。
 
+## 0.3.0（未发布）
+
+清单开着 `deny_unknown_fields`，旧读取方会拒收带新字段的清单，所以按 0.x 的规矩升 minor；依赖方的版本要求同步改为 `0.3.0`。
+
+- `UiContribution.clientAction`（只用于 composer-action，可选）：这一项代表的宿主动作，lowerCamelCase、≤32 字符
+  （`UI_CLIENT_ACTION_PATTERN`、`is_ui_client_action`），如通话插件的 `audioCall` / `videoCall`。宿主只在为该插件
+  提供这个动作时列出这一项，点开由宿主执行，不打开贡献文档；不提供的宿主不列。升级占位与宽松解析的占位不带它。
+  宿主不再按插件 id 和贡献 id 写死这类入口。
+
 ## 0.2.0（未发布）
 
 清单 wire 不兼容旧版（业务资源能力与界面受众改了线上形状），crate 从 0.1.0 升到 0.2.0；
