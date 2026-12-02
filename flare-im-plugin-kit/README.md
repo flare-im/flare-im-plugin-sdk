@@ -1,6 +1,6 @@
 # flare-im-plugin-kit
 
-业务插件（投票、接龙、任务、日程、群公告）共用的服务端骨架，建在 `flare-plugin-host` 之上，对应 [插件服务端规范：DDD + CQRS](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-plugin-host/docs/plugin-ddd-cqrs.md) 里的公共部分。插件只保留自己的规则和表，其余由本 crate 提供。红包暂未迁入。
+业务插件（投票、接龙、任务、日程、群公告）共用的服务端骨架，建在 `flare-im-plugin-host` 之上，对应 [开发规范](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 里的公共部分。插件只保留自己的规则和表，其余由本 crate 提供。红包暂未迁入。
 
 | 模块 | 提供什么 |
 | --- | --- |
