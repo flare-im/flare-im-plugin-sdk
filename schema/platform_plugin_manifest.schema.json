@@ -230,6 +230,41 @@
         "link"
       ]
     },
+    "AdminFlowPresentation": {
+      "type": "object",
+      "properties": {
+        "nodeFilter": {
+          "description": "The filter naming one node of the flow; a tool opened for a node is\ntitled with that node.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subjectFilter": {
+          "description": "The filter naming the flow subject. The page's source result carries\nthe same field, and a link opens a tool only while it binds this filter.",
+          "type": "string"
+        },
+        "tools": {
+          "description": "Pages of this plugin opened beside the flow when a page link targets\nthem (`1..=8`). Each is the target of one of this page's actions.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trial": {
+          "description": "One of `tools` whose source result is a trial run shown on the flow.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "subjectFilter",
+        "tools"
+      ]
+    },
     "AdminFormPresentation": {
       "type": "object",
       "properties": {
@@ -556,6 +591,17 @@
         "document": {
           "description": "Rendered with the generic plugin renderer; the rows source and the\ndetail call admin operations. An action calls an admin operation or\nopens another admin page of this plugin, its bound input (a row's\nvalues) being that page's filters (none for a page without a rows\nblock); the detail's actions call admin operations only.",
           "$ref": "#/$defs/UiDocument"
+        },
+        "flow": {
+          "description": "Draw the list as the flow in its source result, with tool pages\nopened beside it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminFlowPresentation"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "formPresentation": {
           "$ref": "#/$defs/AdminFormPresentation"

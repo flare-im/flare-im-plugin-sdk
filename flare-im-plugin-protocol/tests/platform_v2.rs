@@ -1227,6 +1227,49 @@ fn nested_row_navigation_requires_declared_filters_and_a_destination_row_command
 }
 
 #[test]
+fn a_flow_page_opens_only_linked_tool_pages_bound_to_its_subject() {
+    let mut raw = admin_manifest();
+    let tool = json!({
+        "id":"node","kind":"list","permission":"read",
+        "document":{
+            "title":"Node",
+            "inputs":[{"id":"flowId","kind":"text","label":"Flow","required":true}],
+            "blocks":[{"kind":"rows","source":"example.poll.list","path":"/items","keyPath":"/pollId",
+                       "columns":[{"label":"Title","path":"/question"}],"filters":["flowId"]}]
+        }
+    });
+    let pages = raw["admin"]["pages"].as_array_mut().unwrap();
+    pages.push(tool);
+    let parent = &mut pages[0];
+    parent["document"]["inputs"] = json!([{"id":"flowId","kind":"text","label":"Flow"}]);
+    parent["document"]["blocks"][0]["filters"] = json!(["flowId"]);
+    parent["document"]["blocks"][0]["actions"] = json!(["inspect"]);
+    parent["document"]["actions"] = json!([
+        {"id":"inspect","label":"Inspect","input":{"flowId":"/pollId"},"target":{"kind":"page","page":"node"}}
+    ]);
+    parent["flow"] =
+        json!({"subjectFilter":"flowId","nodeFilter":"nodeId","tools":["node"],"trial":"node"});
+    let manifest = parse(&raw).unwrap();
+    let flow = manifest.admin.as_ref().unwrap().pages[0]
+        .flow
+        .as_ref()
+        .unwrap();
+    assert_eq!(flow.tools, ["node"]);
+    for (field, value) in [
+        ("subjectFilter", json!("unknown")),
+        ("nodeFilter", json!("flowId")),
+        ("tools", json!([])),
+        ("tools", json!(["node", "node"])),
+        ("tools", json!(["missing"])),
+        ("trial", json!("missing")),
+    ] {
+        let mut invalid = raw.clone();
+        invalid["admin"]["pages"][0]["flow"][field] = value;
+        assert!(parse(&invalid).is_err(), "{field}");
+    }
+}
+
+#[test]
 fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
     let manifest = parse(&admin_manifest()).unwrap();
     let admin = manifest.admin.as_ref().unwrap();

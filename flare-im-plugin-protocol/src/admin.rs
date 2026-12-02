@@ -49,6 +49,8 @@ pub use form_presentation::{
 };
 mod row_navigation;
 pub use row_navigation::{AdminExpandedRow, AdminRowNavigation, AdminRowPicker};
+mod flow_presentation;
+pub use flow_presentation::{AdminFlowPresentation, MAX_FLOW_TOOLS};
 
 /// The only [`PluginAdmin::contract_version`].
 pub const ADMIN_CONTRACT_VERSION: u32 = 1;
@@ -254,6 +256,10 @@ pub struct AdminPage {
     /// Optional presentation of this list's existing row links.
     #[serde(default, skip_serializing_if = "AdminRowNavigation::is_empty")]
     pub row_navigation: AdminRowNavigation,
+    /// Draw the list as the flow in its source result, with tool pages
+    /// opened beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<AdminFlowPresentation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<UiDetail>,
     /// Forward the viewer's locale as the detail operation's `locale` input.
@@ -896,6 +902,12 @@ impl PluginAdmin {
             ensure(
                 page.row_navigation.valid_for(page, self),
                 "invalid admin row navigation",
+            )?;
+            ensure(
+                page.flow
+                    .as_ref()
+                    .is_none_or(|flow| flow.valid_for(page, self)),
+                "invalid admin flow presentation",
             )?;
             ensure(
                 permission(&page.permission),
