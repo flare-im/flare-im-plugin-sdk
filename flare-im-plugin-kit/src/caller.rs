@@ -124,7 +124,7 @@ impl StaffCaller {
             app: identity.app_id.clone(),
             tenant_id: identity.tenant_id.clone(),
             staff: identity.staff_id.clone(),
-            tenant: identity.org_id.clone(),
+            tenant: identity.staff_tenant_id.clone(),
             scope: identity.scope.clone(),
             request_id: identity.request_id.clone(),
             reason: identity.reason.clone(),
