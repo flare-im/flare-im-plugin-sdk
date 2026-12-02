@@ -2,7 +2,7 @@
 //!
 //! [`PluginProjection`] is what the platform sends: who may run what, by manifest digest. It holds
 //! no manifest, deployment or configuration, so a snapshot stays small. Transport adapters MUST
-//! authenticate the platform worker and its exact tenant before accepting one.
+//! authenticate the platform worker and its exact application before accepting one.
 //!
 //! [`PluginRuntimeSnapshot`] is what Core works with after resolving a projection against its own
 //! registry: parsed manifests, deployments and acknowledged configuration. It never goes on the
@@ -10,7 +10,7 @@
 //! digests, immutable identities and least-privilege bounds once per resolution.
 use crate::{
     PluginManifest, ProtocolError, Result,
-    authorization::{PluginInvocation, TenantPluginGrant},
+    authorization::{AppPluginGrant, PluginInvocation},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,7 +32,7 @@ pub struct PluginDeployment {
     pub plugin_version: String,
     pub manifest_digest: String,
     pub artifact_digest: String,
-    /// Operator-owned shared service URL. Never supplied by a tenant/manifest.
+    /// Operator-owned shared service URL. Never supplied by an application/manifest.
     pub grpc_authority: String,
 }
 impl PluginDeployment {
@@ -127,7 +127,7 @@ pub enum ProjectedLifecycle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectedPlugin {
-    pub grant: TenantPluginGrant,
+    pub grant: AppPluginGrant,
     pub lifecycle: ProjectedLifecycle,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_until_ms: Option<i64>,
@@ -228,15 +228,15 @@ pub struct ProjectedBinding {
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
-    pub organization_id: String,
+    pub tenant_id: String,
     pub revision: u64,
     pub lifecycle: BindingLifecycle,
-    /// The tenant's choice. Serving also needs `lifecycle`, `suspended` and `owned`.
+    /// The application's choice. Serving also needs `lifecycle`, `suspended` and `owned`.
     pub enabled: bool,
     /// Suspended by the platform: the binding or its version.
     pub suspended: bool,
     pub configured: bool,
-    /// The binding's organization still owns the application. False is a deny.
+    /// The binding's tenant still owns the application. False is a deny.
     pub owned: bool,
     /// The target of an offline upgrade whose data migration has not run: a disabled one cannot
     /// validate its configuration against the old schema yet.
@@ -260,10 +260,10 @@ pub struct ProjectedBinding {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginProjection {
-    pub tenant_id: String,
+    pub app_id: String,
     /// Catalog-owned immutable application owner; never an employee membership or caller input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub version: u64,
     pub issued_at_ms: i64,
     pub valid_until_ms: i64,
@@ -284,8 +284,8 @@ impl PluginProjection {
     }
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         valid_lease(
-            &self.tenant_id,
-            self.organization_id.as_deref(),
+            &self.app_id,
+            self.tenant_id.as_deref(),
             self.version,
             (self.issued_at_ms, self.valid_until_ms),
             self.plugins.len(),
@@ -305,7 +305,7 @@ impl PluginProjection {
             }
             grant_in_lease(
                 g,
-                &self.tenant_id,
+                &self.app_id,
                 (self.issued_at_ms, self.valid_until_ms),
                 &mut ids,
                 &mut active,
@@ -328,7 +328,7 @@ impl PluginProjection {
         for binding in &self.bindings {
             if binding.binding_id.is_empty()
                 || binding.binding_id.len() > 128
-                || binding.organization_id.len() > 128
+                || binding.tenant_id.len() > 128
                 || binding.revision == 0
                 || binding.revision > i64::MAX as u64
                 || !crate::manifest::is_sha256_digest(&binding.manifest_digest)
@@ -342,23 +342,23 @@ impl PluginProjection {
 }
 
 fn valid_lease(
-    tenant_id: &str,
-    organization_id: Option<&str>,
+    app_id: &str,
+    tenant_id: Option<&str>,
     version: u64,
     (issued_at_ms, valid_until_ms): (i64, i64),
     plugins: usize,
     now_ms: i64,
 ) -> Result<()> {
-    if tenant_id.is_empty()
-        || organization_id.is_some_and(|id| {
+    if app_id.is_empty()
+        || tenant_id.is_some_and(|id| {
             id.is_empty()
                 || id.len() > 128
                 || !id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
         })
-        || tenant_id.len() > 32
-        || !tenant_id
+        || app_id.len() > 32
+        || !app_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         || version == 0
@@ -378,13 +378,13 @@ fn valid_lease(
 }
 
 fn grant_in_lease<'a>(
-    g: &'a TenantPluginGrant,
-    tenant_id: &str,
+    g: &'a AppPluginGrant,
+    app_id: &str,
     (issued_at_ms, valid_until_ms): (i64, i64),
     ids: &mut BTreeSet<&'a String>,
     active: &mut BTreeSet<&'a String>,
 ) -> Result<()> {
-    if g.tenant_id != tenant_id
+    if g.app_id != app_id
         || g.valid_from_ms < issued_at_ms
         || g.valid_until_ms > valid_until_ms
         || g.valid_from_ms >= g.valid_until_ms
@@ -392,7 +392,7 @@ fn grant_in_lease<'a>(
         || (g.enabled && !g.revoked && !active.insert(&g.plugin_id))
     {
         return Err(ProtocolError::Denied(
-            "projection tenant, duplicate grant or lease mismatch",
+            "projection app, duplicate grant or lease mismatch",
         ));
     }
     Ok(())
@@ -410,7 +410,7 @@ pub struct ClosedFeatures {
 /// checks the identities and bounds, so a holder reads the manifest without parsing or re-checking.
 #[derive(Debug, Clone)]
 pub struct ResolvedPlugin {
-    pub grant: TenantPluginGrant,
+    pub grant: AppPluginGrant,
     pub deployment: PluginDeployment,
     pub configuration_digest: String,
     /// The client-visible subset of the configuration whose digest is `configuration_digest`: its
@@ -430,7 +430,7 @@ pub struct ResolvedPlugin {
 impl ResolvedPlugin {
     /// `manifest` comes from a [`ManifestCache`] or another check of `grant.manifest_digest`.
     pub fn new(
-        grant: TenantPluginGrant,
+        grant: AppPluginGrant,
         manifest: Arc<PluginManifest>,
         deployment: PluginDeployment,
         configuration_digest: String,
@@ -511,9 +511,9 @@ impl ResolvedPlugin {
 /// A projection resolved against Core's registry. In-process only.
 #[derive(Debug, Clone)]
 pub struct PluginRuntimeSnapshot {
-    pub tenant_id: String,
+    pub app_id: String,
     /// Catalog-owned immutable application owner; never an employee membership or caller input.
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub version: u64,
     pub issued_at_ms: i64,
     pub valid_until_ms: i64,
@@ -522,8 +522,8 @@ pub struct PluginRuntimeSnapshot {
 impl PluginRuntimeSnapshot {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         valid_lease(
-            &self.tenant_id,
-            self.organization_id.as_deref(),
+            &self.app_id,
+            self.tenant_id.as_deref(),
             self.version,
             (self.issued_at_ms, self.valid_until_ms),
             self.plugins.len(),
@@ -536,7 +536,7 @@ impl PluginRuntimeSnapshot {
             let g = &plugin.grant;
             grant_in_lease(
                 g,
-                &self.tenant_id,
+                &self.app_id,
                 (self.issued_at_ms, self.valid_until_ms),
                 &mut ids,
                 &mut active,

@@ -12,14 +12,14 @@ use crate::{ProtocolError, Result};
 /// revocation and a disable stay exact. The same bound limits how far ahead `issuedAtMs` may be.
 pub const CLOCK_SKEW_MARGIN_MS: i64 = 30_000;
 
-/// A durable approval projection, distinct from tenant enable and emergency
+/// A durable approval projection, distinct from application enable and emergency
 /// flags. The adapter must verify its control-plane signature before use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TenantPluginGrant {
+pub struct AppPluginGrant {
     pub grant_id: String,
     pub revision: u64,
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -28,7 +28,7 @@ pub struct TenantPluginGrant {
     pub approved_data_scopes: BTreeSet<String>,
     pub enabled: bool,
     pub revoked: bool,
-    /// Stopped by the platform, whatever the tenant's `enabled` says.
+    /// Stopped by the platform, whatever the application's `enabled` says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suspended: bool,
     pub valid_from_ms: i64,
@@ -39,7 +39,7 @@ pub struct TenantPluginGrant {
 /// payload/metadata. This type alone is not authentication authority.
 #[derive(Clone, Copy)]
 pub struct PluginInvocation<'a> {
-    pub tenant_id: &'a str,
+    pub app_id: &'a str,
     pub actor_id: &'a str,
     pub operation: &'a str,
     pub actor_permissions: &'a BTreeSet<String>,
@@ -47,7 +47,7 @@ pub struct PluginInvocation<'a> {
     pub now_ms: i64,
 }
 
-impl TenantPluginGrant {
+impl AppPluginGrant {
     /// Whether the grant's validity window holds at `now_ms` on this host: its start within
     /// [`CLOCK_SKEW_MARGIN_MS`] of the host clock, its end strictly.
     pub fn in_effect(&self, now_ms: i64) -> bool {
@@ -75,11 +75,8 @@ impl TenantPluginGrant {
         if self.grant_id.is_empty() || self.revision == 0 || invocation.actor_id.is_empty() {
             return Err(ProtocolError::Denied("missing identity or grant"));
         }
-        if self.tenant_id.is_empty()
-            || self.tenant_id == "*"
-            || self.tenant_id != invocation.tenant_id
-        {
-            return Err(ProtocolError::Denied("tenant mismatch"));
+        if self.app_id.is_empty() || self.app_id == "*" || self.app_id != invocation.app_id {
+            return Err(ProtocolError::Denied("app mismatch"));
         }
         if self.plugin_id != plugin.plugin_id
             || self.plugin_version != plugin.version

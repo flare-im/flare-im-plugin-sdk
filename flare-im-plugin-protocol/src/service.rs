@@ -99,7 +99,7 @@ impl ServicePrincipal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginServiceClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub source: ServicePrincipal,
     pub target: ServicePrincipal,
     pub actor_id: Option<String>,
@@ -119,10 +119,10 @@ impl PluginServiceClaims {
     pub fn validate(&self, now: i64) -> Result<()> {
         self.source.validate()?;
         self.target.validate()?;
-        if self.tenant_id.is_empty()
-            || self.tenant_id.len() > 32
+        if self.app_id.is_empty()
+            || self.app_id.len() > 32
             || !self
-                .tenant_id
+                .app_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
             || self.source.plugin_id == self.target.plugin_id
@@ -227,7 +227,7 @@ mod tests {
             configuration_digest: format!("sha256:{}", "b".repeat(64)),
         };
         PluginServiceClaims {
-            tenant_id: "app".into(),
+            app_id: "app".into(),
             source: principal("sender"),
             target: principal("wallet"),
             actor_id: Some("alice".into()),
@@ -289,7 +289,7 @@ mod tests {
         // signature domain. Production deployments use different provisioned keys.
         let workload = PluginRuntimeSigner::new("core".into(), [1; 32]).unwrap();
         let r = PluginRuntimeClaims {
-            tenant_id: "app".into(),
+            app_id: "app".into(),
             plugin_id: "sender".into(),
             plugin_version: "0.1.0".into(),
             manifest_digest: c.source.manifest_digest.clone(),

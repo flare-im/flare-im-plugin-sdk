@@ -325,7 +325,7 @@ fn composer_manifest() -> PluginManifest {
 fn composer_catalog(configuration: Value) -> UiCatalog {
     let manifest = composer_manifest();
     UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
@@ -357,7 +357,7 @@ fn composer_view(catalog: &UiCatalog, payload: Value) -> ResolvedPluginView {
         },
         UiStateLayers::default(),
         UiRenderContext {
-            tenant: "201",
+            app: "201",
             platform: ClientPlatform::Web,
             kind: UiContributionKind::ComposerAction,
             locale: "",
@@ -910,7 +910,7 @@ fn paged_detail_resolves_through_the_catalog_and_pages_admin_rows() {
     manifest["admin"]["pages"][0]["detail"]["cursorPath"] = json!("/nextCursor");
     let manifest = PluginManifest::from_json(&serde_json::to_vec(&manifest).unwrap()).unwrap();
     let catalog = UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
@@ -936,7 +936,7 @@ fn paged_detail_resolves_through_the_catalog_and_pages_admin_rows() {
         display_name: None,
     };
     let context = UiRenderContext {
-        tenant: "201",
+        app: "201",
         platform: ClientPlatform::Web,
         kind: UiContributionKind::MessageContent,
         locale: "",

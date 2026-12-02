@@ -21,7 +21,7 @@ fn admin_page() -> flare_im_plugin_protocol::admin::AdminPage {
 fn catalog() -> UiCatalog {
     let manifest = manifest();
     UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
@@ -41,7 +41,7 @@ fn catalog() -> UiCatalog {
 }
 fn context<'a>(locale: &'a str, viewer: &'a str) -> UiRenderContext<'a> {
     UiRenderContext {
-        tenant: "201",
+        app: "201",
         platform: ClientPlatform::Web,
         kind: UiContributionKind::MessageContent,
         locale,
@@ -1287,7 +1287,7 @@ fn detail_is_declared_bound_and_resolved_through_the_catalog() {
         json!({"pollId": "p-1"})
     );
     assert!(detail.bind_input(&json!({})).is_err());
-    for (tenant, gesture, now) in [
+    for (app, gesture, now) in [
         ("202", true, 1000),
         ("201", false, 1000),
         ("201", true, 10000),
@@ -1295,7 +1295,7 @@ fn detail_is_declared_bound_and_resolved_through_the_catalog() {
         assert!(
             catalog
                 .detail(
-                    tenant,
+                    app,
                     "example.poll",
                     "example.poll.card",
                     ClientPlatform::Web,
@@ -1345,7 +1345,7 @@ fn detail_is_declared_bound_and_resolved_through_the_catalog() {
         &card(json!({"pollId": "p-1"})),
         &json!({}),
         UiRenderContext {
-            tenant: "202",
+            app: "202",
             ..context("", "u1")
         },
     );

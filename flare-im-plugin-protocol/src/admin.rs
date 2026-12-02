@@ -8,7 +8,7 @@
 //! "admin": {
 //!   "contractVersion": 1,
 //!   "permissions": [{"id": "read", "label": {"zh-CN": "查看投票"}, "risk": "low",
-//!                    "defaultRoles": ["org_owner", "org_admin"]}],
+//!                    "defaultRoles": ["tenant_owner", "tenant_admin"]}],
 //!   "operations": [{"id": "plugin.poll.admin.list", "mode": "query", "permission": "read"},
 //!                  {"id": "plugin.poll.admin.close", "mode": "command", "permission": "manage",
 //!                   "requiresReason": true, "auditTarget": "/pollId"}],
@@ -106,7 +106,7 @@ pub struct AdminPermission {
     pub id: String,
     pub label: AdminLabel,
     pub risk: RiskLevel,
-    /// Built-in roles the platform grants it to on install (`org_owner`, …);
+    /// Built-in roles the platform grants it to on install (`tenant_owner`, …);
     /// tenants may assign it to other roles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default_roles: Vec<String>,
@@ -121,7 +121,7 @@ pub struct AdminOperation {
     pub mode: OperationMode,
     /// One of [`PluginAdmin::permissions`]: the staff ticket must carry its code.
     pub permission: String,
-    /// Authority required for this operation. An application grant never grants organization work.
+    /// Authority required for this operation. An application grant never grants tenant work.
     #[serde(default, skip_serializing_if = "AdminOperationScope::is_application")]
     pub scope: AdminOperationScope,
     /// The console asks the staff member for a reason; Core records it in the
@@ -139,7 +139,7 @@ pub struct AdminOperation {
 pub enum AdminOperationScope {
     #[default]
     Application,
-    Organization,
+    Tenant,
 }
 impl AdminOperationScope {
     pub fn is_application(&self) -> bool {
@@ -482,7 +482,7 @@ pub struct AdminMigration {
 pub struct AdminUninstall {
     pub behavior: UninstallBehavior,
     /// The plugin implements the data export protocol (`flare.plugin.data.v1`),
-    /// so tenants can export before and for a while after uninstalling.
+    /// so applications can export before and for a while after uninstalling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub export: bool,
     /// An admin `query` operation that reports what uninstalling would leave
@@ -499,7 +499,7 @@ pub struct AdminLifecycle {
     pub migrations: Vec<AdminMigration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uninstall: Option<AdminUninstall>,
-    /// An upgrade keeps the tenant configuration (new keys take their default,
+    /// An upgrade keeps the application configuration (new keys take their default,
     /// removed keys are dropped and audited). Default true.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub configuration_carry_over: bool,
@@ -816,7 +816,7 @@ impl PluginAdmin {
                     .iter()
                     .filter(|other| other.permission == op.permission)
                     .all(|other| other.scope == op.scope),
-                "one staff permission cannot mix application and organization authority",
+                "one staff permission cannot mix application and tenant authority",
             )?;
             let declared = manifest
                 .operation(&op.id)

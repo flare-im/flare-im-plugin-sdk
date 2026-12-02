@@ -71,7 +71,7 @@ fn shared_state_is_bounded_and_round_trips_through_event_parts() {
             ..state(json!({}))
         }));
     }
-    assert!(valid_entity_id("tenant:poll.1_a-b"));
+    assert!(valid_entity_id("app:poll.1_a-b"));
     // Bounded before parsing.
     assert!(SharedState::from_parts("poll-1", 1, &" ".repeat(8193)).is_err());
     assert!(SharedState::from_parts("poll-1", 1, "[1]").is_err());
@@ -168,7 +168,7 @@ fn entity_publication_and_service_dispatch_are_typed_writes() {
 fn staff_claims() -> PluginStaffCallClaims {
     PluginStaffCallClaims {
         scope: Default::default(),
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -177,7 +177,7 @@ fn staff_claims() -> PluginStaffCallClaims {
         grant_revision: 3,
         configuration_digest: configuration_digest(&json!({})).unwrap(),
         staff_id: "staff-9".into(),
-        org_id: Some("org-1".into()),
+        tenant_id: Some("tenant-1".into()),
         permission: "plugin:plugin.poll:manage".into(),
         operation: "plugin.poll.list".into(),
         request_id: "req-1".into(),
@@ -203,7 +203,7 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
     );
     assert!(verifier.verify_staff(&token, 2000).is_err());
     let user = PluginCallClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
@@ -247,16 +247,16 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
         },
         PluginStaffCallClaims {
             scope: Default::default(),
-            tenant_id: "*".into(),
+            app_id: "*".into(),
             ..staff_claims()
         },
         PluginStaffCallClaims {
             scope: Default::default(),
-            tenant_id: String::new(),
+            app_id: String::new(),
             ..staff_claims()
         },
         PluginStaffCallClaims {
-            org_id: Some(String::new()),
+            tenant_id: Some(String::new()),
             ..staff_claims()
         },
         PluginStaffCallClaims {
@@ -270,13 +270,13 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
         signer
             .sign_staff(
                 &PluginStaffCallClaims {
-                    org_id: None,
+                    tenant_id: None,
                     ..staff_claims()
                 },
                 1000
             )
             .is_ok(),
-        "platform staff have no organization"
+        "platform staff have no tenant"
     );
     // The reason is optional on the wire and round-trips when present.
     for reason in [None, Some("r".repeat(MAX_STAFF_REASON_BYTES))] {
@@ -295,7 +295,7 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
 
 fn runtime_claims(request: &[u8]) -> PluginRuntimeClaims {
     PluginRuntimeClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -391,7 +391,7 @@ fn runtime_credential_binds_deployment_capability_and_exact_request() {
             ..runtime_claims(&request)
         },
         PluginRuntimeClaims {
-            tenant_id: "*".into(),
+            app_id: "*".into(),
             ..runtime_claims(&request)
         },
     ] {
@@ -481,25 +481,25 @@ fn client_visible_configuration_is_marked_top_level_and_bounded() {
 }
 
 #[test]
-fn organization_admin_scope_has_one_canonical_wire_shape() {
+fn tenant_admin_scope_has_one_canonical_wire_shape() {
     use flare_im_plugin_protocol::invocation::PluginAdminScope;
-    let scope = PluginAdminScope::Organization {
-        organization_id: "org-1".into(),
+    let scope = PluginAdminScope::Tenant {
+        tenant_id: "tenant-1".into(),
     };
     assert_eq!(
         serde_json::to_value(&scope).unwrap(),
-        serde_json::json!({"kind":"organization","organizationId":"org-1"})
+        serde_json::json!({"kind":"tenant","tenantId":"tenant-1"})
     );
     assert!(
         serde_json::from_value::<PluginAdminScope>(
-            serde_json::json!({"kind":"organization","organization_id":"org-1"})
+            serde_json::json!({"kind":"tenant","tenant_id":"tenant-1"})
         )
         .is_err()
     );
     let mut claims = staff_claims();
     claims.scope = scope;
-    claims.org_id = Some("other-org".into());
+    claims.tenant_id = Some("other-tenant".into());
     assert!(claims.validate(claims.issued_at_ms).is_err());
-    claims.org_id = None;
+    claims.tenant_id = None;
     assert!(claims.validate(claims.issued_at_ms).is_ok());
 }

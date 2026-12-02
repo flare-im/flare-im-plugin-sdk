@@ -1,14 +1,14 @@
-//! The tenant state ticket and the binding list of a projection.
+//! The application state ticket and the binding list of a projection.
 use flare_im_plugin_protocol::invocation::{
-    PluginCallSigner, PluginCallVerifier, PluginTenantStateClaims,
+    PluginAppStateClaims, PluginCallSigner, PluginCallVerifier,
 };
 
 const NOW: i64 = 1_800_000_000_000;
 
-fn claims() -> PluginTenantStateClaims {
-    PluginTenantStateClaims {
-        tenant_id: "201".into(),
-        organization_id: "101".into(),
+fn claims() -> PluginAppStateClaims {
+    PluginAppStateClaims {
+        app_id: "201".into(),
+        tenant_id: "101".into(),
         deployment_id: "poll-1".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
         grant_id: "b1".into(),
@@ -21,28 +21,28 @@ fn claims() -> PluginTenantStateClaims {
 }
 
 #[test]
-fn a_tenant_state_ticket_verifies_only_as_itself() {
+fn an_app_state_ticket_verifies_only_as_itself() {
     let signer = PluginCallSigner::new("core-1".into(), [7; 32]).unwrap();
     let mut verifier = PluginCallVerifier::default();
     verifier
         .insert("core-1".into(), signer.public_key())
         .unwrap();
-    let token = signer.sign_tenant_state(&claims(), NOW).unwrap();
-    assert_eq!(verifier.verify_tenant_state(&token, NOW).unwrap(), claims());
+    let token = signer.sign_app_state(&claims(), NOW).unwrap();
+    assert_eq!(verifier.verify_app_state(&token, NOW).unwrap(), claims());
     assert!(verifier.verify_system(&token, NOW).is_err());
     assert!(verifier.verify(&token, NOW).is_err());
-    assert!(verifier.verify_tenant_state(&token, NOW + 60_000).is_err());
+    assert!(verifier.verify_app_state(&token, NOW + 60_000).is_err());
 }
 
 #[test]
-fn a_ticket_for_any_tenant_or_an_endless_one_is_not_signed() {
+fn a_ticket_for_any_app_or_an_endless_one_is_not_signed() {
     let signer = PluginCallSigner::new("core-1".into(), [7; 32]).unwrap();
     let mut any = claims();
-    any.tenant_id = "*".into();
-    assert!(signer.sign_tenant_state(&any, NOW).is_err());
+    any.app_id = "*".into();
+    assert!(signer.sign_app_state(&any, NOW).is_err());
     let mut long = claims();
     long.expires_at_ms = NOW + 3_600_000;
-    assert!(signer.sign_tenant_state(&long, NOW).is_err());
+    assert!(signer.sign_app_state(&long, NOW).is_err());
 }
 
 #[test]

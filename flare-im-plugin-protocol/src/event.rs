@@ -70,7 +70,7 @@ impl PluginMessageEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginEventClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -94,7 +94,7 @@ pub struct PluginEventClaims {
 impl PluginEventClaims {
     pub fn validate(&self, now: i64) -> Result<()> {
         if ![
-            &self.tenant_id,
+            &self.app_id,
             &self.plugin_id,
             &self.plugin_version,
             &self.deployment_id,
@@ -106,7 +106,7 @@ impl PluginEventClaims {
         ]
         .into_iter()
         .all(|id| !id.is_empty() && id.len() <= 192 && !id.chars().any(char::is_control))
-            || self.tenant_id == "*"
+            || self.app_id == "*"
             || self.grant_revision == 0
             || self.active_since_ms < 0
             || self.active_since_ms > now.saturating_add(30_000)
@@ -142,7 +142,7 @@ impl PluginEventClaims {
         let event: PluginMessageEvent =
             serde_json::from_slice(bytes).map_err(|_| ProtocolError::InvalidJson)?;
         event.validate()?;
-        if event.app != self.tenant_id
+        if event.app != self.app_id
             || event.id != self.event_id
             || event.data.actor_id != self.actor_id
             || event.data.conversation_id != self.conversation_id
@@ -175,7 +175,7 @@ impl crate::runtime::ResolvedPlugin {
             return Err(ProtocolError::Denied("event feature closed"));
         }
         self.authorize(&crate::authorization::PluginInvocation {
-            tenant_id: &self.grant.tenant_id,
+            app_id: &self.grant.app_id,
             actor_id: actor,
             operation,
             actor_permissions: &self.grant.approved_permissions,

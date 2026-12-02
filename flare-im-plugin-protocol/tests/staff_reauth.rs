@@ -11,15 +11,15 @@ fn claims() -> StaffReauthClaims {
     StaffReauthClaims {
         iss: STAFF_REAUTH_ISSUER.into(),
         aud: "example.supply:staff-reauth".into(),
-        tenant_id: "tenant-a".into(),
+        app_id: "app-a".into(),
         staff_id: "staff-a".into(),
-        org_id: None,
+        tenant_id: None,
         plugin_id: "example.supply".into(),
         operation: "example.supply.issue".into(),
         request_id: "request-a".into(),
         command_id: command,
         payload_digest: command_digest(
-            "tenant-a",
+            "app-a",
             "staff-a",
             "example.supply",
             "example.supply.issue",
@@ -35,20 +35,20 @@ fn claims() -> StaffReauthClaims {
         expires_at_ms: NOW + 60_000,
     }
 }
-fn key(tenant: &str, kid: &str, seed: [u8; 32]) -> StaffReauthVerificationKey {
+fn key(app: &str, kid: &str, seed: [u8; 32]) -> StaffReauthVerificationKey {
     StaffReauthVerificationKey {
-        tenant_id: tenant.into(),
+        app_id: app.into(),
         kid: kid.into(),
         public_key_base64url: URL_SAFE_NO_PAD
             .encode(SigningKey::from_bytes(&seed).verifying_key().to_bytes()),
     }
 }
 #[test]
-fn a_proof_is_tenant_and_key_scoped_and_verifies_while_both_freshness_windows_hold() {
+fn a_proof_is_app_and_key_scoped_and_verifies_while_both_freshness_windows_hold() {
     let signer = StaffReauthSigner::new("key-a".into(), [1; 32]).unwrap();
     let verifier = StaffReauthVerifier::new(vec![
-        key("tenant-a", "key-a", [1; 32]),
-        key("tenant-a", "key-b", [2; 32]),
+        key("app-a", "key-a", [1; 32]),
+        key("app-a", "key-b", [2; 32]),
     ])
     .unwrap();
     let expected = claims();
@@ -56,25 +56,25 @@ fn a_proof_is_tenant_and_key_scoped_and_verifies_while_both_freshness_windows_ho
     assert!(valid_staff_reauth_token(&token));
     assert_eq!(
         verifier
-            .verify(&token, "tenant-a", NOW + 59_999)
+            .verify(&token, "app-a", NOW + 59_999)
             .unwrap()
             .claims(),
         &expected
     );
-    assert!(verifier.verify(&token, "tenant-b", NOW).is_err());
-    assert!(verifier.verify(&token, "tenant-a", NOW + 60_000).is_err());
+    assert!(verifier.verify(&token, "app-b", NOW).is_err());
+    assert!(verifier.verify(&token, "app-a", NOW + 60_000).is_err());
     let new = StaffReauthSigner::new("key-b".into(), [2; 32])
         .unwrap()
         .sign(&expected, NOW)
         .unwrap();
-    assert!(verifier.verify(&new, "tenant-a", NOW).is_ok());
-    let retired = StaffReauthVerifier::new(vec![key("tenant-a", "key-b", [2; 32])]).unwrap();
-    assert!(retired.verify(&token, "tenant-a", NOW).is_err());
+    assert!(verifier.verify(&new, "app-a", NOW).is_ok());
+    let retired = StaffReauthVerifier::new(vec![key("app-a", "key-b", [2; 32])]).unwrap();
+    assert!(retired.verify(&token, "app-a", NOW).is_err());
 }
 #[test]
 fn authority_and_time_fields_cannot_be_rewritten_or_extend_assurance() {
     let signer = StaffReauthSigner::new("key-a".into(), [1; 32]).unwrap();
-    let verifier = StaffReauthVerifier::new(vec![key("tenant-a", "key-a", [1; 32])]).unwrap();
+    let verifier = StaffReauthVerifier::new(vec![key("app-a", "key-a", [1; 32])]).unwrap();
     let token = signer.sign(&claims(), NOW).unwrap();
     let parts: Vec<_> = token.split('.').collect();
     let mut body: serde_json::Value =
@@ -86,7 +86,7 @@ fn authority_and_time_fields_cannot_be_rewritten_or_extend_assurance() {
         URL_SAFE_NO_PAD.encode(serde_json::to_vec(&body).unwrap()),
         parts[2]
     );
-    assert!(verifier.verify(&altered, "tenant-a", NOW).is_err());
+    assert!(verifier.verify(&altered, "app-a", NOW).is_err());
     for change in [
         "audience", "purpose", "future", "long ttl", "old mfa", "revision", "nonce",
     ] {
@@ -109,8 +109,8 @@ fn authority_and_time_fields_cannot_be_rewritten_or_extend_assurance() {
     last_millisecond.verified_at_ms = NOW - 299_999;
     last_millisecond.expires_at_ms = NOW + 1;
     let short = signer.sign(&last_millisecond, NOW).unwrap();
-    assert!(verifier.verify(&short, "tenant-a", NOW).is_ok());
-    assert!(verifier.verify(&short, "tenant-a", NOW + 1).is_err());
+    assert!(verifier.verify(&short, "app-a", NOW).is_ok());
+    assert!(verifier.verify(&short, "app-a", NOW + 1).is_err());
     let mut extended = last_millisecond;
     extended.expires_at_ms = NOW + 60_000;
     assert!(
@@ -122,7 +122,7 @@ fn authority_and_time_fields_cannot_be_rewritten_or_extend_assurance() {
 fn material_input_and_reason_are_bound_but_object_key_order_is_not() {
     let digest = |input: &serde_json::Value, reason: &str| {
         command_digest(
-            "tenant-a",
+            "app-a",
             "staff-a",
             "example.supply",
             "example.supply.issue",
@@ -157,15 +157,15 @@ fn transport_bounds_and_duplicate_key_configuration_fail_closed() {
     )));
     assert!(
         StaffReauthVerifier::new(vec![
-            key("tenant-a", "same", [1; 32]),
-            key("tenant-a", "same", [2; 32])
+            key("app-a", "same", [1; 32]),
+            key("app-a", "same", [2; 32])
         ])
         .is_err()
     );
     assert!(
         StaffReauthVerifier::new(vec![])
             .unwrap()
-            .verify("a.b.c", "tenant-a", NOW)
+            .verify("a.b.c", "app-a", NOW)
             .is_err()
     );
 }

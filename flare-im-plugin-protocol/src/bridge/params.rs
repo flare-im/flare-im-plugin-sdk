@@ -386,7 +386,7 @@ pub enum RevokeReason {
     Withdrawn,
     /// The platform suspended the plugin.
     Suspended,
-    /// The tenant disabled or uninstalled the plugin.
+    /// The application disabled or uninstalled the plugin.
     Disabled,
     /// The catalog no longer selects this bundle for the contribution (a
     /// version change, L3 turned off).

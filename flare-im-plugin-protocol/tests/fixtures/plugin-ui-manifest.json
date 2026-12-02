@@ -112,7 +112,7 @@
   },
   "dataPolicy": {
     "migrationPolicy": "versioned",
-    "tenantIsolation": "required",
+    "appIsolation": "required",
     "uninstallBehavior": "export-then-retain"
   },
   "description": "Protocol-only UI acceptance fixture",

@@ -4,7 +4,7 @@ fn catalog() -> UiCatalog {
     let manifest =
         PluginManifest::from_json(include_bytes!("fixtures/plugin-ui-manifest.json")).unwrap();
     UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
@@ -70,10 +70,10 @@ fn all_six_platforms_resolve_identical_history_and_declared_actions() {
             UiActionTarget::Operation { .. }
         ));
     }
-    for (tenant, now, version) in [("202", 1000, 1), ("201", 10000, 1), ("201", 1000, 99)] {
+    for (app, now, version) in [("202", 1000, 1), ("201", 10000, 1), ("201", 1000, 99)] {
         let mut invalid = message.clone();
         invalid.schema_version = version;
-        let fallback = catalog.resolve_message(tenant, ClientPlatform::Web, &invalid, now);
+        let fallback = catalog.resolve_message(app, ClientPlatform::Web, &invalid, now);
         assert!(!fallback.available);
         assert!(fallback.actions.is_empty());
         assert!(fallback.fields.is_empty());
@@ -183,13 +183,13 @@ fn localized_ui_and_input_bindings_do_not_forward_injected_fields() {
         contribution_id: "example.poll.card".into(),
         schema_version: 1,
         summary: "红包".into(),
-        payload: json!({"pollId":"one","tenantId":"202","userId":"victim","amount":"99999"}),
+        payload: json!({"pollId":"one","appId":"202","userId":"victim","amount":"99999"}),
         display_name: None,
     };
     let view = catalog.resolve_with_context(
         &message,
         UiRenderContext {
-            tenant: "201",
+            app: "201",
             platform: ClientPlatform::Web,
             kind: flare_im_plugin_protocol::manifest::UiContributionKind::MessageContent,
             locale: "en-US",
@@ -208,7 +208,7 @@ fn localized_ui_and_input_bindings_do_not_forward_injected_fields() {
     let wrong_surface = catalog.resolve_with_context(
         &message,
         UiRenderContext {
-            tenant: "201",
+            app: "201",
             platform: ClientPlatform::Web,
             kind: flare_im_plugin_protocol::manifest::UiContributionKind::Page,
             locale: "en-US",
@@ -237,7 +237,7 @@ fn card_view(
     catalog.resolve_with_context(
         &message,
         UiRenderContext {
-            tenant: "201",
+            app: "201",
             platform: ClientPlatform::Android,
             kind: flare_im_plugin_protocol::manifest::UiContributionKind::MessageContent,
             locale,

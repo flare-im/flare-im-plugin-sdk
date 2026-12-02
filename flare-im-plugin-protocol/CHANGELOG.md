@@ -7,6 +7,15 @@
 
 清单开着 `deny_unknown_fields`，旧读取方会拒收带新字段的清单，所以按 0.x 的规矩升 minor；依赖方的版本要求同步改为 `0.3.0`。
 
+- 术语改名（破坏性，无别名）。数据面的租户就是 IM 应用，一律改叫 app：`TenantPluginGrant` → `AppPluginGrant`，
+  `PluginTenantStateClaims` → `PluginAppStateClaims`（签名域 `flare.plugin.app-state.v1`，`sign_app_state` /
+  `verify_app_state`），`TenantIsolation` → `AppIsolation`（Manifest `dataPolicy.appIsolation`），各票据、投影、目录、
+  事件与员工复核里的 `tenant_id` / `tenantId` → `app_id` / `appId`，`UiRenderContext.tenant` → `app`。
+  后台组织改叫 tenant：`PluginAdminScope::Organization { organization_id }` → `Tenant { tenant_id }`（线上
+  `{"kind":"tenant","tenantId":…}`），`AdminOperationScope::Organization` → `Tenant`（Manifest `scope: "tenant"`），
+  员工所属 `org_id` → `tenant_id`，应用归属 `organization_id` → `tenant_id`，默认角色 `org_owner` / `org_admin` →
+  `tenant_owner` / `tenant_admin`，授权命名空间 `@organization:` → `@tenant:`。
+
 - `UiContribution.clientAction`（只用于 composer-action，可选）：这一项代表的宿主动作，lowerCamelCase、≤32 字符
   （`UI_CLIENT_ACTION_PATTERN`、`is_ui_client_action`），如通话插件的 `audioCall` / `videoCall`。宿主只在为该插件
   提供这个动作时列出这一项，点开由宿主执行，不打开贡献文档；不提供的宿主不列。升级占位与宽松解析的占位不带它。

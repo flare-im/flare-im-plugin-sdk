@@ -27,7 +27,7 @@ fn event_tickets_bind_payload_audience_grant_and_never_authenticate_a_user() {
     let event = event();
     let bytes = serde_json::to_vec(&event).unwrap();
     let claims = PluginEventClaims {
-        tenant_id: "app".into(),
+        app_id: "app".into(),
         plugin_id: "checkin".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -56,7 +56,7 @@ fn event_tickets_bind_payload_audience_grant_and_never_authenticate_a_user() {
     let early = signer.sign_event(&before_activation, 2000).unwrap();
     assert!(verifier.verify_event(&early, &bytes, 2000).is_err());
     let user = flare_im_plugin_protocol::invocation::PluginCallClaims {
-        tenant_id: claims.tenant_id.clone(),
+        app_id: claims.app_id.clone(),
         plugin_id: claims.plugin_id.clone(),
         plugin_version: claims.plugin_version.clone(),
         manifest_digest: claims.manifest_digest.clone(),

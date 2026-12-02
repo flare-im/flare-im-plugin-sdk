@@ -23,7 +23,7 @@ pub const MAX_ASSET_PATH_BYTES: usize = 256;
 /// Serialized size of one [`UiContribution::preview`].
 pub const MAX_UI_PREVIEW_BYTES: usize = 8 * 1024;
 
-/// Canonical platform contract. Endpoint addresses, secrets and tenant state are
+/// Canonical platform contract. Endpoint addresses, secrets and application state are
 /// supplied by the host; they must never be embedded in a published manifest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -587,7 +587,7 @@ impl PluginManifest {
         crate::invocation::plugin_permission(&self.plugin_id, &declared.permission)
     }
 
-    /// The subset of a tenant configuration that clients receive with the
+    /// The subset of an application configuration that clients receive with the
     /// catalog: the top-level properties marked `x-flare-client-visible: true`.
     pub fn client_visible_configuration(
         &self,

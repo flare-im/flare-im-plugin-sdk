@@ -48,7 +48,7 @@
       "uniqueItems": true
     },
     "permissions": {
-      "description": "Bridge permissions it asks for; the tenant approves them.",
+      "description": "Bridge permissions it asks for; the application approves them.",
       "type": "array",
       "default": [],
       "items": {
@@ -64,7 +64,7 @@
   ],
   "$defs": {
     "BridgePermission": {
-      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "description": "Permissions a `bundle.json` asks for and an application approves.",
       "type": "string",
       "enum": [
         "plugin.query",

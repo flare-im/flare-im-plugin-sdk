@@ -261,7 +261,7 @@ fn a_page_source_binds_arguments_filters_and_cursors() {
 
 fn catalog(manifest: &PluginManifest) -> UiCatalog {
     UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
@@ -281,7 +281,7 @@ fn catalog(manifest: &PluginManifest) -> UiCatalog {
 }
 fn context() -> UiRenderContext<'static> {
     UiRenderContext {
-        tenant: "201",
+        app: "201",
         platform: ClientPlatform::Web,
         kind: UiContributionKind::Page,
         locale: "zh-CN",
@@ -310,12 +310,12 @@ fn the_catalog_says_why_a_page_cannot_be_shown() {
         found(&catalog, &context()).as_deref(),
         Ok("example.poll.history")
     );
-    let other_tenant = UiRenderContext {
-        tenant: "202",
+    let other_app = UiRenderContext {
+        app: "202",
         ..context()
     };
     assert_eq!(
-        found(&catalog, &other_tenant),
+        found(&catalog, &other_app),
         Err(UiUnavailableReason::NotInstalled)
     );
     let expired = UiRenderContext {

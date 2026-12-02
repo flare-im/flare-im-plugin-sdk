@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn a_catalog_names_its_payment_provider_only_when_it_has_one() {
     let without: UiCatalog = serde_json::from_value(
-        json!({"tenantId": "t", "version": 1, "validUntilMs": 10, "plugins": []}),
+        json!({"appId": "t", "version": 1, "validUntilMs": 10, "plugins": []}),
     )
     .unwrap();
     assert_eq!(without.payment_provider, None);
@@ -15,7 +15,7 @@ fn a_catalog_names_its_payment_provider_only_when_it_has_one() {
             .is_none()
     );
     let with: UiCatalog = serde_json::from_value(json!({
-        "tenantId": "t", "version": 1, "validUntilMs": 10, "plugins": [],
+        "appId": "t", "version": 1, "validUntilMs": 10, "plugins": [],
         "paymentProvider": {"pluginId": "example.pay", "operation": "example.pay.ticket"}
     }))
     .unwrap();
@@ -28,7 +28,7 @@ fn a_catalog_names_its_payment_provider_only_when_it_has_one() {
     );
     assert!(
         serde_json::from_value::<UiCatalog>(json!({
-            "tenantId": "t", "version": 1, "validUntilMs": 10, "plugins": [],
+            "appId": "t", "version": 1, "validUntilMs": 10, "plugins": [],
             "paymentProvider": {"pluginId": "example.pay", "operation": "x", "password": "1"}
         }))
         .is_err()

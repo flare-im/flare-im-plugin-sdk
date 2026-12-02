@@ -66,14 +66,14 @@ fn canonical(value: &Value) -> Value {
 }
 /// Binds the actual post-Core input, including its trusted commandId and stated reason.
 pub fn command_digest(
-    tenant: &str,
+    app: &str,
     staff: &str,
     plugin: &str,
     operation: &str,
     input: &Value,
     reason: &str,
 ) -> Result<String> {
-    if ![tenant, staff, plugin, operation].into_iter().all(id)
+    if ![app, staff, plugin, operation].into_iter().all(id)
         || !input.is_object()
         || !crate::invocation::valid_staff_reason(reason)
         || serde_json::to_vec(input).map_err(|_| denied())?.len() > 65_536
@@ -81,7 +81,7 @@ pub fn command_digest(
         return Err(denied());
     }
     let value = canonical(
-        &serde_json::json!({"domain":"flare.staff-command.v1", "tenantId":tenant,
+        &serde_json::json!({"domain":"flare.staff-command.v1", "appId":app,
         "staffId":staff,"pluginId":plugin,"operation":operation,"input":input,"reason":reason}),
     );
     Ok(format!(
@@ -95,10 +95,10 @@ pub fn command_digest(
 pub struct StaffReauthClaims {
     pub iss: String,
     pub aud: String,
-    pub tenant_id: String,
+    pub app_id: String,
     pub staff_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub org_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub plugin_id: String,
     pub operation: String,
     pub request_id: String,
@@ -114,7 +114,7 @@ pub struct StaffReauthClaims {
 impl StaffReauthClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if ![
-            self.tenant_id.as_str(),
+            self.app_id.as_str(),
             &self.staff_id,
             &self.plugin_id,
             &self.operation,
@@ -124,7 +124,7 @@ impl StaffReauthClaims {
         ]
         .into_iter()
         .all(id)
-            || self.org_id.as_deref().is_some_and(|v| !id(v))
+            || self.tenant_id.as_deref().is_some_and(|v| !id(v))
             || self.iss != STAFF_REAUTH_ISSUER
             || self.aud != format!("{}:staff-reauth", self.plugin_id)
             || !self.operation.starts_with(&format!("{}.", self.plugin_id))
@@ -202,7 +202,7 @@ impl StaffReauthSigner {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StaffReauthVerificationKey {
-    pub tenant_id: String,
+    pub app_id: String,
     pub kid: String,
     pub public_key_base64url: String,
 }
@@ -226,7 +226,7 @@ impl StaffReauthVerifier {
         }
         let mut result = Self::default();
         for key in keys {
-            if !id(&key.tenant_id) || !id(&key.kid) {
+            if !id(&key.app_id) || !id(&key.kid) {
                 return Err(denied());
             }
             let bytes: [u8; 32] = URL_SAFE_NO_PAD
@@ -235,17 +235,13 @@ impl StaffReauthVerifier {
                 .and_then(|v| v.try_into().ok())
                 .ok_or_else(denied)?;
             let value = VerifyingKey::from_bytes(&bytes).map_err(|_| denied())?;
-            if result
-                .keys
-                .insert((key.tenant_id, key.kid), value)
-                .is_some()
-            {
+            if result.keys.insert((key.app_id, key.kid), value).is_some() {
                 return Err(denied());
             }
         }
         Ok(result)
     }
-    pub fn verify(&self, token: &str, tenant: &str, now_ms: i64) -> Result<VerifiedStaffReauth> {
+    pub fn verify(&self, token: &str, app: &str, now_ms: i64) -> Result<VerifiedStaffReauth> {
         if !valid_staff_reauth_token(token) {
             return Err(denied());
         }
@@ -258,7 +254,7 @@ impl StaffReauthVerifier {
         }
         let key = self
             .keys
-            .get(&(tenant.to_owned(), header.kid))
+            .get(&(app.to_owned(), header.kid))
             .ok_or_else(denied)?;
         let signature =
             Signature::from_slice(&URL_SAFE_NO_PAD.decode(parts[2]).map_err(|_| denied())?)
@@ -269,7 +265,7 @@ impl StaffReauthVerifier {
             serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).map_err(|_| denied())?)
                 .map_err(|_| denied())?;
         claims.validate(now_ms)?;
-        if claims.tenant_id != tenant {
+        if claims.app_id != app {
             return Err(denied());
         }
         Ok(VerifiedStaffReauth { claims })

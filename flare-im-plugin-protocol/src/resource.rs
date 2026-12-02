@@ -293,7 +293,7 @@ impl ResourceRequest {
 /// It is authorized by the delegation ticket of a user or staff call whose
 /// operation declares the capability, or by the plugin runtime credential
 /// ([`crate::invocation::PluginRuntimeClaims`]) when no call is in flight. Core
-/// writes only an entity bound to a message of the same tenant and plugin.
+/// writes only an entity bound to a message of the same application and plugin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "capability", deny_unknown_fields)]
 pub enum ResourceWriteRequest {
@@ -327,7 +327,7 @@ impl ResourceWriteRequest {
 /// are members of the conversation: at most once, not stored, never pushed
 /// offline. A delivery made under a user call ticket must name the
 /// conversation the ticket is bound to; the runtime credential may name any
-/// conversation of its tenant. Durable truth stays with the plugin.
+/// conversation of its app. Durable truth stays with the plugin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealtimeDelivery {

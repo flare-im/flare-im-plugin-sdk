@@ -36,9 +36,9 @@ pub const MAX_ENTITY_ID_BYTES: usize = 128;
 pub struct SharedState {
     /// The entity id, equal to the card payload value at the message-content
     /// contribution's `entityPath`. Core accepts it only when it is bound to a
-    /// message of the same plugin in the same tenant.
+    /// message of the same plugin in the same app.
     pub entity: String,
-    /// Strictly increasing per `(tenant, plugin, entity)`, `1..=i64::MAX`. Core
+    /// Strictly increasing per `(application, plugin, entity)`, `1..=i64::MAX`. Core
     /// drops an older version and treats the same version as a duplicate.
     pub version: u64,
     /// Keys `[A-Za-z0-9_]{1,64}`. Values are scalars (null, bool, number,

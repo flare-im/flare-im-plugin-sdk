@@ -14,9 +14,9 @@ An empty translation map is omitted, preserving serialization of existing manife
 
 `PublisherTrustStore` verifies detached Ed25519 signatures over exact manifest bytes, binding key id to publisher id. `VerifiedManifest` cannot be constructed by clients without verification. `PluginRegistry` accepts verified manifests, preserves immutable versions, rejects namespace takeovers and resolves version-pinned dependency closures with bounded backtracking. This in-memory domain model requires a platform persistence adapter before online publication.
 
-`TenantPluginGrant` separates approval from tenant enable and platform flags. Authorization requires matching tenant, plugin version and manifest digest, approved operation/permission/data scope, actor permission and a valid projection time window. The receiving adapter must verify the control-plane projection signature and derive actor identity from verified transport. This type is not a substitute for authentication.
+`AppPluginGrant` separates approval from application enable and platform flags. Authorization requires matching application, plugin version and manifest digest, approved operation/permission/data scope, actor permission and a valid projection time window. The receiving adapter must verify the control-plane projection signature and derive actor identity from verified transport. This type is not a substitute for authentication.
 
-A plugin with user operations declares `features`: switches an application publishes separately, with the global key `<pluginId>.<id>`. A feature gates user operations, `user` mode service operations and contributions, which Core closes without touching the plugin process, or one boolean client-visible configuration key, which the plugin enforces. `closed_operations`, `closed_service_operations` and `closed_contributions` answer what a map of feature states closes; a missing key counts as closed. `ProjectedPlugin.features` carries that map and `TenantPluginGrant.suspended` a platform stop, which denies every invocation. `PluginManifest::kind` derives `im` or `business`: a conversation-bound host capability (any but `plugin.service.dispatch`) or a message-content contribution makes a plugin `im`. Each contribution may carry a `preview` sample for the marketplace (an object of at most 8 KiB), and `admin.lifecycle.uninstall.check` names the admin `query` the platform calls before uninstalling.
+A plugin with user operations declares `features`: switches an application publishes separately, with the global key `<pluginId>.<id>`. A feature gates user operations, `user` mode service operations and contributions, which Core closes without touching the plugin process, or one boolean client-visible configuration key, which the plugin enforces. `closed_operations`, `closed_service_operations` and `closed_contributions` answer what a map of feature states closes; a missing key counts as closed. `ProjectedPlugin.features` carries that map and `AppPluginGrant.suspended` a platform stop, which denies every invocation. `PluginManifest::kind` derives `im` or `business`: a conversation-bound host capability (any but `plugin.service.dispatch`) or a message-content contribution makes a plugin `im`. Each contribution may carry a `preview` sample for the marketplace (an object of at most 8 KiB), and `admin.lifecycle.uninstall.check` names the admin `query` the platform calls before uninstalling.
 
 The unit of publication is a package (`crate::package`): a zip with the extension `.fpkg` holding `manifest.json`, `manifest.sig` (`{"keyId", "signature"}`), `assets/` and optional `README.md` and `CHANGELOG.md`. The signature and digest stay those of the exact `manifest.json` bytes, and the manifest's `assets` table holds each asset's path, digest and size, so changing a file fails `PluginPackage::open`. Opening also bounds the package to 32 MiB and refuses unsafe paths, duplicate names, inconsistent zip headers, undeclared files and compressed entries. `write_package` stores sorted entries with fixed metadata, so the same contents give the same bytes.
 
@@ -45,7 +45,7 @@ Plugin platform v2 (all optional, absent from older manifests):
 - Account entries: the `account-entry` kind is a "Me" screen entry; its document holds one action targeting a `page` contribution of the same plugin, `icon` and `order` place it, and an optional `summary: {operation, path}` (a query) gives its subtitle.
 - Composer entry availability: a `composer-action` may declare `availability: {operation, path}` (a query taking `{}`) for a capability that depends on the deployment, such as payments that need an identity service. The core SDK asks it before listing the entry and lists it only when the value at `path` is the boolean `true`; an error, a refusal, a timeout or any other value hides it (`UiEntryAvailability::admits`). Presentation only: the plugin still refuses the invocation itself.
 - Entity lifecycle: a message-content contribution with `entityPath` may declare `entityLifecycle: {unbound}`, the operation Core calls with a platform system ticket (`PluginSystemCallClaims`, its own signing domain) and `{entity, reason: "recalled" | "post_failed", serverMsgId?}`. `PluginManifest::warnings` reports a bound card without it.
-- Envelope `displayName` (at most 64 bytes, written by the platform when it posts a card) and `ResolvedPluginView.unavailableReason` (`disabled`, `not_installed`, `no_permission`, `unsupported_platform`, `incompatible_version`, `catalog_unreachable`, and `unbound_copy` for a read-only copy, see `ResolvedPluginView::into_read_only`). `UiCatalog.unavailable` lists the tenant's plugins a viewer cannot use, with their reason.
+- Envelope `displayName` (at most 64 bytes, written by the platform when it posts a card) and `ResolvedPluginView.unavailableReason` (`disabled`, `not_installed`, `no_permission`, `unsupported_platform`, `incompatible_version`, `catalog_unreachable`, and `unbound_copy` for a read-only copy, see `ResolvedPluginView::into_read_only`). `UiCatalog.unavailable` lists the application's plugins a viewer cannot use, with their reason.
 - Page data: a `page` contribution may declare `source: {operation, input?, cursorPath?}`, a declared query whose result the page document is resolved against (without a source the page resolves against its arguments). A page is opened with arguments, the input the opening action bound (`{}` from an account entry); `input` maps operation inputs to pointers into them, and an argument the pointer does not find is left out (`UiPageSource::bind_input`). Paging follows the detail convention: `nextCursor` from `cursorPath`, the next page is the same input plus `cursor` (`UiPageSource::page_input`), appended with `append_page`. `UiCatalog::page` finds a page or says why it cannot be shown, and `UiContribution::resolve_page` resolves it. Page documents may hold one rows block: its `source` is the page source, it pages with the page (no `cursorPath` of its own), and the values of its filter inputs join the source input; `append_page` appends rows, dropping keys already shown. A page's row actions may open another page (a page target): the row's bound input (`rows[].actions[].input`) is that page's arguments, so a ledger row opens the packet it belongs to. An admin page's actions call admin operations or open another admin page of the same plugin, the bound input being that page's filters; its detail's actions call admin operations only. A rows block takes up to 4 row actions on a client page and up to 8 on an admin page (`UiDocumentLimits`).
 - Read-only command recovery: a client page action may declare `command: {slot, mode: "observe"}` with a declared `query` target and no form, confirmation or terminal-code override. The SDK reads the original authenticated intent and sends `CommandObservationRequest {commandId, capabilityId, payload}`. `CommandObservation<ObservedCommandResult>` must match that identity and the canonical original-payload digest; its result preserves the original `success` and `data`, including a terminal rejection. `NotFound`, invalid receipts and transport failures leave the intent unknown and unacknowledgeable. Admin documents reject `observe`: they have no authenticated client journal. Core emits the authorized `queryOperations` subset only for plugins offering this mode; absent metadata grants no observation authority.
 - Native reauthentication: a first-party client action may declare `target: {kind: "native", capability: "reauthenticate"}` and a transient form, without a command slot or continuation. Rust validates the form; native outcomes expose public configuration only. The platform SDK passes the original inputs through a one-use memory closure, binds identity to the current source action, and uses Core's separately authorized `transientOperations` without a durable journal. Signed OTP proofs and PINs never enter resolved page data.
@@ -68,7 +68,7 @@ cargo run --features bundle-archive --bin plugin-bridge-schema -- ../../flare-im
 cargo test --features bundle-archive
 ```
 
-Client composition-time SDK package manifests remain a separate generated contract. Platform control persists signed originals and immutable digests; deployed services and tenant grants reference those versions. Marketplace queries do not belong in the runtime call path.
+Client composition-time SDK package manifests remain a separate generated contract. Platform control persists signed originals and immutable digests; deployed services and application grants reference those versions. Marketplace queries do not belong in the runtime call path.
 
 ## License
 
@@ -107,25 +107,25 @@ workspace roots, while tenant labels, icons, hierarchy and order
 remain tenant-owned. An empty explicit role policy continues to deny access.
 
 
-### Explicit organization management
+### Explicit tenant management
 
-An admin operation declares `scope: "organization"` when it changes an organization-wide policy;
+An admin operation declares `scope: "tenant"` when it changes an tenant-wide policy;
 ordinary operations default to `application`. One staff permission cannot mix the two scopes.
-An application grant (`plugin:<plugin>:<permission>@<app>`) never grants organization authority;
-the reviewed organization grant is `plugin:<plugin>:<permission>@organization:<organization>`.
-The gateway signs the explicit organization target after checking that grant, Platform rechecks
+An application grant (`plugin:<plugin>:<permission>@<app>`) never grants tenant authority;
+the reviewed tenant grant is `plugin:<plugin>:<permission>@tenant:<tenant>`.
+The gateway signs the explicit tenant target after checking that grant, Platform rechecks
 fresh IAM authority and Catalog ownership, and Core binds the plugin staff ticket to the same
-owner. Employee `org_id` is membership only. Platform staff must also name an explicit target.
+owner. Employee `tenant_id` is membership only. Platform staff must also name an explicit target.
 
-The application remains the reviewed deployment anchor on organization console routes:
-`/apps/<app>/organizations/<organization>/plugins/<plugin>/admin/<permission>/pages/<page>`.
+The application remains the reviewed deployment anchor on tenant console routes:
+`/apps/<app>/tenants/<tenant>/plugins/<plugin>/admin/<permission>/pages/<page>`.
 The standard page, detail and action renderer uses the manifest's scope; no plugin business
 logic lives in Console. `requiresReason` on a detail operation becomes a reason confirmation
 before any protected data is fetched, and the reason is signed into the staff context.
 
-Catalog projects immutable application ownership in `PluginProjection.organizationId` and
-`PluginTenantState.organization_id`. Runtime assertions bind the app, deployment and owner
-(`flare-plugin-runtime:<deployment>:<organization>`), and the shared runtime store rejects owner
+Catalog projects immutable application ownership in `PluginProjection.tenantId` and
+`PluginAppState.tenant_id`. Runtime assertions bind the app, deployment and owner
+(`flare-plugin-runtime:<deployment>:<tenant>`), and the shared runtime store rejects owner
 reassignment across grants or deployments. Admitted user/staff/service contexts expose this
 owner separately from employee membership. Unverified test callers have no owner unless an
 explicit test fixture supplies one.

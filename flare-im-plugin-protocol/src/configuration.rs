@@ -1,4 +1,4 @@
-//! Tenant configuration that clients may see. A plugin marks top-level
+//! Application configuration that clients may see. A plugin marks top-level
 //! properties of its `configurationSchema` with `x-flare-client-visible: true`
 //! (for example the maximum number of poll options, or whether anonymous polls
 //! are allowed). The platform sends only that subset with the client catalog

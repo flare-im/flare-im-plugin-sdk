@@ -33,7 +33,7 @@ export type BridgeEvent = "theme.changed" | "locale.changed" | "visibility.chang
 
 /**
  * What an open bundle may do: `bundle.json` intersected with what the
- * tenant approved and the catalog authorizes. The engine builds it once per
+ * application approved and the catalog authorizes. The engine builds it once per
  * opening (`Self::new`) and checks every request with it
  * (`Self::authorize`); hosts do not repeat the check.
  */
@@ -60,7 +60,7 @@ export interface BridgeGrant {
 /** `type` of an envelope. */
 export type BridgeMessageType = "request" | "response" | "event";
 
-/** Permissions a `bundle.json` asks for and a tenant approves. */
+/** Permissions a `bundle.json` asks for and an application approves. */
 export type BridgePermission = "plugin.query" | "plugin.command" | "ui.navigate" | "ui.openExternal" | "people.resolve" | "media.read" | "storage" | "clipboard";
 
 export interface BridgePerson {
@@ -398,7 +398,7 @@ export interface BundleManifest {
    * manifest, never transient ones.
    */
   operations?: string[];
-  /** Bridge permissions it asks for; the tenant approves them. */
+  /** Bridge permissions it asks for; the application approves them. */
   permissions?: BridgePermission[];
 }
 

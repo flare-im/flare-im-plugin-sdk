@@ -28,7 +28,7 @@ pub struct ClientPlugin {
     /// can be confirmed and no reauthentication can run.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub transient_operations: BTreeSet<String>,
-    /// The client-visible subset of the tenant configuration
+    /// The client-visible subset of the application configuration
     /// ([`crate::PluginManifest::client_visible_configuration`]).
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub configuration: Map<String, Value>,
@@ -38,7 +38,7 @@ pub struct ClientPlugin {
 /// the plugin's client-visible configuration under [`COMPOSER_CONFIG_KEY`]
 /// (`{"config": {}}` when there is none). So an input's `defaultPath` or
 /// `maxPath` reads `/config/<key>`, and falls back to the declared value while
-/// the tenant has not configured that key. No message payload or state layer
+/// the application has not configured that key. No message payload or state layer
 /// takes part.
 pub fn composer_data(configuration: &Map<String, Value>) -> Value {
     let mut data = Map::new();
@@ -79,11 +79,11 @@ impl ClientPlugin {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiCatalog {
-    pub tenant_id: String,
+    pub app_id: String,
     pub version: u64,
     pub valid_until_ms: i64,
     pub plugins: Vec<ClientPlugin>,
-    /// Plugins of this tenant the viewer cannot use, with the reason, so a
+    /// Plugins of this application the viewer cannot use, with the reason, so a
     /// card of one says why it is inert ("plugin disabled") instead of
     /// nothing. A plugin in neither list resolves as `not_installed`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -162,9 +162,9 @@ pub struct UiUnavailablePlugin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UiUnavailableReason {
-    /// Installed but disabled for the tenant.
+    /// Installed but disabled for the app.
     Disabled,
-    /// Not installed for the tenant (or uninstalled).
+    /// Not installed for the application (or uninstalled).
     NotInstalled,
     /// This client build cannot show the contribution: its `minClient` is
     /// above the build, no variant fits the client's descriptor, or the
@@ -200,7 +200,7 @@ pub struct PluginMessage {
     pub summary: String,
     pub payload: Value,
     /// The plugin's name, written by the platform when it posts the card (in
-    /// the tenant's default language), for inert cards to say whose card it
+    /// the application's default language), for inert cards to say whose card it
     /// is. Display text only, at most [`MAX_PLUGIN_DISPLAY_NAME_BYTES`] bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,

@@ -105,7 +105,7 @@ impl NativeCapability {
     pub fn needs_into(self) -> bool {
         matches!(self, Self::DocumentCapture | Self::LocationOnce)
     }
-    /// Capabilities a tenant approves like a permission: they enter the
+    /// Capabilities an application approves like a permission: they enter the
     /// permission difference of an upgrade request.
     pub fn is_sensitive(self) -> bool {
         matches!(

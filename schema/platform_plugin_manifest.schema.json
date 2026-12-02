@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PluginManifest",
-  "description": "Canonical platform contract. Endpoint addresses, secrets and tenant state are\nsupplied by the host; they must never be embedded in a published manifest.",
+  "description": "Canonical platform contract. Endpoint addresses, secrets and application state are\nsupplied by the host; they must never be embedded in a published manifest.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -60,8 +60,8 @@
     "dataPolicy": {
       "$ref": "#/$defs/DataPolicy",
       "default": {
+        "appIsolation": "required",
         "migrationPolicy": "none",
-        "tenantIsolation": "required",
         "uninstallBehavior": "retain"
       }
     },
@@ -367,7 +367,7 @@
       "type": "object",
       "properties": {
         "configurationCarryOver": {
-          "description": "An upgrade keeps the tenant configuration (new keys take their default,\nremoved keys are dropped and audited). Default true.",
+          "description": "An upgrade keeps the application configuration (new keys take their default,\nremoved keys are dropped and audited). Default true.",
           "type": "boolean"
         },
         "migrations": {
@@ -553,7 +553,7 @@
           "type": "boolean"
         },
         "scope": {
-          "description": "Authority required for this operation. An application grant never grants organization work.",
+          "description": "Authority required for this operation. An application grant never grants tenant work.",
           "$ref": "#/$defs/AdminOperationScope"
         }
       },
@@ -568,7 +568,7 @@
       "type": "string",
       "enum": [
         "application",
-        "organization"
+        "tenant"
       ]
     },
     "AdminPage": {
@@ -664,7 +664,7 @@
       "type": "object",
       "properties": {
         "defaultRoles": {
-          "description": "Built-in roles the platform grants it to on install (`org_owner`, …);\ntenants may assign it to other roles.",
+          "description": "Built-in roles the platform grants it to on install (`tenant_owner`, …);\ntenants may assign it to other roles.",
           "type": "array",
           "items": {
             "type": "string"
@@ -896,7 +896,7 @@
           ]
         },
         "export": {
-          "description": "The plugin implements the data export protocol (`flare.plugin.data.v1`),\nso tenants can export before and for a while after uninstalling.",
+          "description": "The plugin implements the data export protocol (`flare.plugin.data.v1`),\nso applications can export before and for a while after uninstalling.",
           "type": "boolean"
         }
       },
@@ -942,8 +942,14 @@
         "kit:chart.timeseries"
       ]
     },
+    "AppIsolation": {
+      "type": "string",
+      "enum": [
+        "required"
+      ]
+    },
     "BridgePermission": {
-      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "description": "Permissions a `bundle.json` asks for and an application approves.",
       "type": "string",
       "enum": [
         "plugin.query",
@@ -1024,13 +1030,13 @@
     "DataPolicy": {
       "type": "object",
       "properties": {
+        "appIsolation": {
+          "$ref": "#/$defs/AppIsolation",
+          "default": "required"
+        },
         "migrationPolicy": {
           "$ref": "#/$defs/MigrationPolicy",
           "default": "none"
-        },
-        "tenantIsolation": {
-          "$ref": "#/$defs/TenantIsolation",
-          "default": "required"
         },
         "uninstallBehavior": {
           "$ref": "#/$defs/UninstallBehavior",
@@ -1667,12 +1673,6 @@
       "required": [
         "operation",
         "mode"
-      ]
-    },
-    "TenantIsolation": {
-      "type": "string",
-      "enum": [
-        "required"
       ]
     },
     "UiAction": {
@@ -3397,7 +3397,7 @@
           ]
         },
         "entityPath": {
-          "description": "message-content only: JSON pointer into the card payload whose value\n(string or integer) is the plugin entity id, e.g. `/pollId`. Core binds\n`(tenant, pluginId, entity)` to the message when it is stored, which is\nwhat lets the plugin publish [`crate::state::SharedState`] for it.",
+          "description": "message-content only: JSON pointer into the card payload whose value\n(string or integer) is the plugin entity id, e.g. `/pollId`. Core binds\n`(application, pluginId, entity)` to the message when it is stored, which is\nwhat lets the plugin publish [`crate::state::SharedState`] for it.",
           "type": [
             "string",
             "null"
@@ -4575,7 +4575,7 @@
       "type": "object",
       "properties": {
         "commandSlot": {
-          "description": "SDK-local journal projection, merged under `journal` after the source\nquery. Scoped to the signed-in tenant/user; never supplied by a server.",
+          "description": "SDK-local journal projection, merged under `journal` after the source\nquery. Scoped to the signed-in application/user; never supplied by a server.",
           "type": [
             "string",
             "null"
@@ -5218,7 +5218,7 @@
       ]
     },
     "WebBundleDecl": {
-      "description": "A web bundle of a plugin version: in the manifest\n(`clientExtensions.webBundles`) its identity, digest, size and bridge;\nin the client catalog also where to fetch it and what the tenant granted\n(`urls`, `files`, `permissions`, set by Core only).",
+      "description": "A web bundle of a plugin version: in the manifest\n(`clientExtensions.webBundles`) its identity, digest, size and bridge;\nin the client catalog also where to fetch it and what the application granted\n(`urls`, `files`, `permissions`, set by Core only).",
       "type": "object",
       "properties": {
         "bridge": {
@@ -5243,7 +5243,7 @@
           "type": "string"
         },
         "permissions": {
-          "description": "Catalog only: the bridge permissions the tenant approved for this\nbundle. Absent grants none.",
+          "description": "Catalog only: the bridge permissions the application approved for this\nbundle. Absent grants none.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/BridgePermission"
@@ -5262,7 +5262,7 @@
           "minimum": 0
         },
         "urls": {
-          "description": "Catalog only: `https` addresses of the `.fwb` file on the tenant's\nmirrors, in failover order.",
+          "description": "Catalog only: `https` addresses of the `.fwb` file on the application's\nmirrors, in failover order.",
           "type": "array",
           "items": {
             "type": "string"

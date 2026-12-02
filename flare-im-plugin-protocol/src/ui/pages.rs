@@ -139,7 +139,7 @@ pub struct UiPageSource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor_path: Option<String>,
     /// SDK-local journal projection, merged under `journal` after the source
-    /// query. Scoped to the signed-in tenant/user; never supplied by a server.
+    /// query. Scoped to the signed-in application/user; never supplied by a server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_slot: Option<String>,
     /// Visible, idle pages may refresh this often. No input is submitted by a tick.

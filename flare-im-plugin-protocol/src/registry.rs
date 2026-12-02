@@ -1,5 +1,5 @@
 //! Deterministic metadata registry. Resolution pins immutable manifest digests;
-//! no network, marketplace calls, process deployment or tenant state is involved.
+//! no network, marketplace calls, process deployment or application state is involved.
 
 use std::collections::{BTreeMap, BTreeSet};
 

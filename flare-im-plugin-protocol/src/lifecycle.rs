@@ -15,7 +15,7 @@ pub enum RuntimeState {
 }
 
 /// Pure lifecycle contract. A runtime adapter persists the revision and performs
-/// external effects with fencing; tenant enable/disable is a separate policy.
+/// external effects with fencing; application enable/disable is a separate policy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginLifecycle {

@@ -31,7 +31,7 @@ pub struct UiContribution {
     pub first_screen_rank: Option<u16>,
     /// message-content only: JSON pointer into the card payload whose value
     /// (string or integer) is the plugin entity id, e.g. `/pollId`. Core binds
-    /// `(tenant, pluginId, entity)` to the message when it is stored, which is
+    /// `(application, pluginId, entity)` to the message when it is stored, which is
     /// what lets the plugin publish [`crate::state::SharedState`] for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity_path: Option<String>,
@@ -279,7 +279,7 @@ impl UiContributionKind {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DataPolicy {
     #[serde(default)]
-    pub tenant_isolation: TenantIsolation,
+    pub app_isolation: AppIsolation,
     #[serde(default)]
     pub uninstall_behavior: UninstallBehavior,
     #[serde(default)]
@@ -288,7 +288,7 @@ pub struct DataPolicy {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum TenantIsolation {
+pub enum AppIsolation {
     #[default]
     Required,
 }

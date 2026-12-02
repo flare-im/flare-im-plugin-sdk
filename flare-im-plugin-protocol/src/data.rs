@@ -25,7 +25,7 @@ pub struct DataRequest {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum DataAction {
     Export,
-    /// Requires durable tenant admission to be closed and drained.
+    /// Requires durable application admission to be closed and drained.
     Snapshot,
     Quiesce,
     Resume,

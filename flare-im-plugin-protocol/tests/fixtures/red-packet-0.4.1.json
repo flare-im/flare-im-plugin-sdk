@@ -1346,7 +1346,7 @@
   },
   "dataPolicy": {
     "migrationPolicy": "versioned",
-    "tenantIsolation": "required",
+    "appIsolation": "required",
     "uninstallBehavior": "export-then-retain"
   },
   "description": "Normal, lucky and exclusive red packets with independent wallet/escrow/ledger ownership",

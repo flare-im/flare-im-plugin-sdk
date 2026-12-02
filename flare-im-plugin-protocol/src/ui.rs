@@ -205,7 +205,7 @@ pub(crate) fn bind_inputs(input: &BTreeMap<String, String>, payload: &Value) -> 
 }
 
 /// Copy only manifest-declared input fields. Historical data cannot inject
-/// tenant/actor/permissions or extra parameters into a capability command.
+/// application/actor/permissions or extra parameters into a capability command.
 pub fn bind_action_input(action: &UiAction, payload: &Value) -> Result<Value> {
     bind_inputs(&action.input, payload)
 }

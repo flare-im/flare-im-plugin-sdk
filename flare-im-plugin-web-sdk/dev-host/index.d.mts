@@ -5,7 +5,7 @@ export interface FlareDevHostOptions {
   mocks?: string;
   /** `bundle.json` path relative to the root (default `bundle.json`). */
   manifest?: string;
-  /** Bridge permissions the "tenant" approved; default: all `bundle.json` asks for. */
+  /** Bridge permissions the "application" approved; default: all `bundle.json` asks for. */
   approvedPermissions?: string[];
   /** Operations `plugin.query` may call; default: all `bundle.json` operations. */
   queryOperations?: string[];

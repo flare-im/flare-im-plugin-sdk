@@ -1056,7 +1056,7 @@ fn identity_decides_between_a_placeholder_and_nothing() {
 
 fn catalog_with(contribution: &UiContribution) -> UiCatalog {
     serde_json::from_value(json!({
-        "tenantId": "t1", "version": 1, "validUntilMs": 10_000,
+        "appId": "t1", "version": 1, "validUntilMs": 10_000,
         "plugins": [{
             "pluginId": "example.poll", "version": "1.0.0",
             "manifestDigest": format!("sha256:{}", "0".repeat(64)), "grantRevision": 1,
@@ -1068,7 +1068,7 @@ fn catalog_with(contribution: &UiContribution) -> UiCatalog {
 }
 fn context(kind: UiContributionKind) -> UiRenderContext<'static> {
     UiRenderContext {
-        tenant: "t1",
+        app: "t1",
         platform: ClientPlatform::Android,
         kind,
         locale: "en-US",

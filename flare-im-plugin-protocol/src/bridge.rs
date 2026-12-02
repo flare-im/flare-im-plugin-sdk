@@ -16,7 +16,7 @@
 //!    input at most [`crate::ui::MAX_UI_ACTION_INPUT_BYTES`]);
 //! 5. the bridge permission and the operation or capability
 //!    ([`BridgeGrant::authorize`]: `bundle.json` intersected with what the
-//!    tenant approved and the catalog authorizes);
+//!    application approved and the catalog authorizes);
 //! 6. the rate ([`BRIDGE_REQUESTS_PER_SECOND`],
 //!    [`BRIDGE_CONCURRENT_OPERATIONS`]);
 //! 7. the call.
@@ -66,7 +66,7 @@ pub const MAX_BRIDGE_RESIZE_HEIGHT: u32 = 4096;
 /// Bytes of an id the bridge passes on (a command id, a file id, a user id).
 pub const MAX_BRIDGE_ID_BYTES: usize = 128;
 
-/// Permissions a `bundle.json` asks for and a tenant approves.
+/// Permissions a `bundle.json` asks for and an application approves.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -539,7 +539,7 @@ pub enum BridgeErrorCode {
     /// The envelope or the operation input is too large.
     PayloadTooLarge,
     /// The bridge permission, operation or capability is not granted (not
-    /// in `bundle.json`, not approved by the tenant, not authorized by the
+    /// in `bundle.json`, not approved by the application, not authorized by the
     /// catalog, or a transient operation).
     PermissionDenied,
     /// Over [`BRIDGE_REQUESTS_PER_SECOND`] or
@@ -790,7 +790,7 @@ pub use params::*;
 mod request;
 pub use request::*;
 /// What an open bundle may do: `bundle.json` intersected with what the
-/// tenant approved and the catalog authorizes. The engine builds it once per
+/// application approved and the catalog authorizes. The engine builds it once per
 /// opening ([`Self::new`]) and checks every request with it
 /// ([`Self::authorize`]); hosts do not repeat the check.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

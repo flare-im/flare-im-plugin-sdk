@@ -6,7 +6,7 @@ impl UiCatalog {
     /// or from the historical payload, even when a newer plugin is installed.
     pub fn resolve_message(
         &self,
-        tenant: &str,
+        app: &str,
         platform: ClientPlatform,
         message: &PluginMessage,
         now_ms: i64,
@@ -14,7 +14,7 @@ impl UiCatalog {
         self.resolve_with_context(
             message,
             UiRenderContext {
-                tenant,
+                app,
                 platform,
                 kind: UiContributionKind::MessageContent,
                 locale: "",
@@ -97,7 +97,7 @@ impl UiCatalog {
         }
     }
     /// Why `message` cannot be rendered in `context`, or `None` when it can:
-    /// - another tenant's message, or a plugin in neither `plugins` nor
+    /// - another application's message, or a plugin in neither `plugins` nor
     ///   `unavailable`: `not_installed`;
     /// - a plugin in `unavailable`: its reason;
     /// - an expired catalog: `catalog_unreachable` (the host reads a fresh one);
@@ -119,7 +119,7 @@ impl UiCatalog {
         message: &PluginMessage,
         context: &UiRenderContext<'_>,
     ) -> std::result::Result<(&ClientPlugin, &UiContribution), UiUnavailableReason> {
-        if self.tenant_id != context.tenant {
+        if self.app_id != context.app {
             return Err(UiUnavailableReason::NotInstalled);
         }
         if self.valid_until_ms <= context.now_ms {
@@ -171,7 +171,7 @@ impl UiCatalog {
     #[allow(clippy::too_many_arguments)]
     pub fn action(
         &self,
-        tenant: &str,
+        app: &str,
         plugin_id: &str,
         contribution_id: &str,
         action_id: &str,
@@ -180,7 +180,7 @@ impl UiCatalog {
         user_gesture: bool,
         now_ms: i64,
     ) -> Result<UiActionTarget> {
-        if tenant != self.tenant_id || now_ms >= self.valid_until_ms || !user_gesture {
+        if app != self.app_id || now_ms >= self.valid_until_ms || !user_gesture {
             return Err(ProtocolError::Denied("UI action unavailable"));
         }
         let p = self
@@ -239,14 +239,14 @@ impl UiCatalog {
     /// has `detail: true` (see [`UiDetail::hidden_when`]).
     pub fn detail(
         &self,
-        tenant: &str,
+        app: &str,
         plugin_id: &str,
         contribution_id: &str,
         platform: ClientPlatform,
         user_gesture: bool,
         now_ms: i64,
     ) -> Result<UiDetail> {
-        if tenant != self.tenant_id || now_ms >= self.valid_until_ms || !user_gesture {
+        if app != self.app_id || now_ms >= self.valid_until_ms || !user_gesture {
             return Err(ProtocolError::Denied("UI detail unavailable"));
         }
         let p = self
@@ -269,7 +269,7 @@ impl UiCatalog {
     }
     /// The `page` contribution `page` of `plugin_id` with its plugin, or why
     /// it cannot be shown in `context` (its `kind` is ignored):
-    /// - another tenant, or a plugin in neither `plugins` nor `unavailable`:
+    /// - another application, or a plugin in neither `plugins` nor `unavailable`:
     ///   `not_installed`; a plugin in `unavailable`: its reason;
     /// - an expired catalog: `catalog_unreachable`;
     /// - a plugin that does not list the platform: `unsupported_platform`;
@@ -289,7 +289,7 @@ impl UiCatalog {
         page: &str,
         context: &UiRenderContext<'_>,
     ) -> std::result::Result<(&ClientPlugin, &UiContribution), UiUnavailableReason> {
-        if self.tenant_id != context.tenant {
+        if self.app_id != context.app {
             return Err(UiUnavailableReason::NotInstalled);
         }
         if self.valid_until_ms <= context.now_ms {

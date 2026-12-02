@@ -1,6 +1,6 @@
 //! Web bundles in the platform's projection: what each application's clients fetch and the
 //! bridge permissions the application approved.
-use flare_im_plugin_protocol::authorization::TenantPluginGrant;
+use flare_im_plugin_protocol::authorization::AppPluginGrant;
 use flare_im_plugin_protocol::bridge::BridgePermission;
 use flare_im_plugin_protocol::runtime::{
     PluginProjection, ProjectedLifecycle, ProjectedPlugin, ProjectedWebBundle,
@@ -20,16 +20,16 @@ fn bundle() -> ProjectedWebBundle {
 fn projection(bundles: Vec<ProjectedWebBundle>) -> PluginProjection {
     let now = 1_000_000;
     PluginProjection {
-        tenant_id: "201".into(),
-        organization_id: None,
+        app_id: "201".into(),
+        tenant_id: None,
         version: 1,
         issued_at_ms: now,
         valid_until_ms: now + 60_000,
         plugins: vec![ProjectedPlugin {
-            grant: TenantPluginGrant {
+            grant: AppPluginGrant {
                 grant_id: "grant-1".into(),
                 revision: 1,
-                tenant_id: "201".into(),
+                app_id: "201".into(),
                 plugin_id: "example.board".into(),
                 plugin_version: "1.0.0".into(),
                 manifest_digest: format!("sha256:{}", "a".repeat(64)),

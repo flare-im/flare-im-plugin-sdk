@@ -44,7 +44,7 @@ fn host_access_requires_an_explicit_operation_permission_scope() {
 
 #[test]
 fn callbacks_cannot_choose_identity_conversation_url_or_unbounded_pages() {
-    for extra in ["tenantId", "userId", "conversationId", "url"] {
+    for extra in ["appId", "userId", "conversationId", "url"] {
         let input = json!({"capability":"im.conversation.read",extra:"other"});
         assert!(serde_json::from_value::<ResourceRequest>(input).is_err());
     }
@@ -55,7 +55,7 @@ fn callbacks_cannot_choose_identity_conversation_url_or_unbounded_pages() {
         .unwrap();
         assert!(input.validate().is_err());
     }
-    for id in ["", "*", "../tenant", "x\n", "https://host"] {
+    for id in ["", "*", "../app", "x\n", "https://host"] {
         assert!(!valid_resource_id(id));
     }
     // An id Core does not serve is only a business resource read: its params
@@ -126,8 +126,8 @@ fn members_check_is_a_bounded_read_answered_in_request_order() {
     ] {
         assert!(request(bad).unwrap().validate().is_err());
     }
-    // No conversation, tenant or other selector is accepted.
-    for extra in ["conversationId", "tenantId", "groupId"] {
+    // No conversation, application or other selector is accepted.
+    for extra in ["conversationId", "appId", "groupId"] {
         assert!(
             serde_json::from_value::<ResourceRequest>(
                 json!({"capability":"im.conversation.members.check","userIds":["u1"],extra:"x"})
@@ -219,7 +219,7 @@ fn realtime_delivery_is_a_bounded_write_to_named_conversation_members() {
     for (field, value) in [
         ("payload", json!("text")),
         ("payload", json!([1])),
-        ("tenantId", json!("other")),
+        ("appId", json!("other")),
         ("url", json!("https://host")),
     ] {
         let mut input = valid.clone();

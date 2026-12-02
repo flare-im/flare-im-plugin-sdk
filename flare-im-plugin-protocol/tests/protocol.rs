@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_im_plugin_protocol::authorization::{PluginInvocation, TenantPluginGrant};
+use flare_im_plugin_protocol::authorization::{AppPluginGrant, PluginInvocation};
 use flare_im_plugin_protocol::lifecycle::{PluginLifecycle, RuntimeState};
 use flare_im_plugin_protocol::manifest::{MAX_MANIFEST_BYTES, PluginDependency};
 use flare_im_plugin_protocol::registry::PluginRegistry;
@@ -14,8 +14,8 @@ use serde_json::json;
 fn runtime_empty_snapshot_is_valid_revocation_with_bounded_lease_and_identity() {
     use flare_im_plugin_protocol::runtime::*;
     let snapshot = PluginProjection {
-        organization_id: Some("org-1".into()),
-        tenant_id: "201".into(),
+        tenant_id: Some("tenant-1".into()),
+        app_id: "201".into(),
         version: 9,
         issued_at_ms: 1000,
         valid_until_ms: 11000,
@@ -27,8 +27,8 @@ fn runtime_empty_snapshot_is_valid_revocation_with_bounded_lease_and_identity() 
     assert!(PluginProjection::from_json(&bytes, 11000).is_err());
     for bad in [
         PluginProjection {
-            organization_id: Some("org-1".into()),
-            tenant_id: "*".into(),
+            tenant_id: Some("tenant-1".into()),
+            app_id: "*".into(),
             ..snapshot.clone()
         },
         PluginProjection {
@@ -80,7 +80,7 @@ fn invocation_ticket_has_independent_signatures_target_fields_and_bounded_lifeti
         .insert("call-1".into(), signer.public_key())
         .unwrap();
     let claims = PluginCallClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "example.notice".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -130,7 +130,7 @@ fn invocation_ticket_has_independent_signatures_target_fields_and_bounded_lifeti
         signer
             .sign(
                 &PluginCallClaims {
-                    tenant_id: "*".into(),
+                    app_id: "*".into(),
                     ..claims
                 },
                 1000
@@ -406,12 +406,12 @@ fn cyclic_newest_version_does_not_hide_an_acyclic_solution() {
 }
 
 #[test]
-fn authorization_requires_matching_tenant_version_permission_scope_and_fresh_approval() {
+fn authorization_requires_matching_app_version_permission_scope_and_fresh_approval() {
     let manifest = verified(&manifest("test.plugin", "1.0.0"));
-    let grant = TenantPluginGrant {
+    let grant = AppPluginGrant {
         grant_id: "grant-1".into(),
         revision: 1,
-        tenant_id: "tenant-a".into(),
+        app_id: "app-a".into(),
         plugin_id: "test.plugin".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: manifest.digest().into(),
@@ -426,7 +426,7 @@ fn authorization_requires_matching_tenant_version_permission_scope_and_fresh_app
     };
     let permissions = BTreeSet::from(["test.run".into()]);
     let invocation = PluginInvocation {
-        tenant_id: "tenant-a",
+        app_id: "app-a",
         actor_id: "user-1",
         operation: "test.plugin.run",
         actor_permissions: &permissions,
@@ -439,7 +439,7 @@ fn authorization_requires_matching_tenant_version_permission_scope_and_fresh_app
             .authorize(
                 &manifest,
                 &PluginInvocation {
-                    tenant_id: "tenant-b",
+                    app_id: "app-b",
                     ..invocation
                 }
             )
@@ -501,10 +501,10 @@ fn authorization_tolerates_bounded_issuer_clock_skew_on_start_only() {
     let manifest = verified(&manifest("test.plugin", "1.0.0"));
     let host_now = 1_000_000;
     let issuer_now = host_now + 2_850;
-    let grant = TenantPluginGrant {
+    let grant = AppPluginGrant {
         grant_id: "grant-1".into(),
         revision: 2,
-        tenant_id: "tenant-a".into(),
+        app_id: "app-a".into(),
         plugin_id: "test.plugin".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: manifest.digest().into(),
@@ -519,7 +519,7 @@ fn authorization_tolerates_bounded_issuer_clock_skew_on_start_only() {
     };
     let permissions = BTreeSet::from(["test.run".into()]);
     let invocation = PluginInvocation {
-        tenant_id: "tenant-a",
+        app_id: "app-a",
         actor_id: "user-1",
         operation: "test.plugin.run",
         actor_permissions: &permissions,

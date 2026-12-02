@@ -2,7 +2,7 @@
 //! the asset table and the uninstall check.
 use std::collections::{BTreeMap, BTreeSet};
 
-use flare_im_plugin_protocol::authorization::TenantPluginGrant;
+use flare_im_plugin_protocol::authorization::AppPluginGrant;
 use flare_im_plugin_protocol::manifest::{
     MAX_MANIFEST_BYTES, MAX_UI_PREVIEW_BYTES, PluginKind, RiskLevel,
 };
@@ -434,10 +434,10 @@ fn the_uninstall_check_is_an_admin_query() {
 #[test]
 fn unset_projection_fields_leave_the_wire_as_it_was() {
     let projected = ProjectedPlugin {
-        grant: TenantPluginGrant {
+        grant: AppPluginGrant {
             grant_id: "grant-1".into(),
             revision: 1,
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: "example.pay".into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: "sha256:x".into(),

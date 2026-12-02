@@ -76,7 +76,7 @@ pub const WEB_BUNDLE_FILE_TYPES: &[(&str, &str)] = &[
 
 /// A web bundle of a plugin version: in the manifest
 /// (`clientExtensions.webBundles`) its identity, digest, size and bridge;
-/// in the client catalog also where to fetch it and what the tenant granted
+/// in the client catalog also where to fetch it and what the application granted
 /// (`urls`, `files`, `permissions`, set by Core only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -95,7 +95,7 @@ pub struct WebBundleDecl {
     /// a client under App Store rules (no in-app purchase capability yet).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub digital_goods: bool,
-    /// Catalog only: `https` addresses of the `.fwb` file on the tenant's
+    /// Catalog only: `https` addresses of the `.fwb` file on the application's
     /// mirrors, in failover order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = MAX_WEB_BUNDLE_URLS))]
@@ -104,7 +104,7 @@ pub struct WebBundleDecl {
     /// the unpacked files, a file at `<files><path>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<String>,
-    /// Catalog only: the bridge permissions the tenant approved for this
+    /// Catalog only: the bridge permissions the application approved for this
     /// bundle. Absent grants none.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub permissions: BTreeSet<BridgePermission>,
@@ -214,7 +214,7 @@ pub struct BundleManifest {
     pub entry: String,
     /// The bridge version it speaks at least; the declaration's.
     pub bridge: u32,
-    /// Bridge permissions it asks for; the tenant approves them.
+    /// Bridge permissions it asks for; the application approves them.
     #[serde(default)]
     pub permissions: BTreeSet<BridgePermission>,
     /// Wire ids of the plugin operations it calls: user operations of the

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 fn system_claims() -> PluginSystemCallClaims {
     PluginSystemCallClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -55,7 +55,7 @@ fn system_tickets_verify_only_as_system_tickets() {
     assert!(verifier.verify_system(&token, 2000).is_err(), "expired");
 
     let user = PluginCallClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
@@ -77,7 +77,7 @@ fn system_tickets_verify_only_as_system_tickets() {
     );
     let staff = PluginStaffCallClaims {
         scope: Default::default(),
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: claims.manifest_digest.clone(),
@@ -86,7 +86,7 @@ fn system_tickets_verify_only_as_system_tickets() {
         grant_revision: 3,
         configuration_digest: claims.configuration_digest.clone(),
         staff_id: "staff-1".into(),
-        org_id: None,
+        tenant_id: None,
         permission: "plugin:plugin.poll:manage".into(),
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-3".into(),
@@ -125,7 +125,7 @@ fn system_tickets_verify_only_as_system_tickets() {
             ..system_claims()
         },
         PluginSystemCallClaims {
-            tenant_id: "*".into(),
+            app_id: "*".into(),
             ..system_claims()
         },
         PluginSystemCallClaims {
@@ -982,9 +982,9 @@ fn admin_manifest() -> Value {
         "contractVersion": 1,
         "permissions": [
             {"id": "read", "label": {"zh-CN": "查看投票", "en-US": "View polls"}, "risk": "low",
-             "defaultRoles": ["org_owner", "org_admin", "im_operator"]},
+             "defaultRoles": ["tenant_owner", "tenant_admin", "im_operator"]},
             {"id": "manage", "label": {"zh-CN": "管理投票"}, "risk": "high",
-             "defaultRoles": ["org_owner"]}
+             "defaultRoles": ["tenant_owner"]}
         ],
         "operations": [
             {"id": "example.poll.list", "mode": "query", "permission": "read"},
@@ -1639,7 +1639,7 @@ fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
     let signer = PluginCallSigner::new("call-1".into(), [7; 32]).unwrap();
     let staff = |permission: &str| PluginStaffCallClaims {
         scope: Default::default(),
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "plugin.poll".into(),
         plugin_version: "0.2.0".into(),
         manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -1648,7 +1648,7 @@ fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
         grant_revision: 3,
         configuration_digest: configuration_digest(&json!({})).unwrap(),
         staff_id: "staff-1".into(),
-        org_id: None,
+        tenant_id: None,
         permission: permission.into(),
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-1".into(),
@@ -1706,7 +1706,7 @@ fn catalog(platforms: Value, unavailable: Value) -> UiCatalog {
     manifest["clientExtensions"]["platforms"] = platforms;
     let manifest = parse(&manifest).unwrap();
     UiCatalog {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         version: 1,
         valid_until_ms: 10_000,
         plugins: vec![ClientPlugin {
@@ -1724,9 +1724,9 @@ fn catalog(platforms: Value, unavailable: Value) -> UiCatalog {
         payment_provider: None,
     }
 }
-fn context(tenant: &str, now_ms: i64) -> UiRenderContext<'_> {
+fn context(app: &str, now_ms: i64) -> UiRenderContext<'_> {
     UiRenderContext {
-        tenant,
+        app,
         platform: ClientPlatform::Web,
         kind: UiContributionKind::MessageContent,
         locale: "",
@@ -1738,9 +1738,8 @@ fn context(tenant: &str, now_ms: i64) -> UiRenderContext<'_> {
 #[test]
 fn inert_views_say_why() {
     let catalog = catalog(json!(["web"]), json!([]));
-    let reason = |catalog: &UiCatalog, message: &PluginMessage, tenant: &str, now: i64| {
-        let view =
-            catalog.resolve_with_state(message, UiStateLayers::default(), context(tenant, now));
+    let reason = |catalog: &UiCatalog, message: &PluginMessage, app: &str, now: i64| {
+        let view = catalog.resolve_with_state(message, UiStateLayers::default(), context(app, now));
         assert_eq!(
             view.available,
             view.unavailable_reason.is_none(),

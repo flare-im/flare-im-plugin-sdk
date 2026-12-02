@@ -10,8 +10,8 @@
 //! - [`PluginSystemCallClaims`]: Core → plugin, the platform itself calls a
 //!   platform callback of the plugin (the entity lifecycle `unbound`), with no
 //!   user or staff behind it;
-//! - [`PluginTenantStateClaims`]: Core → plugin, Core's reconciler delivers one
-//!   tenant state to the deployment (`PluginRuntimeService.ApplyTenant`);
+//! - [`PluginAppStateClaims`]: Core → plugin, Core's reconciler delivers one
+//!   application state to the deployment (`PluginRuntimeService.ApplyApp`);
 //! - [`PluginDataClaims`]: Core → plugin, Core forwards one platform data job
 //!   request ([`crate::data`]) to a deployment;
 //! - [`PluginRuntimeClaims`]: plugin → Core, the plugin deployment itself calls a
@@ -38,7 +38,7 @@ const CALL_DOMAIN: &str = "flare.plugin.call.v1";
 const STAFF_CALL_DOMAIN: &str = "flare.plugin.staff-call.v1";
 const SYSTEM_CALL_DOMAIN: &str = "flare.plugin.system-call.v1";
 const RUNTIME_DOMAIN: &str = "flare.plugin.runtime.v1";
-const TENANT_STATE_DOMAIN: &str = "flare.plugin.tenant-state.v1";
+const APP_STATE_DOMAIN: &str = "flare.plugin.app-state.v1";
 const DATA_DOMAIN: &str = "flare.plugin.data.v1";
 
 /// The staff permission code of the admin permission `permission` (an
@@ -80,7 +80,7 @@ fn lifetime_ok(issued_at_ms: i64, expires_at_ms: i64, now_ms: i64, max_ttl_ms: i
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginCallClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -99,7 +99,7 @@ pub struct PluginCallClaims {
 impl PluginCallClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
-            &self.tenant_id,
+            &self.app_id,
             &self.plugin_id,
             &self.plugin_version,
             &self.deployment_id,
@@ -107,7 +107,7 @@ impl PluginCallClaims {
             &self.actor_id,
             &self.operation,
             &self.request_id,
-        ]) || self.tenant_id == "*"
+        ]) || self.app_id == "*"
             || self.grant_revision == 0
             || !lifetime_ok(
                 self.issued_at_ms,
@@ -129,19 +129,19 @@ impl PluginCallClaims {
 }
 
 /// Ticket for an admin operation invoked by a tenant staff member. Core signs
-/// it only after it verified a `Staff` signed context for exactly this tenant
+/// it only after it verified a `Staff` signed context for exactly this application
 /// holding `permission`, a [`plugin_permission`] code of this plugin (the
 /// permission the operation declares in the manifest's `admin` section), and
 /// only for an operation in [`crate::PluginManifest::admin_operations`]. The
 /// plugin verifies it with [`PluginCallVerifier::verify_staff`], checks that
 /// `permission` is the one its manifest declares for `operation` and that an
 /// operation declaring `requiresReason` carries `reason`, and still applies
-/// its own rules. It carries no conversation: admin work is tenant-scoped and
+/// its own rules. It carries no conversation: admin work is app-scoped and
 /// names its entity in the input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginStaffCallClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -150,10 +150,10 @@ pub struct PluginStaffCallClaims {
     pub grant_revision: u64,
     pub configuration_digest: String,
     pub staff_id: String,
-    /// The staff member's organization; `None` for platform staff.
+    /// The staff member's tenant; `None` for platform staff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub org_id: Option<String>,
-    /// Explicit management authority, separate from the employee's organization membership.
+    pub tenant_id: Option<String>,
+    /// Explicit management authority, separate from the employee's tenant membership.
     #[serde(default, skip_serializing_if = "PluginAdminScope::is_application")]
     pub scope: PluginAdminScope,
     /// `plugin:<pluginId>:<permission>` of this ticket's plugin
@@ -180,18 +180,18 @@ pub struct PluginStaffCallClaims {
 pub enum PluginAdminScope {
     #[default]
     Application,
-    Organization {
-        organization_id: String,
+    Tenant {
+        tenant_id: String,
     },
 }
 impl PluginAdminScope {
     pub fn is_application(&self) -> bool {
         matches!(self, Self::Application)
     }
-    pub fn organization_id(&self) -> Option<&str> {
+    pub fn tenant_id(&self) -> Option<&str> {
         match self {
             Self::Application => None,
-            Self::Organization { organization_id } => Some(organization_id),
+            Self::Tenant { tenant_id } => Some(tenant_id),
         }
     }
 }
@@ -205,7 +205,7 @@ pub fn valid_staff_reason(reason: &str) -> bool {
 impl PluginStaffCallClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
-            &self.tenant_id,
+            &self.app_id,
             &self.plugin_id,
             &self.plugin_version,
             &self.deployment_id,
@@ -213,11 +213,14 @@ impl PluginStaffCallClaims {
             &self.staff_id,
             &self.operation,
             &self.request_id,
-        ]) || self.tenant_id == "*"
+        ]) || self.app_id == "*"
             || self.grant_revision == 0
-            || self.org_id.as_deref().is_some_and(|id| !bounded_ids(&[id]))
-            || self.scope.organization_id().is_some_and(|id| {
-                !bounded_ids(&[id]) || self.org_id.as_deref().is_some_and(|member| member != id)
+            || self
+                .tenant_id
+                .as_deref()
+                .is_some_and(|id| !bounded_ids(&[id]))
+            || self.scope.tenant_id().is_some_and(|id| {
+                !bounded_ids(&[id]) || self.tenant_id.as_deref().is_some_and(|member| member != id)
             })
             || self
                 .reason
@@ -252,7 +255,7 @@ impl PluginStaffCallClaims {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginSystemCallClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -273,14 +276,14 @@ pub struct PluginSystemCallClaims {
 impl PluginSystemCallClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
-            &self.tenant_id,
+            &self.app_id,
             &self.plugin_id,
             &self.plugin_version,
             &self.deployment_id,
             &self.grant_id,
             &self.operation,
             &self.request_id,
-        ]) || self.tenant_id == "*"
+        ]) || self.app_id == "*"
             || self.grant_revision == 0
             || !crate::state::valid_entity_id(&self.entity)
             || !matches!(
@@ -303,16 +306,16 @@ impl PluginSystemCallClaims {
     }
 }
 
-/// Core's system ticket for one `PluginRuntimeService.ApplyTenant`. It names the exact
+/// Core's system ticket for one `PluginRuntimeService.ApplyApp`. It names the exact
 /// state it covers, so it cannot carry another revision, configuration or
 /// enable decision, and it verifies only with
-/// [`PluginCallVerifier::verify_tenant_state`]. The host compares every field
+/// [`PluginCallVerifier::verify_app_state`]. The host compares every field
 /// with the request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginTenantStateClaims {
+pub struct PluginAppStateClaims {
+    pub app_id: String,
     pub tenant_id: String,
-    pub organization_id: String,
     pub deployment_id: String,
     pub manifest_digest: String,
     pub grant_id: String,
@@ -322,14 +325,14 @@ pub struct PluginTenantStateClaims {
     pub issued_at_ms: i64,
     pub expires_at_ms: i64,
 }
-impl PluginTenantStateClaims {
+impl PluginAppStateClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
+            &self.app_id,
             &self.tenant_id,
-            &self.organization_id,
             &self.deployment_id,
             &self.grant_id,
-        ]) || self.tenant_id == "*"
+        ]) || self.app_id == "*"
             || self.revision == 0
             || !lifetime_ok(
                 self.issued_at_ms,
@@ -340,7 +343,7 @@ impl PluginTenantStateClaims {
             || !crate::manifest::is_sha256_digest(&self.manifest_digest)
             || !crate::manifest::is_sha256_digest(&self.configuration_digest)
         {
-            return Err(ProtocolError::Denied("invalid plugin tenant state ticket"));
+            return Err(ProtocolError::Denied("invalid plugin app state ticket"));
         }
         Ok(())
     }
@@ -353,7 +356,7 @@ impl PluginTenantStateClaims {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginDataClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub deployment_id: String,
     pub manifest_digest: String,
     pub grant_id: String,
@@ -364,8 +367,8 @@ pub struct PluginDataClaims {
 }
 impl PluginDataClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
-        if !bounded_ids(&[&self.tenant_id, &self.deployment_id, &self.grant_id])
-            || self.tenant_id == "*"
+        if !bounded_ids(&[&self.app_id, &self.deployment_id, &self.grant_id])
+            || self.app_id == "*"
             || self.grant_revision == 0
             || !lifetime_ok(
                 self.issued_at_ms,
@@ -391,7 +394,7 @@ impl PluginDataClaims {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginRuntimeClaims {
-    pub tenant_id: String,
+    pub app_id: String,
     pub plugin_id: String,
     pub plugin_version: String,
     pub manifest_digest: String,
@@ -409,13 +412,13 @@ pub struct PluginRuntimeClaims {
 impl PluginRuntimeClaims {
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
-            &self.tenant_id,
+            &self.app_id,
             &self.plugin_id,
             &self.plugin_version,
             &self.deployment_id,
             &self.grant_id,
             &self.request_id,
-        ]) || self.tenant_id == "*"
+        ]) || self.app_id == "*"
             || self.grant_revision == 0
             || !self.capability.is_write()
             || !lifetime_ok(
@@ -563,13 +566,9 @@ impl PluginCallSigner {
         claims.validate(now_ms)?;
         seal(SYSTEM_CALL_DOMAIN, &self.key_id, &self.key, claims)
     }
-    pub fn sign_tenant_state(
-        &self,
-        claims: &PluginTenantStateClaims,
-        now_ms: i64,
-    ) -> Result<String> {
+    pub fn sign_app_state(&self, claims: &PluginAppStateClaims, now_ms: i64) -> Result<String> {
         claims.validate(now_ms)?;
-        seal(TENANT_STATE_DOMAIN, &self.key_id, &self.key, claims)
+        seal(APP_STATE_DOMAIN, &self.key_id, &self.key, claims)
     }
     pub fn sign_data(&self, claims: &PluginDataClaims, now_ms: i64) -> Result<String> {
         claims.validate(now_ms)?;
@@ -645,7 +644,7 @@ impl PluginCallVerifier {
     }
     /// A staff ticket. A user ticket never verifies here. The caller still
     /// checks plugin, deployment, operation (one of the manifest's
-    /// `admin_operations`), request id and the tenant grant revision, exactly as
+    /// `admin_operations`), request id and the application grant revision, exactly as
     /// for a user ticket.
     pub fn verify_staff(&self, token: &str, now_ms: i64) -> Result<PluginStaffCallClaims> {
         let (_, claims): (_, PluginStaffCallClaims) =
@@ -655,7 +654,7 @@ impl PluginCallVerifier {
     }
     /// A platform system ticket. User and staff tickets never verify here,
     /// nor it as them. The caller still checks plugin, deployment, request id,
-    /// the tenant grant revision, and that `operation` is the plugin's
+    /// the application grant revision, and that `operation` is the plugin's
     /// declared `entityLifecycle.unbound`.
     pub fn verify_system(&self, token: &str, now_ms: i64) -> Result<PluginSystemCallClaims> {
         let (_, claims): (_, PluginSystemCallClaims) =
@@ -663,11 +662,11 @@ impl PluginCallVerifier {
         claims.validate(now_ms)?;
         Ok(claims)
     }
-    /// A tenant state ticket. No other ticket verifies here, nor it as them.
+    /// An application state ticket. No other ticket verifies here, nor it as them.
     /// The caller compares it with the delivered state.
-    pub fn verify_tenant_state(&self, token: &str, now_ms: i64) -> Result<PluginTenantStateClaims> {
-        let (_, claims): (_, PluginTenantStateClaims) =
-            open(TENANT_STATE_DOMAIN, token, |id| self.keys.get(id))?;
+    pub fn verify_app_state(&self, token: &str, now_ms: i64) -> Result<PluginAppStateClaims> {
+        let (_, claims): (_, PluginAppStateClaims) =
+            open(APP_STATE_DOMAIN, token, |id| self.keys.get(id))?;
         claims.validate(now_ms)?;
         Ok(claims)
     }

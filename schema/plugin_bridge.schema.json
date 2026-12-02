@@ -77,7 +77,7 @@
         },
         {
           "const": "permission_denied",
-          "description": "The bridge permission, operation or capability is not granted (not\nin `bundle.json`, not approved by the tenant, not authorized by the\ncatalog, or a transient operation).",
+          "description": "The bridge permission, operation or capability is not granted (not\nin `bundle.json`, not approved by the application, not authorized by the\ncatalog, or a transient operation).",
           "type": "string"
         },
         {
@@ -169,7 +169,7 @@
     },
     "BridgeGrant": {
       "additionalProperties": false,
-      "description": "What an open bundle may do: `bundle.json` intersected with what the\ntenant approved and the catalog authorizes. The engine builds it once per\nopening ([`Self::new`]) and checks every request with it\n([`Self::authorize`]); hosts do not repeat the check.",
+      "description": "What an open bundle may do: `bundle.json` intersected with what the\napplication approved and the catalog authorizes. The engine builds it once per\nopening ([`Self::new`]) and checks every request with it\n([`Self::authorize`]); hosts do not repeat the check.",
       "properties": {
         "capabilities": {
           "description": "`bundle.json` capabilities ∩ the catalog's `nativeCapabilities` ∩\nwhat the host offers.",
@@ -233,7 +233,7 @@
       ]
     },
     "BridgePermission": {
-      "description": "Permissions a `bundle.json` asks for and a tenant approves.",
+      "description": "Permissions a `bundle.json` asks for and an application approves.",
       "enum": [
         "plugin.query",
         "plugin.command",
@@ -773,7 +773,7 @@
         },
         {
           "const": "disabled",
-          "description": "The tenant disabled or uninstalled the plugin.",
+          "description": "The application disabled or uninstalled the plugin.",
           "type": "string"
         },
         {

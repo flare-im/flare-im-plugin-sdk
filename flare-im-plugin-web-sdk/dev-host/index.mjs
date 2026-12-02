@@ -102,7 +102,7 @@ export function flareDevHost(options = {}) {
     return {
       bundle: { entry: "index.html", permissions: [], operations: [], capabilities: [], locales: [], ...bundle },
       methods,
-      // What the tenant approved and the catalog authorizes; defaults to everything asked for.
+      // What the application approved and the catalog authorizes; defaults to everything asked for.
       approvedPermissions: options.approvedPermissions ?? null,
       queryOperations: options.queryOperations ?? null,
       transientOperations: options.transientOperations ?? [],

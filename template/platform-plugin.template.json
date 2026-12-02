@@ -9,7 +9,7 @@
     "zh-CN": "示例公告",
     "en-US": "Example Notice"
   },
-  "description": "A sample tenant-scoped plugin manifest.",
+  "description": "A sample app-scoped plugin manifest.",
   "publisher": {
     "publisherId": "example",
     "displayName": "Example Publisher"
@@ -51,8 +51,8 @@
   "permissions": [
     {
       "id": "example.notice.publish",
-      "description": "Publish a tenant-scoped notice.",
-      "dataScopes": ["tenant.notice.write"],
+      "description": "Publish an app-scoped notice.",
+      "dataScopes": ["app.notice.write"],
       "riskLevel": "medium"
     }
   ],
@@ -75,7 +75,7 @@
     "contributions": []
   },
   "dataPolicy": {
-    "tenantIsolation": "required",
+    "appIsolation": "required",
     "uninstallBehavior": "retain",
     "migrationPolicy": "versioned"
   },

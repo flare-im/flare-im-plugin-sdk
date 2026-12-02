@@ -182,7 +182,7 @@ pub fn project(
             include_str!("../templates/starter/admin-page.http.tmpl").replace("{{id}}", id),
         ));
         manifest["admin"] = json!({"contractVersion":1,
-            "permissions":[{"id":"view","label":label,"risk":"low","defaultRoles":["org_owner"]}],
+            "permissions":[{"id":"view","label":label,"risk":"low","defaultRoles":["tenant_owner"]}],
             "operations":[{"id":inspect,"mode":"query","permission":"view"}],
             "navigation":[{"id":"home","section":"operations","label":label,"page":"home"}],
             "pages":[{"id":"home","kind":"list","permission":"view","document":{"title":title,"blocks":[{"kind":"rows","source":inspect,"path":"/items","keyPath":"/id","columns":[{"label":title,"path":"/message"}]}]}}]});

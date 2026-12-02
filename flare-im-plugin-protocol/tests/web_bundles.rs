@@ -1013,7 +1013,7 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
         ),
         denied
     );
-    // Asked for, not approved by the tenant.
+    // Asked for, not approved by the app.
     assert_eq!(allowed(&full, "ui.navigate", json!({"page": "p"})), denied);
     // Approved, not asked for.
     assert_eq!(

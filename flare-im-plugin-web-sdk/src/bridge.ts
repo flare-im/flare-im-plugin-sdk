@@ -468,7 +468,7 @@ export class FlareBridgeClient {
   };
 
   readonly diag = {
-    /** Logged only in development builds or when the tenant turned diagnostics on; never fails the caller. */
+    /** Logged only in development builds or when the application turned diagnostics on; never fails the caller. */
     log: (level: DiagLevel, message: string) => {
       const text = message.length > MAX_BRIDGE_DIAG_BYTES ? message.slice(0, MAX_BRIDGE_DIAG_BYTES / 4) : message;
       return this.request("diag.log", { level, message: text }).then(

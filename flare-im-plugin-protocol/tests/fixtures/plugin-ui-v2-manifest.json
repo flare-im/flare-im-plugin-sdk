@@ -2,8 +2,8 @@
   "admin": {
     "contractVersion": 1,
     "permissions": [
-      { "id": "read", "label": { "zh-CN": "查看投票", "en-US": "View polls" }, "risk": "low", "defaultRoles": ["org_owner", "org_admin", "im_operator"] },
-      { "id": "manage", "label": { "zh-CN": "管理投票", "en-US": "Manage polls" }, "risk": "high", "defaultRoles": ["org_owner", "org_admin"] }
+      { "id": "read", "label": { "zh-CN": "查看投票", "en-US": "View polls" }, "risk": "low", "defaultRoles": ["tenant_owner", "tenant_admin", "im_operator"] },
+      { "id": "manage", "label": { "zh-CN": "管理投票", "en-US": "Manage polls" }, "risk": "high", "defaultRoles": ["tenant_owner", "tenant_admin"] }
     ],
     "operations": [
       { "id": "example.poll.list", "mode": "query", "permission": "read" },
@@ -284,7 +284,7 @@
   },
   "dataPolicy": {
     "migrationPolicy": "versioned",
-    "tenantIsolation": "required",
+    "appIsolation": "required",
     "uninstallBehavior": "export-then-retain"
   },
   "description": "Protocol-only UI v2 acceptance fixture",

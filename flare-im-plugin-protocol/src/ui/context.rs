@@ -2,7 +2,7 @@
 use super::*;
 
 pub struct UiRenderContext<'a> {
-    pub tenant: &'a str,
+    pub app: &'a str,
     pub platform: ClientPlatform,
     pub kind: UiContributionKind,
     pub locale: &'a str,
