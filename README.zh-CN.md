@@ -39,10 +39,10 @@ cargo install --path flare-im-plugin-cli
 
 - 从 [template/web-bundle](template/web-bundle/) 开始。`@flare-im/plugin-web-sdk` 的主入口提供框架无关的 TypeScript 桥客户端。原生 JS/TS、React、Vue 和 Svelte 都可使用 `connect()`，再通过同一客户端调用 `client.device`、`client.plugin`、`client.ui`、`client.storage` 和订阅事件。Vue 项目可从 `@flare-im/plugin-web-sdk/vue` 使用 `useFlare()`。SDK 还提供主题变量、Web Components 和 Vite 预设 `defineFlareBundleConfig`。
 - `vite` 在 `/__flare/` 提供模拟宿主，按引擎的顺序检查信封、权限和限速；`dev-mocks.mjs` 里的处理函数回答查询和命令，也可以转发到实验栈。
-- 包里的 `bundle.json` 写入口、桥版本、桥权限（`plugin.query`、`plugin.command`、`ui.navigate`、`ui.openExternal`、`people.resolve`、`media.read`、`storage`、`clipboard`）、要调的 Manifest 操作（不能是瞬时操作）和要用的宿主能力。实际授予的是 `bundle.json` 与租户批准的交集。
+- 包里的 `bundle.json` 写入口、桥版本、桥权限（`plugin.query`、`plugin.command`、`ui.navigate`、`ui.openExternal`、`people.resolve`、`media.read`、`storage`、`clipboard`）、要调的 Manifest 操作（不能是瞬时操作）和要用的宿主能力。实际授予的是 `bundle.json` 与应用批准的交集。
 - 限制：压缩后 10 MiB、解开 20 MiB、512 个文件、单个 4 MiB；路径小写；类型只有入口 html、js、css、json、woff2、png、svg、webp。入口不能有内联或外部脚本、事件属性和 `javascript:` 地址。预设遇到 `eval`、`new Function` 或外部 `import()` 时构建失败。
 - 在 Manifest 的 `clientExtensions.webBundles` 里声明包，并由一个贡献变体打开它，后面跟一个声明式的后备变体。`flare-plugin bundle pack` 填摘要和大小。
-- 平台人员上传 `.fwb`，另一位审核员批准后租户才能申请这个版本。撤回会关闭已经打开的页面，对这个版本是最终的。
+- 平台人员上传 `.fwb`，另一位审核员批准后应用才能申请这个版本。撤回会关闭已经打开的页面，对这个版本是最终的。
 - 宿主从 Web 端 Chromium 111、Firefox 115、Safari 16，Android System WebView 111 和 iOS 16 起提供 Web 包；更旧的宿主和关闭了 Web 包的部署拿到声明式变体。页面先读声明式页面，回答带 `bundle: true` 时才切到 Web 包，打不开就留在声明式页面。
 - `client.media.read(fileId)` 返回 `{url: "blob:…", contentType, size}`：宿主经桥回最大 4 MiB（`MAX_BRIDGE_MEDIA_BYTES`）的 `data:` 地址，SDK 转成 `blob:` 地址；用完调 `URL.revokeObjectURL`，`mediaBlob(result)` 取 Blob。
 
