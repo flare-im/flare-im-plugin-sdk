@@ -24,7 +24,7 @@
 //! - [`migration::run_cli`]: the schema owner's migrate command;
 //! - [`process`]: the `main.rs` wiring of a member plugin process.
 //!
-//! Every plugin owns one PostgreSQL schema holding the host's tenant state
+//! Every plugin owns one PostgreSQL schema holding the host's application state
 //! table, the kit's tables ([`migration::KIT_SQL`]) and its own.
 pub mod boot;
 pub mod caller;

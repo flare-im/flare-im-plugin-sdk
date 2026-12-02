@@ -15,7 +15,7 @@ pub struct EventsConfig {
     url: String,
     replicas: usize,
     stream: &'static str,
-    /// `plugin.<id>`; events go to `<prefix>.<tenant>.<event>`.
+    /// `plugin.<id>`; events go to `<prefix>.<application>.<event>`.
     subject_prefix: &'static str,
     /// Envelope source and event id prefix.
     source: &'static str,
@@ -116,7 +116,7 @@ impl NatsEventSink {
     }
 }
 
-/// The subject and envelope of `event`, refusing anything a tenant id or kind
+/// The subject and envelope of `event`, refusing anything an application id or kind
 /// could turn into a wildcard or header injection.
 fn envelope(
     event: &OutboxEvent,
@@ -124,10 +124,10 @@ fn envelope(
     source: &str,
     kinds: &[&str],
 ) -> Result<(String, EventEnvelope), ()> {
-    if event.tenant_id.is_empty()
-        || event.tenant_id.len() > 32
+    if event.app_id.is_empty()
+        || event.app_id.len() > 32
         || !event
-            .tenant_id
+            .app_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         || !kinds.contains(&event.kind.as_str())
@@ -143,12 +143,12 @@ fn envelope(
     if payload.len() > 65536 {
         return Err(());
     }
-    let mut envelope = EventEnvelope::new(&event.kind, &event.tenant_id, event.sequence, payload)
+    let mut envelope = EventEnvelope::new(&event.kind, &event.app_id, event.sequence, payload)
         .with_timestamp_ms(event.created_at_ms)
         .with_source(source);
     envelope.event_id.clone_from(&event.id);
     Ok((
-        format!("{subject_prefix}.{}.{}", event.tenant_id, event.kind),
+        format!("{subject_prefix}.{}.{}", event.app_id, event.kind),
         envelope,
     ))
 }
@@ -157,12 +157,12 @@ fn envelope(
 impl EventSink for NatsEventSink {
     async fn deliver(&self, event: &OutboxEvent) -> Result<(), ()> {
         let (subject, envelope) = envelope(event, self.subject_prefix, self.source, self.kinds)?;
-        let ctx = Arc::new(Context::with_request_id(&event.id).with_tenant_id(&event.tenant_id));
+        let ctx = Arc::new(Context::with_request_id(&event.id).with_app_id(&event.app_id));
         self.producer
             .send(
                 &ctx,
                 &subject,
-                Some(&event.tenant_id),
+                Some(&event.app_id),
                 envelope.to_json_bytes().map_err(|_| ())?,
                 Some(HashMap::from([
                     ("x-message-id".into(), event.id.clone()),
@@ -181,7 +181,7 @@ mod tests {
     fn subjects_and_envelopes_are_bounded() {
         let mut event = OutboxEvent {
             id: "poll:201:created:p1".into(),
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             kind: "plugin.poll.created".into(),
             payload: serde_json::json!({"pollId": "p1"}),
             fence: 1,
@@ -192,9 +192,9 @@ mod tests {
         let (subject, message) = envelope(&event, "plugin.poll", "plugin.poll", kinds).unwrap();
         assert_eq!(subject, "plugin.poll.201.plugin.poll.created");
         assert_eq!(message.event_id, event.id);
-        event.tenant_id = "201.>".into();
+        event.app_id = "201.>".into();
         assert!(envelope(&event, "plugin.poll", "plugin.poll", kinds).is_err());
-        event.tenant_id = "201".into();
+        event.app_id = "201".into();
         event.kind = "plugin.poll.unknown".into();
         assert!(envelope(&event, "plugin.poll", "plugin.poll", kinds).is_err());
     }

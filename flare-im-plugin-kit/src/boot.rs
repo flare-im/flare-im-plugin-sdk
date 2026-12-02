@@ -1,4 +1,4 @@
-//! Runtime host wiring: verified manifest and tenant state from the operator
+//! Runtime host wiring: verified manifest and application state from the operator
 //! environment, the release check, bounded serving and background workers.
 use flare_grpc_proto::capability::{
     extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
@@ -20,8 +20,8 @@ pub struct Release {
 
 /// The deployment's runtime host from the documented `FLARE_PLUGIN_*`
 /// environment (signed manifest, publisher trust, deployment, call keys,
-/// platform key, tenant state database and the optional runtime credential).
-/// Tenant configurations are checked with `validate` before they are accepted.
+/// platform key, application state database and the optional runtime credential).
+/// Application configurations are checked with `validate` before they are accepted.
 pub async fn runtime_from_env(
     release: Release,
     validate: fn(&Value) -> Result<(), &'static str>,

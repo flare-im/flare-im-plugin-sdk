@@ -1,6 +1,6 @@
 //! Domain events for audit consumers, committed with the business change and
 //! delivered at least once: one leased event at a time, a fenced ACK, and a
-//! stable event id (`<source>:<tenant>:<eventKey>`) consumers deduplicate on.
+//! stable event id (`<source>:<application>:<eventKey>`) consumers deduplicate on.
 //!
 //! The outbox can be switched off ([`Outbox::disabled`]): nothing is written
 //! and nothing is delivered. Switching it on later does not recreate events of
@@ -23,11 +23,11 @@ impl Outbox {
     pub fn is_enabled(self) -> bool {
         self.enabled
     }
-    /// Append `kind` with a key unique per tenant; a repeated key is ignored.
+    /// Append `kind` with a key unique per application; a repeated key is ignored.
     pub async fn emit(
         self,
         tx: &mut Transaction<'_, Postgres>,
-        tenant: &str,
+        app: &str,
         key: &str,
         kind: &str,
         payload: Value,
@@ -40,7 +40,7 @@ impl Outbox {
             return Err(KitError::Invalid);
         }
         sqlx::query("INSERT INTO plugin_outbox(app_id,event_key,event_type,payload,created_at_ms) VALUES($1,$2,$3,$4,$5) ON CONFLICT (app_id,event_key) DO NOTHING")
-            .bind(tenant)
+            .bind(app)
             .bind(key)
             .bind(kind)
             .bind(payload)
@@ -55,7 +55,7 @@ impl Outbox {
 pub struct OutboxEvent {
     /// Stable across redeliveries.
     pub id: String,
-    pub tenant_id: String,
+    pub app_id: String,
     pub kind: String,
     pub payload: Value,
     pub fence: i64,
@@ -73,7 +73,7 @@ pub struct Backlog {
     pub oldest_age_ms: i64,
 }
 
-/// Aggregate health only; never tenant payloads.
+/// Aggregate health only; never application payloads.
 pub async fn backlog(pool: &PgPool) -> Result<Backlog, KitError> {
     let row = sqlx::query("SELECT count(*) AS pending,COALESCE(GREATEST((extract(epoch FROM clock_timestamp())*1000)::bigint-min(created_at_ms),0),0)::bigint AS age FROM plugin_outbox WHERE delivered_at_ms IS NULL")
         .fetch_one(pool)
@@ -108,10 +108,10 @@ pub async fn dispatch(
         };
         tx.commit().await?;
         let id: i64 = row.get("id");
-        let tenant: String = row.get("app_id");
+        let app: String = row.get("app_id");
         let event = OutboxEvent {
-            id: format!("{source}:{tenant}:{}", row.get::<String, _>("event_key")),
-            tenant_id: tenant,
+            id: format!("{source}:{app}:{}", row.get::<String, _>("event_key")),
+            app_id: app,
             kind: row.get("event_type"),
             payload: row.get("payload"),
             fence: row.get("fence"),

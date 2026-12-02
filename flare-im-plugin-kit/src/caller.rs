@@ -12,8 +12,8 @@ fn valid_actor(id: &str) -> bool {
 
 /// A conversation member's admitted call.
 pub struct UserCaller {
-    tenant: String,
-    organization_id: Option<String>,
+    app: String,
+    tenant_id: Option<String>,
     user: String,
     request_id: String,
     grant_id: String,
@@ -29,8 +29,8 @@ impl UserCaller {
             return Err(KitError::Denied);
         }
         Ok(Self {
-            tenant: identity.tenant_id.clone(),
-            organization_id: identity.organization_id.clone(),
+            app: identity.app_id.clone(),
+            tenant_id: identity.tenant_id.clone(),
             user: identity.user_id.clone(),
             request_id: identity.request_id.clone(),
             grant_id: identity.grant_id.clone(),
@@ -43,15 +43,15 @@ impl UserCaller {
     /// A caller without a ticket, for tests: no host reads go out for it.
     #[cfg(any(test, feature = "testing"))]
     pub fn unverified(
-        tenant: &str,
+        app: &str,
         user: &str,
         conversation: Option<&str>,
         request_id: &str,
         configuration: Value,
     ) -> Self {
         Self {
-            tenant: tenant.into(),
-            organization_id: None,
+            app: app.into(),
+            tenant_id: None,
             user: user.into(),
             request_id: request_id.into(),
             grant_id: "grant-1".into(),
@@ -62,8 +62,8 @@ impl UserCaller {
         }
     }
     #[cfg(any(test, feature = "testing"))]
-    pub fn with_test_organization(mut self, organization: &str) -> Self {
-        self.organization_id = Some(organization.into());
+    pub fn with_test_tenant(mut self, tenant: &str) -> Self {
+        self.tenant_id = Some(tenant.into());
         self
     }
     /// Borrow the immutable Host admission for trusted service delegation.
@@ -71,11 +71,11 @@ impl UserCaller {
         self.admission.as_ref().ok_or(KitError::ResourceUnavailable)
     }
     /// Catalog-projected owner of the application, never the employee membership.
-    pub fn organization_id(&self) -> Option<&str> {
-        self.organization_id.as_deref()
+    pub fn tenant_id(&self) -> Option<&str> {
+        self.tenant_id.as_deref()
     }
-    pub fn tenant(&self) -> &str {
-        &self.tenant
+    pub fn app(&self) -> &str {
+        &self.app
     }
     pub fn user(&self) -> &str {
         &self.user
@@ -92,19 +92,19 @@ impl UserCaller {
     pub fn conversation(&self) -> Option<&str> {
         self.conversation.as_deref()
     }
-    /// The tenant configuration snapshot the call was admitted with.
+    /// The application configuration snapshot the call was admitted with.
     pub fn configuration(&self) -> &Value {
         &self.configuration
     }
 }
 
-/// A tenant staff member's admitted admin call. Tenant-scoped: no
+/// A tenant staff member's admitted admin call. Application-scoped: no
 /// conversation, and no host reads on the staff member's behalf.
 pub struct StaffCaller {
-    tenant: String,
-    organization_id: Option<String>,
+    app: String,
+    tenant_id: Option<String>,
     staff: String,
-    org: Option<String>,
+    tenant: Option<String>,
     scope: PluginAdminScope,
     request_id: String,
     reason: Option<String>,
@@ -121,10 +121,10 @@ impl StaffCaller {
         }
         Ok(Self {
             reauthentication_proof: identity.reauthentication_proof().map(std::sync::Arc::from),
-            tenant: identity.tenant_id.clone(),
-            organization_id: identity.organization_id.clone(),
+            app: identity.app_id.clone(),
+            tenant_id: identity.tenant_id.clone(),
             staff: identity.staff_id.clone(),
-            org: identity.org_id.clone(),
+            tenant: identity.org_id.clone(),
             scope: identity.scope.clone(),
             request_id: identity.request_id.clone(),
             reason: identity.reason.clone(),
@@ -135,13 +135,13 @@ impl StaffCaller {
         })
     }
     #[cfg(any(test, feature = "testing"))]
-    pub fn unverified(tenant: &str, staff: &str, request_id: &str) -> Self {
+    pub fn unverified(app: &str, staff: &str, request_id: &str) -> Self {
         Self {
             reauthentication_proof: None,
-            tenant: tenant.into(),
-            organization_id: None,
+            app: app.into(),
+            tenant_id: None,
             staff: staff.into(),
-            org: None,
+            tenant: None,
             scope: PluginAdminScope::Application,
             request_id: request_id.into(),
             reason: None,
@@ -152,12 +152,12 @@ impl StaffCaller {
         }
     }
     #[cfg(any(test, feature = "testing"))]
-    pub fn with_test_scope(mut self, organization: &str, scope: PluginAdminScope) -> Self {
-        self.organization_id = Some(organization.into());
+    pub fn with_test_scope(mut self, tenant: &str, scope: PluginAdminScope) -> Self {
+        self.tenant_id = Some(tenant.into());
         self.scope = scope;
         self
     }
-    /// The same caller under another tenant configuration, for tests.
+    /// The same caller under another application configuration, for tests.
     #[cfg(any(test, feature = "testing"))]
     pub fn with_configuration(mut self, configuration: Value) -> Self {
         self.configuration = configuration;
@@ -173,11 +173,11 @@ impl StaffCaller {
         self
     }
     /// Catalog-projected owner of the application, never the employee membership.
-    pub fn organization_id(&self) -> Option<&str> {
-        self.organization_id.as_deref()
+    pub fn tenant_id(&self) -> Option<&str> {
+        self.tenant_id.as_deref()
     }
-    pub fn tenant(&self) -> &str {
-        &self.tenant
+    pub fn app(&self) -> &str {
+        &self.app
     }
     pub fn staff(&self) -> &str {
         &self.staff
@@ -191,11 +191,11 @@ impl StaffCaller {
     pub fn admin_scope(&self) -> &PluginAdminScope {
         &self.scope
     }
-    pub fn is_organization_scope(&self) -> bool {
-        matches!(self.scope, PluginAdminScope::Organization { .. })
+    pub fn is_tenant_scope(&self) -> bool {
+        matches!(self.scope, PluginAdminScope::Tenant { .. })
     }
-    pub fn org(&self) -> Option<&str> {
-        self.org.as_deref()
+    pub fn tenant(&self) -> Option<&str> {
+        self.tenant.as_deref()
     }
     pub fn request_id(&self) -> &str {
         &self.request_id
@@ -221,7 +221,7 @@ mod staff_proof_tests {
     use super::*;
     #[test]
     fn staff_proof_stays_out_of_business_identity_and_is_absent_by_default() {
-        let caller = StaffCaller::unverified("tenant-a", "staff-1", "request-1");
+        let caller = StaffCaller::unverified("app-a", "staff-1", "request-1");
         assert_eq!(caller.reauthentication_proof(), None);
         let caller = caller.with_test_reauthentication_proof("header.payload.signature");
         assert_eq!(

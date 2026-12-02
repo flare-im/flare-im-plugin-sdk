@@ -1,4 +1,4 @@
-//! Idempotent commands keyed by `(tenant, actor, commandId)`.
+//! Idempotent commands keyed by `(application, actor, commandId)`.
 //!
 //! The first committed result of a command is replayed for the same request
 //! and a different request under the same key is refused (`COMMAND_CONFLICT`).
@@ -10,7 +10,7 @@
 //! `<scope>:<id>`; none can take another's keys. The actor part keeps members,
 //! staff and the platform apart ([`Actor`]): a member is keyed by their user
 //! id, staff by `$staff:<id>` and system actors by `$<name>`. User tickets only
-//! admit resource ids (`[A-Za-z0-9_:-]`), so no user id, whatever the tenant
+//! admit resource ids (`[A-Za-z0-9_:-]`), so no user id, whatever the application
 //! names its users, starts with `$`.
 //!
 //! ```ignore
@@ -80,7 +80,7 @@ impl Actor<'_> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandKey {
-    tenant: String,
+    app: String,
     actor: String,
     command: String,
 }
@@ -90,7 +90,7 @@ impl CommandKey {
     /// given; it may not start with `$`, which [`CommandKey::of`] keeps for
     /// staff and system actors.
     pub fn new(
-        tenant: &str,
+        app: &str,
         actor: &str,
         explicit: Option<&str>,
         request_id: &str,
@@ -98,23 +98,23 @@ impl CommandKey {
         if actor.starts_with('$') {
             return Err(KitError::Invalid);
         }
-        Self::keyed(tenant, actor.into(), explicit, request_id)
+        Self::keyed(app, actor.into(), explicit, request_id)
     }
     /// A key of `actor`'s own key space; otherwise as [`CommandKey::new`].
     pub fn of(
-        tenant: &str,
+        app: &str,
         actor: Actor<'_>,
         explicit: Option<&str>,
         request_id: &str,
     ) -> Result<Self, KitError> {
-        Self::keyed(tenant, actor.key()?, explicit, request_id)
+        Self::keyed(app, actor.key()?, explicit, request_id)
     }
     /// A key the plugin fixes, whatever command or request id the call
     /// carries: `<scope>:<id>`, one command per actor and `id` (every vote of
     /// one member on one poll, every notice about one entity). `scope` is
     /// lowercase letters and never `command` or `request`, so these keys stay
     /// apart from the client's and Core's.
-    pub fn fixed(tenant: &str, actor: Actor<'_>, scope: &str, id: &str) -> Result<Self, KitError> {
+    pub fn fixed(app: &str, actor: Actor<'_>, scope: &str, id: &str) -> Result<Self, KitError> {
         if scope.is_empty()
             || scope.len() > 32
             || !scope.bytes().all(|b| b.is_ascii_lowercase())
@@ -124,10 +124,10 @@ impl CommandKey {
             return Err(KitError::Invalid);
         }
         let actor = actor.key()?;
-        Self::checked(tenant, actor, format!("{scope}:{id}"))
+        Self::checked(app, actor, format!("{scope}:{id}"))
     }
     fn keyed(
-        tenant: &str,
+        app: &str,
         actor: String,
         explicit: Option<&str>,
         request_id: &str,
@@ -143,20 +143,20 @@ impl CommandKey {
             }
             None => return Err(KitError::Invalid),
         };
-        Self::checked(tenant, actor, command)
+        Self::checked(app, actor, command)
     }
-    fn checked(tenant: &str, actor: String, command: String) -> Result<Self, KitError> {
-        if tenant.is_empty() || actor.is_empty() || actor.len() > 160 {
+    fn checked(app: &str, actor: String, command: String) -> Result<Self, KitError> {
+        if app.is_empty() || actor.is_empty() || actor.len() > 160 {
             return Err(KitError::Invalid);
         }
         Ok(Self {
-            tenant: tenant.into(),
+            app: app.into(),
             actor,
             command,
         })
     }
-    pub fn tenant(&self) -> &str {
-        &self.tenant
+    pub fn app(&self) -> &str {
+        &self.app
     }
     /// The actor column: a member's user id, `$staff:<id>` or `$<name>`.
     pub fn actor(&self) -> &str {
@@ -200,14 +200,14 @@ pub async fn begin(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
         .bind(format!(
             "flare-im-plugin-kit:command:{}:{}:{}",
-            key.tenant, key.actor, key.command
+            key.app, key.actor, key.command
         ))
         .execute(&mut **tx)
         .await?;
     let row = sqlx::query(
         "SELECT operation, request_digest, result FROM plugin_commands WHERE app_id=$1 AND actor_id=$2 AND command_id=$3",
     )
-    .bind(&key.tenant)
+    .bind(&key.app)
     .bind(&key.actor)
     .bind(&key.command)
     .fetch_optional(&mut **tx)
@@ -255,7 +255,7 @@ pub async fn record(
     sqlx::query(
         "INSERT INTO plugin_commands(app_id,actor_id,command_id,operation,request_digest,entity,result,created_at_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
     )
-    .bind(&key.tenant)
+    .bind(&key.app)
     .bind(&key.actor)
     .bind(&key.command)
     .bind(operation)
@@ -271,12 +271,12 @@ pub async fn record(
 /// Drop the stored results that carry a deleted entity's content.
 pub async fn forget_entity(
     tx: &mut Transaction<'_, Postgres>,
-    tenant: &str,
+    app: &str,
     entity: &str,
 ) -> Result<u64, KitError> {
     Ok(
         sqlx::query("DELETE FROM plugin_commands WHERE app_id=$1 AND entity=$2")
-            .bind(tenant)
+            .bind(app)
             .bind(entity)
             .execute(&mut **tx)
             .await?
@@ -288,14 +288,14 @@ pub async fn forget_entity(
 /// commands (a poll's vote records when its voter list goes).
 pub async fn forget_entity_operations(
     tx: &mut Transaction<'_, Postgres>,
-    tenant: &str,
+    app: &str,
     entity: &str,
     operations: &[&str],
 ) -> Result<u64, KitError> {
     Ok(sqlx::query(
         "DELETE FROM plugin_commands WHERE app_id=$1 AND entity=$2 AND operation=ANY($3)",
     )
-    .bind(tenant)
+    .bind(app)
     .bind(entity)
     .bind(operations)
     .execute(&mut **tx)

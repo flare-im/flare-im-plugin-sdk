@@ -1,7 +1,7 @@
 -- Tables every plugin built on flare-im-plugin-kit owns in its own schema. Applied
 -- by the schema owner through the plugin's migration, never by the runtime.
 
--- Idempotent commands: the first result of (tenant, actor, command id) is
+-- Idempotent commands: the first result of (application, actor, command id) is
 -- replayed for the same request and refuses a different one.
 CREATE TABLE plugin_commands (
  app_id text NOT NULL CHECK (app_id ~ '^[a-zA-Z0-9_-]{1,32}$'),

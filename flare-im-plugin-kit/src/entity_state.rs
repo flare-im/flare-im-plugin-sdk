@@ -72,14 +72,14 @@ pub fn with_states(
     Ok(Value::Object(object))
 }
 
-/// Stage `state` of `tenant`'s entity in the business transaction. An older
+/// Stage `state` of `app`'s entity in the business transaction. An older
 /// or equal version than the staged one is ignored. `delay_ms` defers the
 /// plugin's own publish ([`CARRIED_DELAY_MS`] when the call result carries
 /// the state); while an earlier change still waits, the earlier schedule
 /// holds, so a stream of changes is published at least once per delay.
 pub async fn stage(
     tx: &mut Transaction<'_, Postgres>,
-    tenant: &str,
+    app: &str,
     grant_id: &str,
     state: &SharedState,
     delay_ms: i64,
@@ -88,7 +88,7 @@ pub async fn stage(
     state.validate().map_err(|_| KitError::Invalid)?;
     let version = i64::try_from(state.version).map_err(|_| KitError::Invalid)?;
     sqlx::query("INSERT INTO plugin_entity_states AS old(app_id,entity,grant_id,version,values_json,published_version,attempts,next_attempt_at_ms,updated_at_ms) VALUES($1,$2,$3,$4,$5,0,0,$6,$7) ON CONFLICT (app_id,entity) DO UPDATE SET grant_id=excluded.grant_id,version=excluded.version,values_json=excluded.values_json,attempts=0,updated_at_ms=excluded.updated_at_ms,next_attempt_at_ms=CASE WHEN old.published_version<old.version AND old.attempts=0 THEN LEAST(old.next_attempt_at_ms,excluded.next_attempt_at_ms) ELSE excluded.next_attempt_at_ms END WHERE old.version<excluded.version")
-        .bind(tenant)
+        .bind(app)
         .bind(&state.entity)
         .bind(grant_id)
         .bind(version)
@@ -106,7 +106,7 @@ pub async fn stage(
 pub trait StatePublisher: Send + Sync {
     async fn publish(
         &self,
-        tenant: &str,
+        app: &str,
         grant_id: &str,
         state: SharedState,
     ) -> Result<EntityStatePublishView, tonic::Status>;
@@ -121,16 +121,13 @@ pub struct HostStatePublisher {
 impl StatePublisher for HostStatePublisher {
     async fn publish(
         &self,
-        tenant: &str,
+        app: &str,
         grant_id: &str,
         state: SharedState,
     ) -> Result<EntityStatePublishView, tonic::Status> {
-        let grant = self
-            .runtime
-            .current_grant_id(tenant, grant_id, false)
-            .await?;
+        let grant = self.runtime.current_grant_id(app, grant_id, false).await?;
         self.client
-            .publish_entity_state(&self.runtime, tenant, &grant, state)
+            .publish_entity_state(&self.runtime, app, &grant, state)
             .await
     }
 }
@@ -213,7 +210,7 @@ pub async fn publish_due(
         else {
             break;
         };
-        let tenant: String = row.get("app_id");
+        let app: String = row.get("app_id");
         let entity: String = row.get("entity");
         let version: i64 = row.get("version");
         let attempts: i32 = row.get("attempts");
@@ -229,12 +226,12 @@ pub async fn publish_due(
         };
         let sent = tokio::time::timeout(
             std::time::Duration::from_secs(3),
-            publisher.publish(&tenant, &row.get::<String, _>("grant_id"), state),
+            publisher.publish(&app, &row.get::<String, _>("grant_id"), state),
         )
         .await;
         if matches!(sent, Ok(Ok(_))) {
             sqlx::query("UPDATE plugin_entity_states SET published_version=GREATEST(published_version,$3),attempts=CASE WHEN version=$3 THEN 0 ELSE attempts END WHERE app_id=$1 AND entity=$2")
-                .bind(&tenant)
+                .bind(&app)
                 .bind(&entity)
                 .bind(version)
                 .execute(pool)
@@ -242,7 +239,7 @@ pub async fn publish_due(
             report.published += 1;
         } else if matches!(&sent, Ok(Err(status)) if entity_ended(status, staged_ms)) {
             sqlx::query("UPDATE plugin_entity_states SET attempts=$4 WHERE app_id=$1 AND entity=$2 AND version=$3")
-                .bind(&tenant)
+                .bind(&app)
                 .bind(&entity)
                 .bind(version)
                 .bind(MAX_ATTEMPTS)
@@ -252,17 +249,17 @@ pub async fn publish_due(
         } else {
             match &sent {
                 Ok(Err(status)) => {
-                    tracing::warn!(tenant_id=%tenant, %entity, version, code=?status.code(), error=%status.message(), "plugin shared state publish deferred")
+                    tracing::warn!(app_id=%app, %entity, version, code=?status.code(), error=%status.message(), "plugin shared state publish deferred")
                 }
                 Err(_) => {
-                    tracing::warn!(tenant_id=%tenant, %entity, version, "plugin shared state publish timed out")
+                    tracing::warn!(app_id=%app, %entity, version, "plugin shared state publish timed out")
                 }
                 _ => {}
             }
             // Exponential backoff from 2 s to 5 min; a newer version resets it.
             let backoff = (2_000i64 << attempts.clamp(0, 8)).min(300_000);
             sqlx::query("UPDATE plugin_entity_states SET attempts=attempts+1,next_attempt_at_ms=(extract(epoch FROM clock_timestamp())*1000)::bigint+$4 WHERE app_id=$1 AND entity=$2 AND version=$3")
-                .bind(&tenant)
+                .bind(&app)
                 .bind(&entity)
                 .bind(version)
                 .bind(backoff)
