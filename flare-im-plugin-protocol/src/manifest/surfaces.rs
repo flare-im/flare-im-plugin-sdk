@@ -131,6 +131,13 @@ impl PluginManifest {
             "clientExtensions.contributions.forwardable",
             "message-content only",
         )?;
+        ensure(
+            contribution
+                .first_screen_rank
+                .is_none_or(|rank| rank > 0 && kind == UiContributionKind::ComposerAction),
+            "clientExtensions.contributions.firstScreenRank",
+            "composer-action only, expected a positive rank",
+        )?;
         if let Some(audience) = &contribution.audience {
             ensure(
                 kind == UiContributionKind::ComposerAction,

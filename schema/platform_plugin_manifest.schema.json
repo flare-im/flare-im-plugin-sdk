@@ -211,6 +211,92 @@
       },
       "additionalProperties": false
     },
+    "AdminExpandedRow": {
+      "type": "object",
+      "properties": {
+        "inheritFilters": {
+          "description": "Shared filters carried from the current parent read. Row bindings take precedence.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "link"
+      ]
+    },
+    "AdminFormPresentation": {
+      "type": "object",
+      "properties": {
+        "positiveIntegerFields": {
+          "description": "Exact positive integer bounds for text inputs of the page's inline form.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AdminPositiveIntegerField"
+          }
+        },
+        "refreshReferences": {
+          "description": "Inline form references refreshed after success or these declared refusal codes.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "sections": {
+          "description": "Optional groups of declared form inputs, in display order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdminFormSection"
+          },
+          "maxItems": 12
+        },
+        "submitLabels": {
+          "description": "Confirmation captions keyed by the id of an action on this page.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "AdminFormSection": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "fields"
+      ]
+    },
     "AdminHintWidget": {
       "type": "string",
       "enum": [
@@ -221,6 +307,25 @@
         "select",
         "multiSelect",
         "secret"
+      ]
+    },
+    "AdminIntegerFieldLimit": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "message"
       ]
     },
     "AdminLifecycle": {
@@ -371,10 +476,19 @@
       ]
     },
     "AdminNavigationPlacement": {
-      "type": "string",
-      "enum": [
-        "tab",
-        "tool"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "tab",
+            "tool"
+          ]
+        },
+        {
+          "description": "An admitted destination opened from a link or command receipt.",
+          "type": "string",
+          "const": "drillDown"
+        }
       ]
     },
     "AdminOperation": {
@@ -435,9 +549,16 @@
             }
           ]
         },
+        "detailLocale": {
+          "description": "Forward the viewer's locale as the detail operation's `locale` input.",
+          "type": "boolean"
+        },
         "document": {
           "description": "Rendered with the generic plugin renderer; the rows source and the\ndetail call admin operations. An action calls an admin operation or\nopens another admin page of this plugin, its bound input (a row's\nvalues) being that page's filters (none for a page without a rows\nblock); the detail's actions call admin operations only.",
           "$ref": "#/$defs/UiDocument"
+        },
+        "formPresentation": {
+          "$ref": "#/$defs/AdminFormPresentation"
         },
         "id": {
           "type": "string"
@@ -448,6 +569,10 @@
         "permission": {
           "description": "One of [`PluginAdmin::permissions`]: needed to see the page.",
           "type": "string"
+        },
+        "rowNavigation": {
+          "description": "Optional presentation of this list's existing row links.",
+          "$ref": "#/$defs/AdminRowNavigation"
         },
         "widgets": {
           "description": "`dashboard` only (`1..=12`).",
@@ -518,6 +643,93 @@
         "id",
         "label",
         "risk"
+      ]
+    },
+    "AdminPositiveIntegerField": {
+      "type": "object",
+      "properties": {
+        "invalid": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "maximum": {
+          "description": "Canonical base-ten integer string so every host can compare it exactly.",
+          "type": "string"
+        },
+        "notAbove": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminIntegerFieldLimit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "maximum",
+        "invalid"
+      ]
+    },
+    "AdminRowNavigation": {
+      "type": "object",
+      "properties": {
+        "expansion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminExpandedRow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "picker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminRowPicker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "AdminRowPicker": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Row command of the linked list that submits the selected record.",
+          "type": "string"
+        },
+        "label": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "link": {
+          "type": "string"
+        },
+        "subjectFilter": {
+          "description": "Optional bound filter whose user is shown above the picker.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "link",
+        "action",
+        "label"
       ]
     },
     "AdminSection": {
@@ -2258,7 +2470,7 @@
               ]
             },
             "filters": {
-              "description": "Ids of the document inputs that are filters (unique, at most\n[`super::MAX_UI_INPUTS`]). Absent:\nevery input is a filter; `[]`: none is.",
+              "description": "Ids of the document inputs that are filters (unique, at most\n[`super::super::MAX_UI_INPUTS`]). Absent:\nevery input is a filter; `[]`: none is.",
               "type": [
                 "array",
                 "null"
@@ -3145,6 +3357,16 @@
             "null"
           ]
         },
+        "firstScreenRank": {
+          "description": "composer-action only: position on the first screen of the default panel.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1
+        },
         "forwardable": {
           "description": "message-content only: whether hosts offer \"forward\" on this card\n(default false: plugin cards are bound to their conversation).",
           "type": "boolean"
@@ -3906,7 +4128,7 @@
           ]
         },
         "filePath": {
-          "description": "JSON pointer to a [`super::UiFileReference`] (`{fileId}`) in the\ndata: a file the plugin received through a private upload, which the\nhost reads through the plugin.",
+          "description": "JSON pointer to a [`super::super::UiFileReference`] (`{fileId}`) in the\ndata: a file the plugin received through a private upload, which the\nhost reads through the plugin.",
           "type": [
             "string",
             "null"

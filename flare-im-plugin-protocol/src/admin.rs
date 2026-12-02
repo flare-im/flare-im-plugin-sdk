@@ -43,6 +43,13 @@ use crate::ui::{
 };
 use crate::{ProtocolError, Result};
 
+mod form_presentation;
+pub use form_presentation::{
+    AdminFormPresentation, AdminFormSection, AdminIntegerFieldLimit, AdminPositiveIntegerField,
+};
+mod row_navigation;
+pub use row_navigation::{AdminExpandedRow, AdminRowNavigation, AdminRowPicker};
+
 /// The only [`PluginAdmin::contract_version`].
 pub const ADMIN_CONTRACT_VERSION: u32 = 1;
 const MAX_ADMIN_ITEMS: usize = 64;
@@ -188,6 +195,8 @@ pub enum AdminNavigationPlacement {
     #[default]
     Tab,
     Tool,
+    /// An admitted destination opened from a link or command receipt.
+    DrillDown,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -240,14 +249,47 @@ pub struct AdminPage {
     /// values) being that page's filters (none for a page without a rows
     /// block); the detail's actions call admin operations only.
     pub document: UiDocument,
+    #[serde(default, skip_serializing_if = "AdminFormPresentation::is_empty")]
+    pub form_presentation: AdminFormPresentation,
+    /// Optional presentation of this list's existing row links.
+    #[serde(default, skip_serializing_if = "AdminRowNavigation::is_empty")]
+    pub row_navigation: AdminRowNavigation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<UiDetail>,
+    /// Forward the viewer's locale as the detail operation's `locale` input.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detail_locale: bool,
     /// `dashboard` only (`1..=12`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<AdminWidget>,
 }
 
 impl AdminPage {
+    pub fn inline_form_action(&self) -> Option<&UiAction> {
+        if self.kind != AdminPageKind::Form {
+            return None;
+        }
+        let mut actions = self
+            .document
+            .actions
+            .iter()
+            .filter(|action| !action.form.is_empty());
+        let action = actions.next()?;
+        actions.next().is_none().then_some(action)
+    }
+
+    pub fn form_actions(&self) -> impl Iterator<Item = &UiAction> {
+        self.document
+            .actions
+            .iter()
+            .chain(
+                self.detail
+                    .iter()
+                    .flat_map(|detail| &detail.document.actions),
+            )
+            .filter(|action| !action.form.is_empty())
+    }
+
     /// The page resolved against its rows source result (`{}` before the
     /// first read), the way the console's generic plugin renderer shows it.
     /// Each page action carries its bound input as `values`
@@ -472,6 +514,9 @@ fn segment(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 fn label(label: &AdminLabel) -> bool {
+    valid_caption(label, MAX_ADMIN_LABEL_BYTES)
+}
+fn valid_caption(label: &AdminLabel, max_bytes: usize) -> bool {
     !label.is_empty()
         && label.len() <= 16
         && label.iter().all(|(locale, text)| {
@@ -481,7 +526,7 @@ fn label(label: &AdminLabel) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-')
                 && !text.trim().is_empty()
-                && text.len() <= MAX_ADMIN_LABEL_BYTES
+                && text.len() <= max_bytes
                 && !text.chars().any(char::is_control)
         })
 }
@@ -666,21 +711,30 @@ impl PluginAdmin {
     /// without a rows block reads nothing and takes no filters: the link
     /// binds no input.
     fn opens_admin_page(&self, from: &str, action: &UiAction, target: &str) -> bool {
-        let Some(target) = self.page(target).filter(|page| page.id != from) else {
-            return false;
-        };
-        let filters = target
-            .document
-            .rows()
-            .map_or_else(Vec::new, |_| target.document.filter_inputs());
         action.form.is_empty()
             && action.confirm.is_none()
             && action.command.is_none()
             && action.continuation.is_none()
-            && action
-                .input
-                .keys()
-                .all(|name| filters.iter().any(|input| &input.id == name))
+            && self.accepts_page_filters(from, target, &action.input)
+    }
+
+    fn accepts_page_filters(
+        &self,
+        from: &str,
+        target: &str,
+        input: &BTreeMap<String, String>,
+    ) -> bool {
+        self.page(target)
+            .filter(|page| page.id != from)
+            .is_some_and(|page| {
+                let filters = page
+                    .document
+                    .rows()
+                    .map_or_else(Vec::new, |_| page.document.filter_inputs());
+                input
+                    .keys()
+                    .all(|name| filters.iter().any(|filter| &filter.id == name))
+            })
     }
 
     /// Everything the manifest alone decides:
@@ -698,6 +752,9 @@ impl PluginAdmin {
     ///   (no `pluginId`, `form`, `confirm`, `command` or `continuation`, each
     ///   input name one of that page's filter inputs, so no input to a page
     ///   without a rows block), a detail action calls an admin operation;
+    ///   a command can declare a same-plugin staff-page continuation whose
+    ///   bindings target that page's filters. Form presentations group declared
+    ///   inputs and label declared form submissions;
     ///   `list` has one rows block, `detail`/`form` none, `dashboard` 1..=12
     ///   widgets reading admin `query` operations and no rows;
     /// - a protected media block reads through an admin operation that requires
@@ -790,7 +847,11 @@ impl PluginAdmin {
                         && (n.pages.is_empty() || n.pages.iter().any(|p| p.page == n.page))
                         && unique(n.pages.iter().map(|p| p.page.as_str()))
                         && n.pages.iter().all(|p| {
-                            if !label(&p.label) || self.page(&p.page).is_none() {
+                            if !label(&p.label)
+                                || self.page(&p.page).is_none()
+                                || (p.page == n.page
+                                    && p.placement == AdminNavigationPlacement::DrillDown)
+                            {
                                 return false;
                             }
                             let mut seen = BTreeSet::from([p.page.as_str()]);
@@ -829,6 +890,14 @@ impl PluginAdmin {
         for page in &self.pages {
             ensure(segment(&page.id), "invalid page id")?;
             ensure(
+                page.form_presentation.valid_for(page),
+                "invalid admin form presentation",
+            )?;
+            ensure(
+                page.row_navigation.valid_for(page, self),
+                "invalid admin row navigation",
+            )?;
+            ensure(
                 permission(&page.permission),
                 "page permission must be declared",
             )?;
@@ -844,6 +913,27 @@ impl PluginAdmin {
                 ensure(
                     admin_ops.contains(&detail.operation),
                     "page detail must call an admin operation",
+                )?;
+            }
+            if page.detail_locale {
+                ensure(
+                    page.detail.as_ref().is_some_and(|detail| {
+                        !detail.input.contains_key("locale")
+                            && manifest.operation(&detail.operation).is_some_and(|op| {
+                                op.input_schema
+                                    .pointer("/properties/locale/type")
+                                    .is_some_and(|kind| {
+                                        kind == "string"
+                                            || kind.as_array().is_some_and(|types| {
+                                                types.iter().any(|kind| kind == "string")
+                                                    && types.iter().all(|kind| {
+                                                        kind == "string" || kind == "null"
+                                                    })
+                                            })
+                                    })
+                            })
+                    }),
+                    "detail locale requires a locale string in its operation schema and no row binding",
                 )?;
             }
             // Only the page document opens pages; the detail calls operations.
@@ -868,6 +958,19 @@ impl PluginAdmin {
                         _ => false,
                     }),
                     "page actions call admin operations or open another admin page with its filters",
+                )?;
+                ensure(
+                    document.actions.iter().all(|a| a.continuation.as_ref().is_none_or(|next| {
+                        opens_pages
+                            && next.plugin_id.is_none()
+                            && next.action_id.is_none()
+                            && next.run.is_none()
+                            && matches!(&a.target, UiActionTarget::Operation { operation }
+                                if self.operation(operation).is_some_and(|op| op.mode == OperationMode::Command))
+                            && self.navigation.iter().any(|entry| entry.contains_page(&next.page))
+                            && self.accepts_page_filters(&page.id, &next.page, &next.input)
+                    })),
+                    "admin continuations from commands open a declared staff page with its filters",
                 )?;
                 ensure(
                     document

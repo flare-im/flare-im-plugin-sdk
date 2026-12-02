@@ -25,6 +25,10 @@ pub struct UiContribution {
     )]
     #[schemars(extend("default" = DEFAULT_UI_ORDER))]
     pub order: i32,
+    /// composer-action only: position on the first screen of the default panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub first_screen_rank: Option<u16>,
     /// message-content only: JSON pointer into the card payload whose value
     /// (string or integer) is the plugin entity id, e.g. `/pollId`. Core binds
     /// `(tenant, pluginId, entity)` to the message when it is stored, which is

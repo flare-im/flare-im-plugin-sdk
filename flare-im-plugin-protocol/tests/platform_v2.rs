@@ -843,6 +843,23 @@ fn account_entries_hold_one_page_action_and_an_optional_query_summary() {
     assert!(parse(&manifest).is_err());
 }
 
+#[test]
+fn first_screen_rank_is_positive_and_reserved_for_composer_actions() {
+    let mut manifest = platform_manifest();
+    manifest["clientExtensions"]["contributions"][1]["firstScreenRank"] = json!(30);
+    let parsed = parse(&manifest).unwrap();
+    let action = parsed.contribution("example.poll.create").unwrap();
+    assert_eq!(action.first_screen_rank, Some(30));
+    assert_eq!(action.upgrade_placeholder(None).first_screen_rank, Some(30));
+
+    manifest["clientExtensions"]["contributions"][1]["firstScreenRank"] = json!(0);
+    assert!(parse(&manifest).is_err());
+
+    let mut entry = account_entry();
+    entry["firstScreenRank"] = json!(30);
+    assert!(parse(&with_entry(entry)).is_err());
+}
+
 // ---- composer entry availability ----
 
 #[test]
@@ -1023,6 +1040,189 @@ fn admin_documents_cannot_claim_authenticated_client_command_observation() {
             parse(&value).is_err(),
             "admin hosts have no authenticated client journal"
         );
+    }
+}
+
+#[test]
+fn admin_continuations_only_link_from_commands_to_declared_staff_pages() {
+    let mut raw = admin_manifest();
+    raw["admin"]["navigation"][0]["pages"] = json!([
+        {"page":"polls", "label":{"en-US":"Polls"}, "placement":"tab"},
+        {"page":"overview", "label":{"en-US":"Overview"}, "placement":"drillDown", "parentPage":"polls"}
+    ]);
+    raw["admin"]["pages"][0]["document"]["actions"][0]["continuation"] = json!({"page":"overview"});
+    assert!(parse(&raw).is_ok());
+    for forbidden in [
+        json!({"page":"overview", "input":{"notAFilter":"/id"}}),
+        json!({"page":"overview", "pluginId":"example.other"}),
+        json!({"page":"overview", "actionId":"write"}),
+        json!({"page":"overview", "run":"write"}),
+        json!({"page":"polls"}),
+        json!({"page":"absent"}),
+    ] {
+        let mut rejected = raw.clone();
+        rejected["admin"]["pages"][0]["document"]["actions"][0]["continuation"] = forbidden;
+        assert!(parse(&rejected).is_err(), "{rejected}");
+    }
+    let mut query = raw.clone();
+    query["admin"]["pages"][0]["document"]["actions"][0]["target"]["operation"] =
+        json!("example.poll.list");
+    assert!(parse(&query).is_err());
+    let mut landing = raw;
+    landing["admin"]["navigation"][0]["pages"][0]["placement"] = json!("drillDown");
+    assert!(parse(&landing).is_err());
+}
+
+#[test]
+fn admin_form_presentation_cannot_invent_actions_or_group_undeclared_inputs() {
+    let mut raw = admin_manifest();
+    let page = &mut raw["admin"]["pages"][0];
+    page["document"]["inputs"] = json!([{"id":"note", "kind":"text", "label":"Note"}]);
+    page["document"]["actions"][0]["form"] = json!(["note"]);
+    page["formPresentation"] = json!({
+        "submitLabels":{"remove":{"en-US":"Confirm removal"}},
+        "sections":[{"id":"review","title":{"en-US":"Review"},"fields":["note"]}],
+    });
+    assert!(parse(&raw).is_ok());
+    for (path, value) in [
+        ("/submitLabels", json!({"missing":{"en-US":"Confirm"}})),
+        ("/sections/0/fields", json!(["unrelated"])),
+        ("/sections/0/fields", json!(["note", "note"])),
+    ] {
+        let mut rejected = raw.clone();
+        *rejected["admin"]["pages"][0]["formPresentation"]
+            .pointer_mut(path)
+            .unwrap() = value;
+        assert!(parse(&rejected).is_err(), "{rejected}");
+    }
+}
+
+#[test]
+fn inline_form_integer_bounds_only_reference_the_same_text_form() {
+    let mut raw = admin_manifest();
+    let page = &mut raw["admin"]["pages"][0];
+    page["kind"] = json!("form");
+    page["document"] = json!({
+        "title":"Values",
+        "inputs":[
+            {"id":"total","kind":"text","label":"Total"},
+            {"id":"part","kind":"text","label":"Part"}
+        ],
+        "actions":[{"id":"remove","label":"Submit","form":["total","part"],
+                    "target":{"kind":"operation","operation":"example.poll.remove"}}]
+    });
+    page["formPresentation"] = json!({
+        "positiveIntegerFields": {
+            "total":{"maximum":"1000000000000000000000000","invalid":{"en-US":"Positive whole number"}},
+            "part":{"maximum":"1000000000000000000000000","invalid":{"en-US":"Positive whole number"},
+                    "notAbove":{"field":"total","message":{"en-US":"Part exceeds the total"}}}
+        }
+    });
+    assert!(parse(&raw).is_ok());
+    let mut wrong_reference = raw.clone();
+    wrong_reference["admin"]["pages"][0]["formPresentation"]["refreshReferences"] =
+        json!({"part": ["INVALIDATED"]});
+    assert!(parse(&wrong_reference).is_err());
+    for (path, value) in [
+        ("/kind", json!("detail")),
+        ("/document/inputs/1/kind", json!("number")),
+        ("/document/actions/0/form", json!(["total"])),
+        (
+            "/formPresentation/positiveIntegerFields/total/maximum",
+            json!("01"),
+        ),
+        (
+            "/formPresentation/positiveIntegerFields/total/maximum",
+            json!("0"),
+        ),
+        (
+            "/formPresentation/positiveIntegerFields/part/notAbove/field",
+            json!("unrelated"),
+        ),
+        (
+            "/formPresentation/positiveIntegerFields/part/notAbove/field",
+            json!("part"),
+        ),
+        (
+            "/formPresentation/positiveIntegerFields/part/notAbove/message",
+            json!({}),
+        ),
+    ] {
+        let mut rejected = raw.clone();
+        *rejected["admin"]["pages"][0].pointer_mut(path).unwrap() = value;
+        assert!(parse(&rejected).is_err(), "{path}");
+    }
+}
+
+#[test]
+fn nested_row_navigation_requires_declared_filters_and_a_destination_row_command() {
+    let mut raw = admin_manifest();
+    let child = json!({
+        "id":"records","kind":"list","permission":"read",
+        "document":{
+            "title":"Records",
+            "inputs":[
+                {"id":"owner","kind":"text","label":"Owner","required":true},
+                {"id":"status","kind":"text","label":"Status"},
+                {"id":"note","kind":"text","label":"Note"}
+            ],
+            "blocks":[{"kind":"rows","source":"example.poll.list","path":"/items","keyPath":"/pollId",
+                       "columns":[{"label":"Title","path":"/question"}],
+                       "filters":["owner","status"],"actions":["remove"]}],
+            "actions":[{"id":"remove","label":"Remove","form":["note"],
+                        "target":{"kind":"operation","operation":"example.poll.remove"}}]
+        }
+    });
+    let pages = raw["admin"]["pages"].as_array_mut().unwrap();
+    pages.push(child);
+    let parent = &mut pages[0];
+    parent["document"]["inputs"] = json!([{"id":"status","kind":"text","label":"Status"}]);
+    parent["document"]["blocks"][0]["actions"] = json!(["expand", "pick"]);
+    parent["document"]["actions"] = json!([
+        {"id":"expand","label":"Expand","input":{"owner":"/pollId"},"target":{"kind":"page","page":"records"}},
+        {"id":"pick","label":"Pick","input":{"owner":"/pollId"},"target":{"kind":"page","page":"records"}}
+    ]);
+    parent["rowNavigation"] = json!({
+        "expansion":{"link":"expand","inheritFilters":["status"]},
+        "picker":{"link":"pick","action":"remove","label":{"en-US":"Record"},"subjectFilter":"owner"}
+    });
+    assert!(parse(&raw).is_ok());
+    for (path, value) in [
+        (
+            "/pages/0/rowNavigation/expansion/inheritFilters",
+            json!(["unknown"]),
+        ),
+        (
+            "/pages/0/rowNavigation/expansion/inheritFilters",
+            json!(["status", "status"]),
+        ),
+        ("/pages/0/rowNavigation/picker/link", json!("expand")),
+        ("/pages/0/rowNavigation/picker/action", json!("unknown")),
+        (
+            "/pages/0/rowNavigation/picker/subjectFilter",
+            json!("status"),
+        ),
+        ("/pages/0/document/blocks/0/actions", json!(["pick"])),
+        ("/pages/0/document/actions/0/input", json!({})),
+        ("/pages/2/document/inputs/1/kind", json!("number")),
+        (
+            "/pages/2/document/actions/0/target/operation",
+            json!("example.poll.list"),
+        ),
+        ("/pages/2/document/blocks/0/actions", json!([])),
+        (
+            "/pages/2/rowNavigation",
+            json!({"expansion":{"link":"remove"}}),
+        ),
+    ] {
+        let mut invalid = raw.clone();
+        let key = format!("/admin{path}");
+        if let Some(field) = invalid.pointer_mut(&key) {
+            *field = value;
+        } else {
+            invalid["admin"]["pages"][2]["rowNavigation"] = value;
+        }
+        assert!(parse(&invalid).is_err(), "{path}");
     }
 }
 

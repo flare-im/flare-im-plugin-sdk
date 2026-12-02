@@ -138,16 +138,24 @@ pub struct UiPageTransition {
     pub run: Option<String>,
 }
 impl UiPageTransition {
-    pub fn resolve(&self, data: &Value) -> Result<Option<Value>> {
+    /// Apply the transition's condition and bind only its declared parameters.
+    pub fn resolve_payload(&self, data: &Value) -> Result<Option<Value>> {
         self.validate()?;
         if self.when.as_ref().is_some_and(|c| !c.matches(data, "")) {
             return Ok(None);
         }
+        bind_inputs(&self.input, data).map(Some)
+    }
+
+    pub fn resolve(&self, data: &Value) -> Result<Option<Value>> {
+        let Some(payload) = self.resolve_payload(data)? else {
+            return Ok(None);
+        };
         let mut target = serde_json::json!({"kind":"page","page":self.page});
         if let Some(id) = &self.plugin_id {
             target["pluginId"] = Value::from(id.clone());
         }
-        let mut next = serde_json::json!({"kind":"host","target":target,"payload":bind_inputs(&self.input,data)?});
+        let mut next = serde_json::json!({"kind":"host","target":target,"payload":payload});
         if let Some(run) = &self.run {
             next["run"] = Value::from(run.clone());
         }

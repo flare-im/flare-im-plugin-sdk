@@ -344,6 +344,11 @@ fn placeholder(raw: &Map<String, Value>, kind: UiContributionKind) -> Option<UiC
             .and_then(Value::as_i64)
             .and_then(|order| i32::try_from(order).ok())
             .unwrap_or(DEFAULT_UI_ORDER),
+        first_screen_rank: raw
+            .get("firstScreenRank")
+            .and_then(Value::as_u64)
+            .and_then(|rank| u16::try_from(rank).ok())
+            .filter(|rank| *rank > 0 && kind == UiContributionKind::ComposerAction),
         entity_path: None,
         forwardable: false,
         audience: None,

@@ -705,6 +705,7 @@ impl UiContribution {
             required_permissions: self.required_permissions.clone(),
             icon: self.icon.clone(),
             order: self.order,
+            first_screen_rank: self.first_screen_rank,
             entity_path: self.entity_path.clone(),
             forwardable: self.forwardable,
             audience: self.audience.clone(),
