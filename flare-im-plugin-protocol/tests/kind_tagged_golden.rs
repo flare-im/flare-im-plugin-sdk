@@ -422,7 +422,12 @@ fn shown<T: Serialize>(result: Result<T, serde_json::Error>) -> String {
 
 /// What reading `input` as a `T` yields through each of [`FORMS`].
 fn outcomes<T: DeserializeOwned + Serialize>(input: &str) -> Vec<String> {
-    let value = serde_json::from_str::<Value>(input);
+    let value = serde_json::from_str::<Value>(input).map(|mut value| {
+        // The CLI enables preserve_order for the workspace. Give the Value forms
+        // the same input order with and without that feature.
+        value.sort_all_objects();
+        value
+    });
     let from_value = |read: &dyn Fn(Value) -> String| match &value {
         Ok(value) => read(value.clone()),
         Err(error) => format!("not JSON: {error}"),
@@ -491,8 +496,9 @@ fn actual() -> Value {
 
 #[test]
 fn kind_tagged_enums_read_every_input_as_recorded() {
-    let actual = actual();
+    let mut actual = actual();
     if std::env::var_os("FLARE_WRITE_GOLDEN").is_some() {
+        actual.sort_all_objects();
         let text = serde_json::to_string_pretty(&actual).unwrap() + "\n";
         std::fs::write(FIXTURE, text).unwrap();
         return;
