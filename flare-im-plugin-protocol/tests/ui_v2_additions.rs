@@ -1043,10 +1043,9 @@ fn manifests_without_the_additions_parse_and_serialize_as_before() {
         "u1",
     );
     let json = serde_json::to_value(&view).unwrap();
-    assert_eq!(
-        json.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["actions", "available", "fields", "title"]
-    );
+    let mut keys = json.as_object().unwrap().keys().collect::<Vec<_>>();
+    keys.sort_unstable();
+    assert_eq!(keys, ["actions", "available", "fields", "title"]);
 }
 
 #[test]
