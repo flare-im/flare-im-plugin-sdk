@@ -81,11 +81,7 @@ enum Command {
         #[arg(long, env = "FLARE_PLUGIN_TOKEN", hide_env_values = true)]
         token: String,
         /// Where Core reaches the local process
-        #[arg(
-            long,
-            env = "FLARE_PLUGIN_GRPC_AUTHORITY",
-            default_value = "http://127.0.0.1:7900"
-        )]
+        #[arg(long, default_value = "http://127.0.0.1:7900")]
         process: String,
         /// Must start with `dev-`; defaults to `dev-<pluginId>`. The process serves under this id
         #[arg(long)]

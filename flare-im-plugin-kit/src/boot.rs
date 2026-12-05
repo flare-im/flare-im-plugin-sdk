@@ -1,10 +1,10 @@
 //! Runtime host wiring: verified manifest and application state from the operator
-//! environment, the release check, bounded serving and background workers.
+//! settings, the release check, bounded serving and background workers.
 use flare_grpc_proto::capability::{
     extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_host::PluginRuntimeHost;
+use flare_im_plugin_host::{HostSettings, PluginRuntimeHost};
 use serde_json::Value;
 use std::{collections::BTreeSet, future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -18,17 +18,18 @@ pub struct Release {
     pub operations: &'static [&'static str],
 }
 
-/// The deployment's runtime host from the documented `FLARE_PLUGIN_*`
-/// environment (signed manifest, publisher trust, deployment, call keys,
-/// platform key, application state database and the optional runtime credential).
+/// The deployment's runtime host from its [`HostSettings`] (signed manifest, publisher trust,
+/// deployment, call keys, application state database and the optional runtime credential).
 /// Application configurations are checked with `validate` before they are accepted.
-pub async fn runtime_from_env(
+pub async fn runtime(
+    settings: &HostSettings,
     release: Release,
     validate: fn(&Value) -> Result<(), &'static str>,
 ) -> Result<PluginRuntimeHost, Box<dyn std::error::Error>> {
-    let runtime = PluginRuntimeHost::from_env(Arc::new(move |value| {
-        validate(value).map_err(tonic::Status::invalid_argument)
-    }))
+    let runtime = PluginRuntimeHost::from_settings(
+        settings,
+        Arc::new(move |value| validate(value).map_err(tonic::Status::invalid_argument)),
+    )
     .await?;
     ensure_release(&runtime, release)?;
     Ok(runtime)
@@ -101,14 +102,4 @@ where
             }
         }
     })
-}
-
-/// A listen address from `variable`, or `default` when unset.
-pub fn listen_from_env(
-    variable: &str,
-    default: &str,
-) -> Result<SocketAddr, Box<dyn std::error::Error>> {
-    Ok(std::env::var(variable)
-        .unwrap_or_else(|_| default.into())
-        .parse()?)
 }

@@ -45,17 +45,14 @@ pub struct S3ObjectStaging {
 }
 
 impl S3ObjectStaging {
-    pub fn from_env(prefix: &str) -> Result<Self, StagingError> {
-        let get = |key: &str| {
-            std::env::var(format!("{prefix}_{key}")).map_err(|_| StagingError::Unavailable)
-        };
+    pub fn from_settings(settings: &crate::config::StagingSettings) -> Result<Self, StagingError> {
         Self::new(
-            get("BUCKET")?,
-            &get("ENDPOINT")?,
-            &get("PUBLIC_ENDPOINT")?,
-            std::env::var(format!("{prefix}_REGION")).unwrap_or_else(|_| "us-east-1".into()),
-            get("ACCESS_KEY")?,
-            get("SECRET_KEY")?,
+            settings.bucket.clone(),
+            &settings.endpoint,
+            &settings.public_endpoint,
+            settings.region.clone(),
+            settings.access_key.expose().to_owned(),
+            settings.secret_key.expose().to_owned(),
         )
     }
 

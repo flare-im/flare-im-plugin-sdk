@@ -9,6 +9,7 @@ flare-grpc-proto = { path = "../flare-im-protocol-grpc" }
 flare-im-plugin-host = { path = "../flare-im-plugin-runtime/flare-im-plugin-host" }
 flare-im-plugin-kit = { path = "../flare-im-plugin-sdk/flare-im-plugin-kit" }
 prost-types = "0.14"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tonic = "0.14"

@@ -46,12 +46,14 @@ impl Directory for HostDirectory {
     }
 }
 
-/// `FLARE_PLUGIN_HOST_BRIDGE_URL`: the bridge client, or `None` when unset.
-pub async fn bridge_from_env() -> Result<Option<HostResourceClient>, Box<dyn std::error::Error>> {
-    match std::env::var("FLARE_PLUGIN_HOST_BRIDGE_URL") {
-        Ok(url) => Ok(Some(HostResourceClient::connect(&url).await?)),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(_) => Err("invalid FLARE_PLUGIN_HOST_BRIDGE_URL".into()),
+/// The bridge client for [`HostSettings::bridge_url`](crate::config::HostSettings), or `None`
+/// when the deployment has no bridge.
+pub async fn bridge(
+    settings: &crate::config::HostSettings,
+) -> Result<Option<HostResourceClient>, Box<dyn std::error::Error>> {
+    match &settings.bridge_url {
+        Some(url) => Ok(Some(HostResourceClient::connect(url).await?)),
+        None => Ok(None),
     }
 }
 

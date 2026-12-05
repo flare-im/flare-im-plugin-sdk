@@ -4,7 +4,9 @@
 //! version its binary was built for ([`Migrations::check`]). The owner applies
 //! the missing steps in one transaction, serialized across processes by an
 //! advisory lock, and grants the runtime role its least privileges.
+use crate::config::{MigratorSection, PluginProduct};
 use crate::{KitError, database::valid_identifier};
+use flare_im_server_runtime::config::{Flow, handle_config_flags};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -162,46 +164,47 @@ impl Migrations {
     }
 }
 
-/// The schema owner's pool from `url_variable`: one connection, never the
-/// service's own database identity.
-pub async fn owner_pool(url_variable: &str) -> Result<PgPool, crate::boot::BoxError> {
-    let url =
-        std::env::var(url_variable).map_err(|_| "independent schema owner identity required")?;
+/// The schema owner's pool: one connection, never the service's own database identity.
+pub async fn owner_pool(url: &str) -> Result<PgPool, crate::boot::BoxError> {
     Ok(sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(std::time::Duration::from_secs(5))
-        .connect(&url)
+        .connect(url)
         .await
         .map_err(|_| "migration database unavailable")?)
 }
 
 /// `<command> apply [RUNTIME_ROLE]`: apply the reviewed schema steps with the
-/// schema owner identity in `url_variable`, then grant RUNTIME_ROLE (an
+/// schema owner identity of `services.migrator`, then grant RUNTIME_ROLE (an
 /// existing login used by this plugin alone) its least privileges.
 /// Repeatable; never downgrades. Prints the receipt last.
-pub async fn run_cli(
+pub async fn run_cli<P: PluginProduct>(
     command: &str,
-    url_variable: &str,
     migrations: Migrations,
 ) -> Result<(), crate::boot::BoxError> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let role = match args.as_slice() {
+    let (tree, rest) = crate::config::load::<P>()?;
+    let owner: MigratorSection<P> = tree.service()?;
+    if handle_config_flags(&tree) == Flow::Exit {
+        return Ok(());
+    }
+    let role = match &rest[1.min(rest.len())..] {
         [verb] if verb == "apply" => None,
         [verb, role] if verb == "apply" => Some(role.as_str()),
         _ => {
             println!(
                 "{command} apply [RUNTIME_ROLE]\n\
                  Applies schema {} up to version {} with the schema owner identity in\n\
-                 {url_variable}, then grants RUNTIME_ROLE (an existing\n\
-                 login used by this plugin alone) its least privileges. Repeatable;\n\
-                 never downgrades.",
+                 services.migrator.database_url (default {}_MIGRATOR_DATABASE_URL), then\n\
+                 grants RUNTIME_ROLE (an existing login used by this plugin alone) its least\n\
+                 privileges. Repeatable; never downgrades.",
                 migrations.schema(),
-                migrations.current()
+                migrations.current(),
+                P::PRODUCT.env_prefix,
             );
             return Ok(());
         }
     };
-    let owner = owner_pool(url_variable).await?;
+    let owner = owner_pool(owner.database_url.expose()).await?;
     let receipt =
         tokio::time::timeout(std::time::Duration::from_secs(60), migrations.apply(&owner))
             .await

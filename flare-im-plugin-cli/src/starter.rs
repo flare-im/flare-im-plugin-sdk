@@ -231,6 +231,7 @@ pub fn project(
     if meta {
         operations.push("FACTS");
     }
+    let product = id.replace(['.', '-'], "_");
     let service = include_str!("../templates/starter/main.rs.tmpl")
         .replace("{{delegate_module}}", if read_from.is_some() { "mod delegation;\n" } else { "" })
         .replace("{{config_keys}}", if read_from.is_some() { "\"message\" | \"useServiceMessage\"" } else { "\"message\"" })
@@ -238,8 +239,12 @@ pub fn project(
             "    if config.get(\"useServiceMessage\").is_some_and(|v| !v.is_boolean()) {\n        return Err(\"useServiceMessage must be a boolean\");\n    }\n"
         } else { "" })
         .replace("{{user_read}}", if read_from.is_some() {
-            "delegation::message(&self.0, &user).await?"
+            "delegation::message(&self.0, self.1.as_ref(), &user).await?"
         } else { "configured_message(&user.configuration)" })
+        .replace("{{bridge_field}}", if read_from.is_some() { ", Option<flare_im_plugin_host::resource::HostResourceClient>" } else { "" })
+        .replace("{{bridge_arg}}", if read_from.is_some() { ", flare_im_plugin_kit::membership::bridge(&host).await?" } else { "" })
+        .replace("{{product}}", &product)
+        .replace("{{prefix}}", &format!("FLARE_PLUGIN_{}", product.to_ascii_uppercase()))
         .replace("{{default}}", title)
         .replace(
             "{{staff_const}}",
@@ -265,7 +270,7 @@ pub fn project(
         .replace("{{operations}}", &operations.join(", "))
         .replace("{{id}}", id);
     let service_example = match read_from {
-        Some(target) => format!("本插件的 `src/delegation.rs` 通过 Core 资源桥委托调用 `{target}.facts`。应用配置 `useServiceMessage` 默认为 false，读取本地公告。设为 true 时，须先在同一应用启用并发布目标服务功能，并给本插件部署配置 `FLARE_PLUGIN_HOST_BRIDGE_URL`、运行时签名凭据及配套的 Core 验签公钥。打开 App 页即可读取元服务的文字。目标不可用或缺少授权时返回查询错误。"),
+        Some(target) => format!("本插件的 `src/delegation.rs` 通过 Core 资源桥委托调用 `{target}.facts`。应用配置 `useServiceMessage` 默认为 false，读取本地公告。设为 true 时，须先在同一应用启用并发布目标服务功能，并给本插件部署配置 `product.bridge_url`、运行时签名凭据及配套的 Core 验签公钥。打开 App 页即可读取元服务的文字。目标不可用或缺少授权时返回查询错误。"),
         None if meta => "本元服务通过 `verify_service_call` 验证委托，向获准的调用方提供 `{{id}}.facts`，返回本应用的 `message`。".to_owned(),
         None => "要生成附带跨插件委托示例的项目，在 new plugin 命令中加入 `--read-from example.directory`。".to_owned(),
     };
@@ -281,6 +286,10 @@ pub fn project(
             "README.md".into(),
             include_str!("../templates/starter/README.md.tmpl")
                 .replace("{{service_example}}", &service_example)
+                .replace(
+                    "{{prefix}}",
+                    &format!("FLARE_PLUGIN_{}", product.to_ascii_uppercase()),
+                )
                 .replace("{{id}}", id)
                 .replace("{{title}}", title),
         ),

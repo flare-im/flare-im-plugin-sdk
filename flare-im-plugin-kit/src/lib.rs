@@ -4,7 +4,8 @@
 //! server skeleton. A plugin keeps its domain, use cases and repositories; the
 //! kit provides the rest, built on `flare-im-plugin-host`:
 //!
-//! - [`boot`]: runtime host from the operator environment, the release check
+//! - [`config`]: the plugin's configuration tree (deployment identity and its own section);
+//! - [`boot`]: runtime host from the deployment settings, the release check
 //!   against the signed manifest, bounded serving and background workers;
 //! - [`database`]: the pool bound to the plugin's schema with statement and
 //!   lock timeouts, and the database clock;
@@ -29,15 +30,16 @@
 pub mod boot;
 pub mod caller;
 pub mod commands;
+pub mod config;
 pub mod database;
 pub mod dispatch;
 pub mod entity_state;
 pub mod error;
 pub mod events;
 pub mod membership;
+pub mod migration;
 #[cfg(feature = "object-staging")]
 pub mod object_staging;
-pub mod migration;
 pub mod outbox;
 pub mod process;
 

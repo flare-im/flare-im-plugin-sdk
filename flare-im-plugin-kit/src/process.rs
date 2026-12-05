@@ -5,7 +5,9 @@
 //! started [`PluginProcess`], adds its own jobs and serves its service.
 use crate::{
     boot::{self, BoxError, Release},
-    commands, database,
+    commands,
+    config::{self, HostSettings, PluginProduct, PluginSection},
+    database,
     entity_state::{self, RuntimeStatePublication, StatePublication, StatePublisher},
     events::{EventsConfig, NatsEventSink},
     membership::{self, Directory, HostDirectory, Unavailable},
@@ -14,25 +16,24 @@ use crate::{
 };
 use flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginService;
 use flare_im_plugin_host::PluginRuntimeHost;
+use flare_im_server_runtime::config::{Flow, handle_config_flags};
 use serde_json::Value;
 use sqlx::PgPool;
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::task::JoinHandle;
 
 /// Commands and delivered events are kept a week.
 pub const RETENTION_MS: i64 = 7 * 86_400_000;
 
-/// What one plugin binary is: its release, configuration check, schema,
-/// environment prefix (`<PREFIX>_DATABASE_URL`, `<PREFIX>_EVENTS_*`,
-/// `<PREFIX>_LISTEN`), default listen address and event topology.
+/// What one plugin binary is: its release, configuration check, schema and event topology.
+/// Where it listens and which database and broker it uses come from its configuration
+/// ([`PluginSection`]).
 pub struct PluginSpec {
     /// Short name in logs: `poll`.
     pub name: &'static str,
     pub release: Release,
     pub validate: fn(&Value) -> Result<(), &'static str>,
     pub schema: &'static str,
-    pub env_prefix: &'static str,
-    pub default_listen: &'static str,
     pub event_stream: &'static str,
     pub event_subject_prefix: &'static str,
     pub event_source: &'static str,
@@ -52,8 +53,7 @@ pub struct PluginProcess {
     /// Writes outbox events only when a sink delivers them.
     pub outbox: Outbox,
     name: &'static str,
-    env_prefix: &'static str,
-    default_listen: &'static str,
+    listen: SocketAddr,
     event_source: &'static str,
     publisher: Option<Arc<dyn StatePublisher>>,
     sink: Option<Arc<NatsEventSink>>,
@@ -61,8 +61,27 @@ pub struct PluginProcess {
 }
 
 impl PluginProcess {
-    pub async fn start(
+    /// Load `P`'s configuration and start the process; `None` when `--check-config` or
+    /// `--print-config` asked only for the configuration.
+    pub async fn load<P: PluginProduct>(
         spec: PluginSpec,
+        migrations: &Migrations,
+    ) -> Result<Option<Self>, Box<dyn std::error::Error>> {
+        let (tree, _) = config::load::<P>()?;
+        let host: HostSettings = tree.product()?;
+        let section: PluginSection<P> = tree.service()?;
+        if handle_config_flags(&tree) == Flow::Exit {
+            return Ok(None);
+        }
+        Self::start(spec, &host, &section, migrations)
+            .await
+            .map(Some)
+    }
+
+    pub async fn start<P: PluginProduct>(
+        spec: PluginSpec,
+        host: &HostSettings,
+        section: &PluginSection<P>,
         migrations: &Migrations,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let PluginSpec {
@@ -70,21 +89,19 @@ impl PluginProcess {
             release,
             validate,
             schema,
-            env_prefix,
-            default_listen,
             event_stream,
             event_subject_prefix,
             event_source,
             event_kinds,
         } = spec;
-        let runtime = boot::runtime_from_env(release, validate).await?;
+        let runtime = boot::runtime(host, release, validate).await?;
         let pool = database::connect(
-            &std::env::var(format!("{env_prefix}_DATABASE_URL"))?,
+            section.database_url.expose(),
             database::PoolSettings::new(schema),
         )
         .await?;
         migrations.check(&pool).await?;
-        let bridge = membership::bridge_from_env().await?;
+        let bridge = membership::bridge(host).await?;
         let directory: Arc<dyn Directory> = match &bridge {
             Some(client) => Arc::new(HostDirectory(client.clone())),
             None => {
@@ -98,8 +115,8 @@ impl PluginProcess {
                 "{name} runtime credential or bridge not configured; background and console changes stay unpublished"
             );
         }
-        let events = EventsConfig::from_env(
-            &format!("{env_prefix}_EVENTS"),
+        let events = EventsConfig::from_settings(
+            section.events.as_ref(),
             event_stream,
             event_subject_prefix,
             event_source,
@@ -131,8 +148,7 @@ impl PluginProcess {
             publication,
             outbox,
             name,
-            env_prefix,
-            default_listen,
+            listen: section.listen(),
             event_source,
             publisher,
             sink,
@@ -197,9 +213,7 @@ impl PluginProcess {
                 }
             });
         }
-        let listen =
-            boot::listen_from_env(&format!("{}_LISTEN", self.env_prefix), self.default_listen)?;
-        let result = boot::serve(self.runtime.clone(), listen, service).await;
+        let result = boot::serve(self.runtime.clone(), self.listen, service).await;
         for worker in self.workers {
             worker.abort();
         }

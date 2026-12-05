@@ -42,25 +42,26 @@ impl EventsConfig {
             kinds,
         })
     }
-    /// `<PREFIX>_NATS_URL` (absent: events off) and `<PREFIX>_REPLICAS`
-    /// (default 1).
-    pub fn from_env(
-        prefix: &str,
+    /// The plugin's `events` settings; `None` (events off) when it has none.
+    pub fn from_settings(
+        settings: Option<&crate::config::EventsSettings>,
         stream: &'static str,
         subject_prefix: &'static str,
         source: &'static str,
         kinds: &'static [&'static str],
     ) -> Result<Option<Self>, &'static str> {
-        let url = match std::env::var(format!("{prefix}_NATS_URL")) {
-            Ok(url) => url,
-            Err(std::env::VarError::NotPresent) => return Ok(None),
-            Err(_) => return Err("invalid plugin event transport URL"),
+        let Some(settings) = settings else {
+            return Ok(None);
         };
-        let replicas = std::env::var(format!("{prefix}_REPLICAS"))
-            .unwrap_or_else(|_| "1".into())
-            .parse()
-            .map_err(|_| "invalid plugin event replica count")?;
-        Self::new(url, replicas, stream, subject_prefix, source, kinds).map(Some)
+        Self::new(
+            settings.nats_url.expose().to_owned(),
+            settings.replicas,
+            stream,
+            subject_prefix,
+            source,
+            kinds,
+        )
+        .map(Some)
     }
     pub fn source(&self) -> &'static str {
         self.source

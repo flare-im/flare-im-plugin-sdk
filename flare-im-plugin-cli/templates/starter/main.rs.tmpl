@@ -1,13 +1,39 @@
-use flare_grpc_proto::capability::{extension_plugin_server::ExtensionPlugin, GenericRequest, GenericResponse};
+use flare_grpc_proto::capability::{extension_plugin_service_server::ExtensionPluginService, GenericRequest, GenericResponse};
 use flare_im_plugin_host::PluginRuntimeHost;
 use flare_im_plugin_kit::boot::{self, Release};
+use flare_im_plugin_kit::config::{
+    self, HostSettings, PluginProduct,
+    tree::{handle_config_flags, Flow, Product, ServiceEntry, ServiceSection, Validate},
+};
 use serde_json::{json, Value};
 use tonic::{Request, Response, Status};
 
 const ID: &str = "{{id}}";
 const READ: &str = "{{id}}.read";
 {{staff_const}}{{service_const}}{{delegate_module}}
-struct PageService(PluginRuntimeHost);
+/// Configuration product `{{product}}` (`{{prefix}}_CONFIG` files or `{{prefix}}__*` overrides):
+/// `product` is the deployment identity the operator provisions, `services.{{product}}` this service.
+struct Plugin;
+impl PluginProduct for Plugin {
+    const PRODUCT: &'static Product = &Product {
+        name: "{{product}}",
+        env_prefix: "{{prefix}}",
+        services: &[ServiceEntry { key: "{{product}}", discovery_name: "flare-plugin-{{product}}", default_port: 7901 }],
+    };
+    const SERVICE: &'static str = "{{product}}";
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageSection {
+    listen: Option<std::net::SocketAddr>,
+}
+impl ServiceSection for PageSection {
+    const KEY: &'static str = "{{product}}";
+}
+impl Validate for PageSection {}
+
+struct PageService(PluginRuntimeHost{{bridge_field}});
 
 fn validate_config(value: &Value) -> Result<(), &'static str> {
     let config = value.as_object().ok_or("expected a configuration object")?;
@@ -25,7 +51,7 @@ fn configured_message(config: &Value) -> &str {
 }
 
 #[tonic::async_trait]
-impl ExtensionPlugin for PageService {
+impl ExtensionPluginService for PageService {
     async fn call(&self, request: Request<GenericRequest>) -> Result<Response<GenericResponse>, Status> {
         let op = request.get_ref().operation.as_str();
         let request_id = request.get_ref().request_id.clone();
@@ -50,11 +76,17 @@ impl ExtensionPlugin for PageService {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = boot::runtime_from_env(Release {
+    let (tree, _) = config::load::<Plugin>()?;
+    let host: HostSettings = tree.product()?;
+    let section: PageSection = tree.service()?;
+    if handle_config_flags(&tree) == Flow::Exit {
+        return Ok(());
+    }
+    let runtime = boot::runtime(&host, Release {
         plugin_id: ID, version: env!("CARGO_PKG_VERSION"), operations: &[{{operations}}],
     }, validate_config).await?;
-    let listen = std::env::var("FLARE_PLUGIN_LISTEN").unwrap_or_else(|_| "127.0.0.1:7901".into()).parse()?;
-    boot::serve(runtime.clone(), listen, PageService(runtime)).await?;
+    let listen = section.listen.unwrap_or_else(config::default_listen::<Plugin>);
+    boot::serve(runtime.clone(), listen, PageService(runtime{{bridge_arg}})).await?;
     Ok(())
 }
 

@@ -4,7 +4,8 @@
 
 | 模块 | 提供什么 |
 | --- | --- |
-| `boot` | `runtime_from_env`：从运维环境组装 `PluginRuntimeHost`（验签 Manifest、应用状态库、调用公钥、可选运行时凭据），用配置校验函数把关应用配置；`ensure_release` 核对 Manifest 的插件 ID、版本和操作集与二进制一致；`serve` 在同一 listener 上提供运行时控制面和业务服务，SIGINT/SIGTERM 后 30 秒内排空；`spawn_periodic` 跑持有准入的后台任务 |
+| `config` | 插件的配置树（产品 `FLARE_PLUGIN_<ID>`）：`product` 段是运维给的部署身份 `HostSettings`，`services.<id>` 段是插件自己的；`PluginSection`、`MigratorSection`、`EventsSettings`、`StagingSettings` 是可组合的子段。插件不直接读环境变量，规则见工作区 `docs/design/server-config-loading.md` §10 |
+| `boot` | `runtime`：从 `HostSettings` 组装 `PluginRuntimeHost`（验签 Manifest、应用状态库、调用公钥、可选运行时凭据），用配置校验函数把关应用配置；`ensure_release` 核对 Manifest 的插件 ID、版本和操作集与二进制一致；`serve` 在同一 listener 上提供运行时控制面和业务服务，SIGINT/SIGTERM 后 30 秒内排空；`spawn_periodic` 跑持有准入的后台任务 |
 | `database` | 连接池：每个连接设置插件 schema 的 `search_path`、`statement_timeout`（默认 5 s）和 `lock_timeout`（默认 2 s）；`db_now` 用数据库时钟 |
 | `migration` | 按版本号连续的迁移步骤，由 schema owner 在一个事务里执行（advisory lock 串行），不降级；`grant` 给运行角色授最小权限；运行进程只做 `check` |
 | `commands` | 命令幂等表 `plugin_commands`：键为（应用, 操作者, commandId），没有 commandId 时用 Core 的 request id；同请求重放原结果，不同请求报 `COMMAND_CONFLICT`；`forget_entity` 删掉某个实体的旧结果，`prune` 做保留期清理。键空间互不相交：命令部分是 `command:<commandId>`、`request:<requestId>`，或插件自定的 `CommandKey::fixed`（`<scope>:<id>`，如每个投票人每个投票一个键）；操作者部分按 `Actor` 分类，成员是 user id，员工是 `$staff:<id>`，平台和任务是 `$<name>`。用户票据只准入 `[A-Za-z0-9_:-]` 的 user id，所以无论应用怎么给用户取名，都占不到员工和平台的键。新代码用 `CommandKey::of`；`CommandKey::new` 按原样存操作者，不接受 `$` 开头 |
