@@ -35,6 +35,8 @@ pub mod entity_state;
 pub mod error;
 pub mod events;
 pub mod membership;
+#[cfg(feature = "object-staging")]
+pub mod object_staging;
 pub mod migration;
 pub mod outbox;
 pub mod process;
