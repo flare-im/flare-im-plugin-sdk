@@ -254,23 +254,27 @@ fn register(client: &Client, options: &Options) -> Result<String, Failure> {
     }
     let reply: Value = serde_json::from_str(&text)
         .map_err(|error| Failure::Transient(anyhow!("reading the answer: {error}")))?;
-    Ok(summary(&reply["data"], &options.app, &options.process))
+    summary(&reply["data"], &options.app, &options.process).map_err(Failure::Transient)
 }
 
-fn summary(data: &Value, app: &str, process: &str) -> String {
-    let text = |key: &str| data[key].as_str().unwrap_or("?").to_owned();
+fn summary(data: &Value, app: &str, process: &str) -> Result<String> {
+    let text = |key: &str| {
+        data[key]
+            .as_str()
+            .with_context(|| format!("registration response missing {key}"))
+    };
     let verb = if data["changed"].as_bool().unwrap_or(true) {
         "registered"
     } else {
         "unchanged:"
     };
-    format!(
+    Ok(format!(
         "{verb} {} {} ({}) in application {app}, deployment {} at {process}",
-        text("pluginId"),
-        text("pluginVersion"),
-        text("manifestDigest"),
-        text("deploymentId"),
-    )
+        text("plugin_id")?,
+        text("plugin_version")?,
+        text("manifest_digest")?,
+        text("deployment_id")?,
+    ))
 }
 
 #[cfg(test)]
@@ -317,17 +321,18 @@ mod tests {
     #[test]
     fn the_summary_says_whether_anything_changed() {
         let data = json!({
-            "pluginId": "acme.poll",
-            "pluginVersion": "1.0.0",
-            "manifestDigest": "sha256:x",
-            "deploymentId": "dev-acme.poll",
+            "plugin_id": "acme.poll",
+            "plugin_version": "1.0.0",
+            "manifest_digest": "sha256:x",
+            "deployment_id": "dev-acme.poll",
             "changed": false,
         });
         assert_eq!(
-            summary(&data, "201", "http://127.0.0.1:7900"),
+            summary(&data, "201", "http://127.0.0.1:7900").unwrap(),
             "unchanged: acme.poll 1.0.0 (sha256:x) in application 201, \
              deployment dev-acme.poll at http://127.0.0.1:7900"
         );
+        assert!(summary(&json!({"pluginId": "acme.poll"}), "201", "").is_err());
     }
 
     fn scaffolded_source() -> (tempfile::TempDir, PluginSource) {
