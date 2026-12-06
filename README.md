@@ -31,7 +31,7 @@ cargo install --path flare-im-plugin-cli
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
-Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-im-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --workspace` from the repository root. The protobuf compiler must be on PATH.
+Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-im-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --workspace` from the repository root. The protobuf compiler must be on PATH.
 
 The template contains placeholder artifact metadata. Replace it with the digest and signature reference from your release pipeline. `flare-plugin check` warns until you do.
 

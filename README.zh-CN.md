@@ -50,7 +50,7 @@ cargo install --path flare-im-plugin-cli
 
 ## 构建
 
-将 `flare-im-plugin-runtime`、`flare-im-protocol-grpc` 和 `flare-im-server-runtime` 并列检出（`flare-im-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
+将 `flare-im-plugin-runtime`、`flare-im-core-protocol-grpc` 和 `flare-im-server-runtime` 并列检出（`flare-im-plugin-kit` 建在 `flare-im-plugin-runtime` 的宿主接入库之上），并安装 `protoc`。
 
 ```sh
 cargo test --workspace
