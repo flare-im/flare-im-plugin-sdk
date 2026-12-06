@@ -19,7 +19,7 @@ flare-im-plugin-protocol = { version = "0.3.0", path = "../flare-im-plugin-proto
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
-ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 # Filling the asset table keeps the publisher's key order.
 serde_json = { version = "1", features = ["preserve_order"] }

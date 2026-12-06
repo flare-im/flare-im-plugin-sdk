@@ -8,7 +8,7 @@ use crate::config::{MigratorSection, PluginProduct};
 use crate::{KitError, database::valid_identifier};
 use flare_im_server_runtime::config::{Flow, handle_config_flags};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 
 /// DDL of the kit's own tables (commands, outbox, entity states); include it in
 /// the plugin's first step.
@@ -64,10 +64,11 @@ impl Migrations {
 
     /// Runtime startup check; never changes anything.
     pub async fn check(&self, pool: &PgPool) -> Result<(), KitError> {
-        let version: Option<i32> = sqlx::query_scalar(&format!(
+        // The constructor validates the schema as a PostgreSQL identifier.
+        let version: Option<i32> = sqlx::query_scalar(AssertSqlSafe(format!(
             "SELECT schema_version FROM {}.plugin_schema_meta WHERE singleton",
             self.schema
-        ))
+        )))
         .fetch_optional(pool)
         .await
         .map_err(|_| KitError::IncompatibleSchema)?;
@@ -89,7 +90,7 @@ impl Migrations {
             .bind(format!("flare-im-plugin-kit:migrate:{}", self.schema))
             .execute(&mut *tx)
             .await?;
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(AssertSqlSafe(format!(
             "CREATE SCHEMA IF NOT EXISTS {schema};
              SET LOCAL search_path TO {schema};
              CREATE TABLE IF NOT EXISTS plugin_schema_meta (
@@ -103,7 +104,7 @@ impl Migrations {
                VALUES (true, 0, (extract(epoch FROM clock_timestamp())*1000)::bigint)
                ON CONFLICT DO NOTHING;",
             schema = self.schema
-        ))
+        )))
         .execute(&mut *tx)
         .await?;
         let from: i32 = sqlx::query_scalar(
@@ -116,7 +117,7 @@ impl Migrations {
         }
         let mut applied = Vec::new();
         for step in self.steps.iter().filter(|step| step.version > from) {
-            for fragment in step.sql {
+            for &fragment in step.sql {
                 sqlx::raw_sql(fragment).execute(&mut *tx).await?;
             }
             sqlx::query(
@@ -146,16 +147,16 @@ impl Migrations {
         }
         let quoted = format!("\"{role}\"");
         let mut tx = owner.begin().await?;
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(AssertSqlSafe(format!(
             "SET LOCAL search_path TO {schema};
              GRANT USAGE ON SCHEMA {schema} TO {quoted};
              GRANT SELECT ON plugin_schema_meta TO {quoted};",
             schema = self.schema
-        ))
+        )))
         .execute(&mut *tx)
         .await?;
         for grants in self.grants {
-            sqlx::raw_sql(&grants.replace(":\"runtime_role\"", &quoted))
+            sqlx::raw_sql(AssertSqlSafe(grants.replace(":\"runtime_role\"", &quoted)))
                 .execute(&mut *tx)
                 .await?;
         }
