@@ -1,6 +1,6 @@
 [package]
-name = "flare-im-plugin-protocol"
-version = "0.3.0"
+name = "flare-im-plugin-sdk-protocol"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.94.0"
 license = "Apache-2.0"

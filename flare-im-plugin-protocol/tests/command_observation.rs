@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::command::{
+use flare_im_plugin_sdk_protocol::command::{
     CommandObservation, CommandObservationRequest, ObservedCommandResult,
 };
 use serde_json::{Value, json};

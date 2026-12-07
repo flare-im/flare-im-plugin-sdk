@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{PluginManifest, manifest::ClientPlatform, ui::*};
+use flare_im_plugin_sdk_protocol::{PluginManifest, manifest::ClientPlatform, ui::*};
 use serde_json::json;
 fn catalog() -> UiCatalog {
     let manifest =
@@ -191,7 +191,7 @@ fn localized_ui_and_input_bindings_do_not_forward_injected_fields() {
         UiRenderContext {
             app: "201",
             platform: ClientPlatform::Web,
-            kind: flare_im_plugin_protocol::manifest::UiContributionKind::MessageContent,
+            kind: flare_im_plugin_sdk_protocol::manifest::UiContributionKind::MessageContent,
             locale: "en-US",
             viewer: "",
             now_ms: 1000,
@@ -210,7 +210,7 @@ fn localized_ui_and_input_bindings_do_not_forward_injected_fields() {
         UiRenderContext {
             app: "201",
             platform: ClientPlatform::Web,
-            kind: flare_im_plugin_protocol::manifest::UiContributionKind::Page,
+            kind: flare_im_plugin_sdk_protocol::manifest::UiContributionKind::Page,
             locale: "en-US",
             viewer: "",
             now_ms: 1000,
@@ -239,7 +239,7 @@ fn card_view(
         UiRenderContext {
             app: "201",
             platform: ClientPlatform::Android,
-            kind: flare_im_plugin_protocol::manifest::UiContributionKind::MessageContent,
+            kind: flare_im_plugin_sdk_protocol::manifest::UiContributionKind::MessageContent,
             locale,
             viewer,
             now_ms: 1000,
@@ -478,7 +478,7 @@ fn contribution_icon_and_order_are_optional_and_bounded() {
         assert!(
             matches!(
                 parse(json!({"icon": icon})),
-                Err(flare_im_plugin_protocol::ProtocolError::InvalidManifest { ref field, .. })
+                Err(flare_im_plugin_sdk_protocol::ProtocolError::InvalidManifest { ref field, .. })
                     if field == "clientExtensions.contributions.icon"
             ),
             "icon {icon:?} must be rejected"

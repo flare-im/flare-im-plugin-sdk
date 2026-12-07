@@ -1,8 +1,8 @@
 //! Web bundles in the platform's projection: what each application's clients fetch and the
 //! bridge permissions the application approved.
-use flare_im_plugin_protocol::authorization::AppPluginGrant;
-use flare_im_plugin_protocol::bridge::BridgePermission;
-use flare_im_plugin_protocol::runtime::{
+use flare_im_plugin_sdk_protocol::authorization::AppPluginGrant;
+use flare_im_plugin_sdk_protocol::bridge::BridgePermission;
+use flare_im_plugin_sdk_protocol::runtime::{
     PluginProjection, ProjectedLifecycle, ProjectedPlugin, ProjectedWebBundle,
 };
 use serde_json::json;

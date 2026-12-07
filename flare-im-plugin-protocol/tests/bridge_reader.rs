@@ -1,7 +1,7 @@
 //! The bridge reads its messages with one field reader instead of serde. It
 //! must accept and refuse exactly what the derived `Deserialize` impls do.
-use flare_im_plugin_protocol::bridge::*;
-use flare_im_plugin_protocol::json::from_value;
+use flare_im_plugin_sdk_protocol::bridge::*;
+use flare_im_plugin_sdk_protocol::json::from_value;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 

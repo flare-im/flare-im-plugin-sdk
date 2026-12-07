@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::ui::{NativeCapability, UiDocument};
+use flare_im_plugin_sdk_protocol::ui::{NativeCapability, UiDocument};
 use serde_json::json;
 
 fn document() -> serde_json::Value {

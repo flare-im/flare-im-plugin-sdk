@@ -2,7 +2,7 @@
 //! composer data and `maxPath`, `allOf` conditions, entries `userIdsPath` and
 //! detail paging. Every addition is optional; documents without them resolve
 //! as before.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     manifest::{ClientPlatform, UiContribution, UiContributionKind},
     ui::*,
@@ -50,7 +50,7 @@ fn issues(result: Result<Map<String, Value>, Vec<UiFormError>>) -> Vec<(String, 
 // ---- admin page filters ----
 
 /// A console page (`admin.pages`) over `document`.
-fn admin_page(document: Value) -> flare_im_plugin_protocol::admin::AdminPage {
+fn admin_page(document: Value) -> flare_im_plugin_sdk_protocol::admin::AdminPage {
     serde_json::from_value(json!({
         "id": "things", "kind": "list", "permission": "read", "document": document
     }))
@@ -1086,10 +1086,10 @@ fn schema_export_describes_the_additions() {
 /// Append `page` to `view`, and check that the shown-view append a client
 /// runs on the JSON a host passed back gives the same view.
 fn append_both(
-    view: &mut flare_im_plugin_protocol::ui::ResolvedPluginView,
-    page: flare_im_plugin_protocol::ui::ResolvedPluginView,
+    view: &mut flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
+    page: flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
 ) {
-    use flare_im_plugin_protocol::ui::{ResolvedUiBlock, ShownPluginView};
+    use flare_im_plugin_sdk_protocol::ui::{ResolvedUiBlock, ShownPluginView};
     let mut shown = ShownPluginView::from_value(serde_json::to_value(&*view).unwrap()).unwrap();
     let (entries, rows) = view
         .blocks

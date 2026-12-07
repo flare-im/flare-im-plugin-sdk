@@ -3,7 +3,7 @@
 //! scan, Core's selection with bundles, and the bridge protocol.
 use std::collections::BTreeSet;
 
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     bridge::*,
     bundle::*,
@@ -60,7 +60,7 @@ fn manifest_value() -> Value {
     manifest
 }
 
-fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(manifest).unwrap())
 }
 
@@ -620,7 +620,7 @@ fn a_bundle_variant_carries_the_next_declarative_variant_as_its_fallback() {
 fn the_fallback_is_the_first_later_variant_the_client_satisfies() {
     let mut page = dashboard();
     // `charts` needs a block kind this client does not know; `basic` follows.
-    let charts: flare_im_plugin_protocol::ui::UiContributionVariant =
+    let charts: flare_im_plugin_sdk_protocol::ui::UiContributionVariant =
         serde_json::from_value(json!({
             "id": "charts",
             "requires": {"blocks": ["chart"]},

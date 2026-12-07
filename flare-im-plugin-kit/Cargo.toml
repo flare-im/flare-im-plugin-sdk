@@ -1,8 +1,9 @@
 [package]
-name = "flare-im-plugin-kit"
-version = "0.1.0"
+name = "flare-im-plugin-sdk"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
+repository = "https://github.com/flare-im/flare-im-plugin-sdk"
 description = "Shared server skeleton of Flare business plugins: runtime wiring, PostgreSQL, migrations, idempotent commands, outbox, membership checks and entity state publishing"
 
 [features]
@@ -13,9 +14,9 @@ object-staging = ["dep:async-trait", "dep:aws-sdk-s3", "dep:url"]
 
 [dependencies]
 tracing = "0.1"
-flare-im-plugin-host = { path = "../../flare-im-plugin-runtime/flare-im-plugin-host" }
-flare-grpc-proto = { path = "../../flare-im-core-protocol-grpc" }
-flare-im-server-runtime = { path = "../../flare-im-server-runtime", features = ["nats"] }
+flare-im-plugin-runtime = { version = "1.0.0", path = "../../flare-im-plugin-runtime/flare-im-plugin-host" }
+flare-im-core-protocol-grpc = { version = "1.0.0", path = "../../flare-im-core-protocol-grpc" }
+flare-im-server-runtime = { version = "1.0.0", path = "../../flare-im-server-runtime", features = ["nats"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "json"] }

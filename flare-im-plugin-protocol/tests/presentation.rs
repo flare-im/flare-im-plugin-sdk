@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{manifest::*, ui::*};
+use flare_im_plugin_sdk_protocol::{manifest::*, ui::*};
 use serde_json::json;
 fn contribution() -> UiContribution {
     serde_json::from_value(json!({"id":"example.page.home","kind":"page","schemaVersion":1,"requiredPermissions":["example.read"],"source":{"operation":"example.read","input":{}},"schema":{"title":"Page","fields":[],"presentation":{"renderer":"account","bindings":{"balance":"/amount","missing":"/absent"},"actions":{"submit":"pay","hidden":"hidden"}},"actions":[{"id":"pay","label":"Pay","target":{"kind":"operation","operation":"example.pay"},"input":{}},{"id":"hidden","label":"Hidden","hiddenWhen":[{"path":"/hide","anyOf":["yes"]}],"target":{"kind":"operation","operation":"example.pay"},"input":{}}]}})).unwrap()

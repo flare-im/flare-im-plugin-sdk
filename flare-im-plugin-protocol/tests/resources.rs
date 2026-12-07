@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     resource::{
         HostCapability, MAX_MEMBERS_CHECK_USER_IDS, MAX_PARTICIPANTS_PAGE, MAX_RESOURCE_BYTES,
@@ -196,7 +196,7 @@ fn members_check_needs_an_operation_permission_scope_like_every_read() {
 
 #[test]
 fn realtime_delivery_is_a_bounded_write_to_named_conversation_members() {
-    use flare_im_plugin_protocol::resource::{
+    use flare_im_plugin_sdk_protocol::resource::{
         MAX_REALTIME_PAYLOAD_BYTES, MAX_REALTIME_RECIPIENTS, MAX_REALTIME_TTL_MS, RealtimeDelivery,
         ResourceWriteRequest,
     };
@@ -280,7 +280,7 @@ fn realtime_delivery_is_a_bounded_write_to_named_conversation_members() {
 
 #[test]
 fn a_business_resource_is_any_id_outside_core_and_the_flare_namespace() {
-    use flare_im_plugin_protocol::resource::{ResourceCapability, valid_authority_namespace};
+    use flare_im_plugin_sdk_protocol::resource::{ResourceCapability, valid_authority_namespace};
     let parse = |id: &str| serde_json::from_value::<HostCapability>(json!(id));
     assert_eq!(
         parse("im.conversation.read").unwrap(),

@@ -14,8 +14,8 @@ use crate::{
     migration::Migrations,
     outbox::{self, Outbox},
 };
-use flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginService;
-use flare_im_plugin_host::PluginRuntimeHost;
+use flare_im_core_protocol_grpc::capability::extension_plugin_service_server::ExtensionPluginService;
+use flare_im_plugin_runtime::PluginRuntimeHost;
 use flare_im_server_runtime::config::{Flow, handle_config_flags};
 use serde_json::Value;
 use sqlx::PgPool;

@@ -3,7 +3,7 @@
 //! versioned merge), grouped entries, menu actions, account entries, the
 //! entity lifecycle, the admin section and staff permission codes, envelope
 //! `displayName` and unavailable reasons.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     invocation::*,
     manifest::{
@@ -183,7 +183,7 @@ fn a_ticket_names_its_key_so_a_host_can_tell_a_rotation_from_a_bad_ticket() {
 fn manifest_value() -> Value {
     serde_json::from_slice(include_bytes!("fixtures/plugin-ui-v2-manifest.json")).unwrap()
 }
-fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(manifest).unwrap())
 }
 fn card_index(manifest: &Value) -> usize {
@@ -1417,10 +1417,13 @@ fn admin_actions_open_another_admin_page_with_its_filters() {
         edit(&mut value["admin"]["pages"][0]["document"]["actions"][1]);
         parse(&value)
     };
-    let link_refused = |result: Result<PluginManifest, flare_im_plugin_protocol::ProtocolError>| {
+    let link_refused = |result: Result<
+        PluginManifest,
+        flare_im_plugin_sdk_protocol::ProtocolError,
+    >| {
         matches!(
             result,
-            Err(flare_im_plugin_protocol::ProtocolError::InvalidManifest { field, reason })
+            Err(flare_im_plugin_sdk_protocol::ProtocolError::InvalidManifest { field, reason })
                 if field == "admin"
                     && reason == "page actions call admin operations or open another admin page with its filters"
         )
@@ -1526,7 +1529,7 @@ fn an_admin_page_row_takes_up_to_eight_actions() {
     // A ninth is refused.
     assert!(matches!(
         parse(&with_row_actions(MAX_ADMIN_UI_ROW_ACTIONS + 1)),
-        Err(flare_im_plugin_protocol::ProtocolError::InvalidManifest { field, reason })
+        Err(flare_im_plugin_sdk_protocol::ProtocolError::InvalidManifest { field, reason })
             if field == "admin" && reason == "invalid page document"
     ));
 }
@@ -1559,11 +1562,11 @@ fn admin_operations_have_a_separate_bounded_capacity_in_the_contract_and_schema(
     assert!(parse(&with_operations(96)).is_ok());
     assert!(matches!(
         parse(&with_operations(97)),
-        Err(flare_im_plugin_protocol::ProtocolError::InvalidManifest { field, reason })
+        Err(flare_im_plugin_sdk_protocol::ProtocolError::InvalidManifest { field, reason })
             if field == "admin" && reason == "too many admin operations"
     ));
     let schema = serde_json::to_value(schemars::schema_for!(
-        flare_im_plugin_protocol::admin::PluginAdmin
+        flare_im_plugin_sdk_protocol::admin::PluginAdmin
     ))
     .unwrap();
     assert_eq!(schema["properties"]["operations"]["maxItems"], 96);
@@ -1572,7 +1575,7 @@ fn admin_operations_have_a_separate_bounded_capacity_in_the_contract_and_schema(
 #[test]
 fn admin_permissions_navigation_and_pages_keep_their_existing_capacity() {
     let schema = serde_json::to_value(schemars::schema_for!(
-        flare_im_plugin_protocol::admin::PluginAdmin
+        flare_im_plugin_sdk_protocol::admin::PluginAdmin
     ))
     .unwrap();
     for field in ["permissions", "navigation", "pages"] {
@@ -1591,7 +1594,7 @@ fn admin_permissions_navigation_and_pages_keep_their_existing_capacity() {
         assert!(
             matches!(
                 parse(&raw),
-                Err(flare_im_plugin_protocol::ProtocolError::InvalidManifest { field: error_field, reason })
+                Err(flare_im_plugin_sdk_protocol::ProtocolError::InvalidManifest { field: error_field, reason })
                     if error_field == "admin" && reason == "too many admin items"
             ),
             "65 {field} must remain rejected"
@@ -1854,10 +1857,10 @@ fn a_read_only_copy_keeps_its_content_and_drops_everything_interactive() {
 /// Append `page` to `view`, and check that the shown-view append a client
 /// runs on the JSON a host passed back gives the same view.
 fn append_both(
-    view: &mut flare_im_plugin_protocol::ui::ResolvedPluginView,
-    page: flare_im_plugin_protocol::ui::ResolvedPluginView,
+    view: &mut flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
+    page: flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
 ) {
-    use flare_im_plugin_protocol::ui::{ResolvedUiBlock, ShownPluginView};
+    use flare_im_plugin_sdk_protocol::ui::{ResolvedUiBlock, ShownPluginView};
     let mut shown = ShownPluginView::from_value(serde_json::to_value(&*view).unwrap()).unwrap();
     let (entries, rows) = view
         .blocks

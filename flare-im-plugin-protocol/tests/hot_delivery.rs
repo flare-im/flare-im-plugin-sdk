@@ -1,7 +1,7 @@
 //! Client hot delivery: the UI vocabulary and the client descriptor, the
 //! contribution variants Core selects with it, the upgrade placeholder, and
 //! the tolerant reading of a catalog contribution.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     manifest::{ClientPlatform, UiContribution, UiContributionKind},
     ui::{lenient::Prepared, *},
@@ -666,7 +666,7 @@ fn manifest_value() -> Value {
         json!([{"id": "dashboard", "sha256": "ab".repeat(32), "size": 4096, "bridge": 1}]);
     manifest
 }
-fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(manifest).unwrap())
 }
 fn dashboard_raw(manifest: &mut Value) -> &mut Value {

@@ -2,7 +2,7 @@
 //! own ticket. A conversation id, type or member list supplied by a client is
 //! never trusted, and a denied read denies the operation.
 use crate::{KitError, UserCaller};
-use flare_im_plugin_host::{protocol::resource::*, resource::HostResourceClient};
+use flare_im_plugin_runtime::{protocol::resource::*, resource::HostResourceClient};
 use serde_json::Value;
 
 #[tonic::async_trait]

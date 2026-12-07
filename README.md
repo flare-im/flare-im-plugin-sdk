@@ -11,7 +11,7 @@ Start with [Build your own plugin](https://github.com/flare-im/flare-im-plugin-r
 Install it from this repository:
 
 ```sh
-cargo install --path flare-im-plugin-cli
+cargo install --path flare-im-plugin-sdk-cli
 ```
 
 | Command | What it does |
@@ -31,7 +31,7 @@ cargo install --path flare-im-plugin-cli
 
 `--key` takes a PKCS#8 PEM Ed25519 private key. `--token` also reads `FLARE_PLUGIN_TOKEN`, which keeps it out of your shell history.
 
-Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-im-plugin-kit` builds on the host library in flare-im-plugin-runtime. Run `cargo test --workspace` from the repository root. The protobuf compiler must be on PATH.
+Clone [flare-im-plugin-runtime](https://github.com/flare-im/flare-im-plugin-runtime), [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc) and [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime) alongside this repository; `flare-im-plugin-sdk` builds on the host library in flare-im-plugin-runtime. Run `cargo test --workspace` from the repository root. The protobuf compiler must be on PATH.
 
 The template contains placeholder artifact metadata. Replace it with the digest and signature reference from your release pipeline. `flare-plugin check` warns until you do.
 
@@ -43,7 +43,7 @@ See the [manifest schema](schema/) and [template](template/) when validating or 
 
 Most plugin UI is declarative: blocks, inputs and actions in the manifest that the design kit draws on every platform. A page, a card's "view all" detail or a "+" form that blocks cannot express can ship as a web bundle: a reviewed set of static files that runs sandboxed on its own origin, with no cookies, no network and no host objects, and reaches the host only through the bridge. The message card itself stays declarative.
 
-- Start from [template/web-bundle](template/web-bundle/). The main entry of `@flare-im/plugin-web-sdk` exports the framework-independent typed bridge client. Plain JavaScript or TypeScript, React, Vue, and Svelte can call `connect()` and use the same `client.device`, `client.plugin`, `client.ui`, `client.storage`, and event APIs. Vue projects can use `useFlare()` from `@flare-im/plugin-web-sdk/vue`. The SDK also includes CSS theme variables, Web Components, and the `defineFlareBundleConfig` Vite preset.
+- Start from [template/web-bundle](template/web-bundle/). The main entry of `@flare-im/plugin-sdk-web` exports the framework-independent typed bridge client. Plain JavaScript or TypeScript, React, Vue, and Svelte can call `connect()` and use the same `client.device`, `client.plugin`, `client.ui`, `client.storage`, and event APIs. Vue projects can use `useFlare()` from `@flare-im/plugin-sdk-web/vue`. The SDK also includes CSS theme variables, Web Components, and the `defineFlareBundleConfig` Vite preset.
 - `vite` serves a mock host at `/__flare/` that checks envelopes, permissions and rates in the same order as the engine. Handlers in `dev-mocks.mjs` answer queries and commands, and may forward them to a lab stack.
 - The bundle's `bundle.json` names its entry, bridge version, bridge permissions (`plugin.query`, `plugin.command`, `ui.navigate`, `ui.openExternal`, `people.resolve`, `media.read`, `storage`, `clipboard`), the manifest operations it calls (never a transient one) and the host capabilities it uses. The granted set is `bundle.json` intersected with what the application approved.
 - Limits: 10 MiB packed, 20 MiB unpacked, 512 files, 4 MiB per file; lowercase paths; html (the entry only), js, css, json, woff2, png, svg and webp. The entry has no inline or external scripts, no event attributes and no `javascript:` addresses. The preset fails the build on `eval`, `new Function` or an external `import()`.
@@ -52,4 +52,4 @@ Most plugin UI is declarative: blocks, inputs and actions in the manifest that t
 - Hosts offer bundles from Chromium 111, Firefox 115 and Safari 16 on the web, Android System WebView 111 and iOS 16. Older hosts, and deployments with web bundles turned off, get the declarative variant. A page reads its declarative form first and switches to the bundle only when the answer is marked `bundle: true`; a failed open stays on the declarative page.
 - `client.media.read(fileId)` resolves to `{url: "blob:…", contentType, size}`: the host answers with a `data:` address of at most 4 MiB (`MAX_BRIDGE_MEDIA_BYTES`), which the SDK turns into a `blob:` address. Call `URL.revokeObjectURL` when done; `mediaBlob(result)` gives the Blob.
 
-The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-im-plugin-protocol`; after a protocol change run `npm run gen` in `flare-im-plugin-web-sdk`.
+The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-im-plugin-sdk-protocol`; after a protocol change run `npm run gen` in `flare-im-plugin-web-sdk`.

@@ -1,6 +1,6 @@
 //! Shared entity state, the host write capability, staff tickets, the plugin
 //! runtime credential and client-visible configuration.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     configuration::{CLIENT_VISIBLE_KEYWORD, client_visible_configuration, client_visible_keys},
     invocation::*,
@@ -482,7 +482,7 @@ fn client_visible_configuration_is_marked_top_level_and_bounded() {
 
 #[test]
 fn tenant_admin_scope_has_one_canonical_wire_shape() {
-    use flare_im_plugin_protocol::invocation::PluginAdminScope;
+    use flare_im_plugin_sdk_protocol::invocation::PluginAdminScope;
     let scope = PluginAdminScope::Tenant {
         tenant_id: "tenant-1".into(),
     };

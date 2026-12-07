@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write};
 
-use flare_im_plugin_protocol::{PluginManifest, bundle::*};
+use flare_im_plugin_sdk_protocol::{PluginManifest, bundle::*};
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};

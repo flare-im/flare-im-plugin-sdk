@@ -1,5 +1,5 @@
 import vue from "@vitejs/plugin-vue";
-import { defineFlareBundleConfig, flareVueOptions } from "@flare-im/plugin-web-sdk/vite";
+import { defineFlareBundleConfig, flareVueOptions } from "@flare-im/plugin-sdk-web/vite";
 
 // The preset fixes base, output names, Vue's runtime build and the bundle checks; `vite` serves
 // the mock host at /__flare/ with the answers in dev-mocks.mjs.

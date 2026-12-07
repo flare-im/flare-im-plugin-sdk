@@ -1,5 +1,5 @@
 //! The application state ticket and the binding list of a projection.
-use flare_im_plugin_protocol::invocation::{
+use flare_im_plugin_sdk_protocol::invocation::{
     PluginAppStateClaims, PluginCallSigner, PluginCallVerifier,
 };
 
@@ -47,8 +47,8 @@ fn a_ticket_for_any_app_or_an_endless_one_is_not_signed() {
 
 #[test]
 fn secrets_are_what_the_schema_or_the_hints_mark() {
-    use flare_im_plugin_protocol::admin::AdminUiHint;
-    use flare_im_plugin_protocol::configuration::secret_paths;
+    use flare_im_plugin_sdk_protocol::admin::AdminUiHint;
+    use flare_im_plugin_sdk_protocol::configuration::secret_paths;
     use std::collections::BTreeMap;
     let schema = serde_json::json!({"type": "object", "properties": {
         "token": {"type": "string", "writeOnly": true},

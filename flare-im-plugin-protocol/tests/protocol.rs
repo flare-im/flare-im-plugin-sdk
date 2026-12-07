@@ -2,17 +2,17 @@ use std::collections::BTreeSet;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_im_plugin_protocol::authorization::{AppPluginGrant, PluginInvocation};
-use flare_im_plugin_protocol::lifecycle::{PluginLifecycle, RuntimeState};
-use flare_im_plugin_protocol::manifest::{MAX_MANIFEST_BYTES, PluginDependency};
-use flare_im_plugin_protocol::registry::PluginRegistry;
-use flare_im_plugin_protocol::signature::{PublisherTrustStore, VerifiedManifest};
-use flare_im_plugin_protocol::{PluginManifest, ProtocolError};
+use flare_im_plugin_sdk_protocol::authorization::{AppPluginGrant, PluginInvocation};
+use flare_im_plugin_sdk_protocol::lifecycle::{PluginLifecycle, RuntimeState};
+use flare_im_plugin_sdk_protocol::manifest::{MAX_MANIFEST_BYTES, PluginDependency};
+use flare_im_plugin_sdk_protocol::registry::PluginRegistry;
+use flare_im_plugin_sdk_protocol::signature::{PublisherTrustStore, VerifiedManifest};
+use flare_im_plugin_sdk_protocol::{PluginManifest, ProtocolError};
 use serde_json::json;
 
 #[test]
 fn runtime_empty_snapshot_is_valid_revocation_with_bounded_lease_and_identity() {
-    use flare_im_plugin_protocol::runtime::*;
+    use flare_im_plugin_sdk_protocol::runtime::*;
     let snapshot = PluginProjection {
         tenant_id: Some("tenant-1".into()),
         app_id: "201".into(),
@@ -73,7 +73,7 @@ fn runtime_empty_snapshot_is_valid_revocation_with_bounded_lease_and_identity() 
 
 #[test]
 fn invocation_ticket_has_independent_signatures_target_fields_and_bounded_lifetime() {
-    use flare_im_plugin_protocol::{invocation::*, runtime::configuration_digest};
+    use flare_im_plugin_sdk_protocol::{invocation::*, runtime::configuration_digest};
     let signer = PluginCallSigner::new("call-1".into(), [27; 32]).unwrap();
     let mut verifier = PluginCallVerifier::default();
     verifier
@@ -497,7 +497,7 @@ fn authorization_requires_matching_app_version_permission_scope_and_fresh_approv
 /// start beyond the bound stay refused.
 #[test]
 fn authorization_tolerates_bounded_issuer_clock_skew_on_start_only() {
-    use flare_im_plugin_protocol::authorization::CLOCK_SKEW_MARGIN_MS;
+    use flare_im_plugin_sdk_protocol::authorization::CLOCK_SKEW_MARGIN_MS;
     let manifest = verified(&manifest("test.plugin", "1.0.0"));
     let host_now = 1_000_000;
     let issuer_now = host_now + 2_850;

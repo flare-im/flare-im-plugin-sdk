@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use flare_im_plugin_protocol::package::MAX_PACKAGE_BYTES;
+use flare_im_plugin_sdk_protocol::package::MAX_PACKAGE_BYTES;
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
 use serde_json::Value;

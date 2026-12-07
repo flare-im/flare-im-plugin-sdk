@@ -14,7 +14,7 @@ import {
   type BridgeEnvelope,
   type BridgeTransport,
   type HelloResult,
-} from "@flare-im/plugin-web-sdk";
+} from "@flare-im/plugin-sdk-web";
 
 const HELLO: HelloResult = {
   bridge: 1,

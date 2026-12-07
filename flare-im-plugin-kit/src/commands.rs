@@ -53,7 +53,7 @@ impl Actor<'_> {
     fn key(self) -> Result<String, KitError> {
         match self {
             Self::Member(user)
-                if flare_im_plugin_host::protocol::resource::valid_resource_id(user) =>
+                if flare_im_plugin_runtime::protocol::resource::valid_resource_id(user) =>
             {
                 Ok(user.into())
             }
@@ -179,7 +179,7 @@ pub fn valid_command_id(value: &str) -> bool {
 /// `sha256:<hex>` of the canonical JSON of a request.
 pub fn digest(value: &impl Serialize) -> Result<String, KitError> {
     let value = serde_json::to_value(value).map_err(|_| KitError::Invalid)?;
-    flare_im_plugin_host::protocol::runtime::configuration_digest(&value)
+    flare_im_plugin_runtime::protocol::runtime::configuration_digest(&value)
         .map_err(|_| KitError::Invalid)
 }
 
@@ -376,7 +376,7 @@ mod tests {
         let caller = crate::StaffCaller::unverified("201", "bob", "r");
         assert_eq!(caller.actor(), staff.actor());
         assert_ne!(caller.actor(), "staff:bob");
-        assert!(!flare_im_plugin_host::protocol::resource::valid_resource_id(&caller.actor()));
+        assert!(!flare_im_plugin_runtime::protocol::resource::valid_resource_id(&caller.actor()));
         // `$` is never a member's, and the plain constructor keeps it for the
         // typed actors.
         assert!(CommandKey::of("201", Actor::Member("$platform"), None, "r").is_err());

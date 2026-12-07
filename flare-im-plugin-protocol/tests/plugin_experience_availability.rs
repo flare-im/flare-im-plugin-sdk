@@ -2,7 +2,7 @@
 //! (`disabledWhen` + `disabledReason`, docs/plugin-experience.md R2.5) and a
 //! payment order that says what the payer lacks (`shortfall` + `topUp`, 4.3).
 //! Documents and orders without them read and resolve as before.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     manifest::UiContribution,
     ui::{lenient::Prepared, *},
 };

@@ -4,13 +4,13 @@ use std::io::{Cursor, Write};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_im_plugin_protocol::ProtocolError;
-use flare_im_plugin_protocol::package::{
+use flare_im_plugin_sdk_protocol::ProtocolError;
+use flare_im_plugin_sdk_protocol::package::{
     CHANGELOG_ENTRY, MANIFEST_ENTRY, MAX_PACKAGE_BYTES, PackageContents, PackageSignature,
     PluginPackage, README_ENTRY, SIGNATURE_ENTRY, write_package,
 };
-use flare_im_plugin_protocol::runtime::digest_bytes;
-use flare_im_plugin_protocol::signature::PublisherTrustStore;
+use flare_im_plugin_sdk_protocol::runtime::digest_bytes;
+use flare_im_plugin_sdk_protocol::signature::PublisherTrustStore;
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};

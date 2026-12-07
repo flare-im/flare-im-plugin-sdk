@@ -6,7 +6,7 @@
 //! retries with the same command id instead of assuming nothing happened.
 //! A rejection may explain itself to staff: its `errorMessage` is then a
 //! JSON object of text per locale, otherwise `plugin command rejected`.
-use flare_grpc_proto::capability::GenericResponse;
+use flare_im_core_protocol_grpc::capability::GenericResponse;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tonic::{Response, Status};

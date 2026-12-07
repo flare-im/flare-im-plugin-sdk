@@ -1,6 +1,6 @@
 [package]
-name = "flare-im-plugin-cli"
-version = "0.1.0"
+name = "flare-im-plugin-sdk-cli"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.94.0"
 license = "Apache-2.0"
@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 # The bundle reader and writer: `flare-plugin bundle`.
-flare-im-plugin-protocol = { version = "0.3.0", path = "../flare-im-plugin-protocol", features = ["bundle-archive"] }
+flare-im-plugin-sdk-protocol = { version = "1.0.0", path = "../flare-im-plugin-protocol", features = ["bundle-archive"] }
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }

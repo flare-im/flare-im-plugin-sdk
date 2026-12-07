@@ -1,10 +1,10 @@
 //! Runtime host wiring: verified manifest and application state from the operator
 //! settings, the release check, bounded serving and background workers.
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_host::{HostSettings, PluginRuntimeHost};
+use flare_im_plugin_runtime::{HostSettings, PluginRuntimeHost};
 use serde_json::Value;
 use std::{collections::BTreeSet, future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -61,8 +61,8 @@ pub async fn serve<S: ExtensionPluginService>(
     runtime: PluginRuntimeHost,
     listen: SocketAddr,
     service: S,
-) -> Result<(), flare_im_plugin_host::ServeError> {
-    flare_im_plugin_host::serve_bounded(runtime.clone(), Duration::from_secs(30), |stop| {
+) -> Result<(), flare_im_plugin_runtime::ServeError> {
+    flare_im_plugin_runtime::serve_bounded(runtime.clone(), Duration::from_secs(30), |stop| {
         tonic::transport::Server::builder()
             .timeout(Duration::from_secs(30))
             .concurrency_limit_per_connection(64)

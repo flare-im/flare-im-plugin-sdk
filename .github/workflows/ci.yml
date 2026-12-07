@@ -32,9 +32,9 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
       - name: Naming gate
         run: bash scripts/check-naming.sh
-      - run: cargo clippy --locked -p flare-im-plugin-protocol --all-targets -- -D warnings
-      - run: cargo test --locked -p flare-im-plugin-protocol
-      - run: cargo test --locked -p flare-im-plugin-protocol --features bundle-archive
+      - run: cargo clippy --locked -p flare-im-plugin-sdk-protocol --all-targets -- -D warnings
+      - run: cargo test --locked -p flare-im-plugin-sdk-protocol
+      - run: cargo test --locked -p flare-im-plugin-sdk-protocol --features bundle-archive
 
   check:
     name: Check workspace
@@ -114,7 +114,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build the bundle verifier
         working-directory: .
-        run: cargo build --locked -p flare-im-plugin-cli --bin flare-plugin
+        run: cargo build --locked -p flare-im-plugin-sdk-cli --bin flare-plugin
 
       - uses: actions/setup-node@v4
         with:

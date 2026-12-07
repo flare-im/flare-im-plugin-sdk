@@ -2,7 +2,7 @@
 //! (ai, announcement, checkin, poll, redpacket, schedule, solitaire, task,
 //! wallet, mission, realname and call): the common part of the fixed plugin
 //! server skeleton. A plugin keeps its domain, use cases and repositories; the
-//! kit provides the rest, built on `flare-im-plugin-host`:
+//! kit provides the rest, built on `flare-im-plugin-runtime`:
 //!
 //! - [`config`]: the plugin's configuration tree (deployment identity and its own section);
 //! - [`boot`]: runtime host from the deployment settings, the release check
@@ -45,4 +45,4 @@ pub mod process;
 
 pub use caller::{PluginAdminScope, StaffCaller, UserCaller};
 pub use error::{KitError, Rejection};
-pub use flare_im_plugin_host as host;
+pub use flare_im_plugin_runtime as host;

@@ -2,13 +2,13 @@
 //! the asset table and the uninstall check.
 use std::collections::{BTreeMap, BTreeSet};
 
-use flare_im_plugin_protocol::authorization::AppPluginGrant;
-use flare_im_plugin_protocol::manifest::{
+use flare_im_plugin_sdk_protocol::authorization::AppPluginGrant;
+use flare_im_plugin_sdk_protocol::manifest::{
     MAX_MANIFEST_BYTES, MAX_UI_PREVIEW_BYTES, PluginKind, RiskLevel,
 };
-use flare_im_plugin_protocol::package::MAX_PACKAGE_BYTES;
-use flare_im_plugin_protocol::runtime::{ProjectedLifecycle, ProjectedPlugin};
-use flare_im_plugin_protocol::{PluginManifest, ProtocolError};
+use flare_im_plugin_sdk_protocol::package::MAX_PACKAGE_BYTES;
+use flare_im_plugin_sdk_protocol::runtime::{ProjectedLifecycle, ProjectedPlugin};
+use flare_im_plugin_sdk_protocol::{PluginManifest, ProtocolError};
 use serde_json::{Value, json};
 
 fn operation(id: &str) -> Value {

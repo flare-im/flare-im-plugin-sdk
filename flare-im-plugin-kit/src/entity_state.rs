@@ -15,7 +15,7 @@
 //! `FAILED_PRECONDITION` naming why ([`CARD_RECALLED`], [`CARD_UNBOUND`]),
 //! and that version is left unpublished at once (see [`publish_due`]).
 use crate::KitError;
-use flare_im_plugin_host::{
+use flare_im_plugin_runtime::{
     PluginRuntimeHost,
     protocol::{resource::EntityStatePublishView, state::SharedState, ui::PluginMessageState},
     resource::HostResourceClient,

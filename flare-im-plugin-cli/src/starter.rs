@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::ValueEnum;
-use flare_im_plugin_protocol::PluginManifest;
+use flare_im_plugin_sdk_protocol::PluginManifest;
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -61,7 +61,7 @@ fn web_project(
     for (path, source) in WEB {
         files.push((format!("{surface}/{path}"), source.replace("example.notice.board", page)
             .replace("example.notice", id).replace("example-notice-web","flare-starter-page")
-            .replace("\"@flare-im/plugin-web-sdk\": \"^0.1.0\"", "\"@flare-im/plugin-web-sdk\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
+            .replace("\"@flare-im/plugin-sdk-web\": \"^0.1.0\"", "\"@flare-im/plugin-sdk-web\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
             .replace("Notices",title)));
     }
 }
@@ -118,7 +118,7 @@ pub fn project(
             "expected a different metaservice as the read target"
         );
         anyhow::ensure!(
-            flare_im_plugin_protocol::service::valid_id(&format!("{target}.facts")),
+            flare_im_plugin_sdk_protocol::service::valid_id(&format!("{target}.facts")),
             "invalid target service operation"
         );
         manifest["dependencies"] =
@@ -215,7 +215,7 @@ pub fn project(
     let raw = serde_json::to_string_pretty(&manifest)? + "\n";
     PluginManifest::from_json(raw.as_bytes()).context("invalid starter manifest")?;
     const STAFF_HANDLER: &str = r#"            STAFF => {
-                let staff = flare_im_plugin_host::verify_staff_call(&request, &self.0).await?;
+                let staff = flare_im_plugin_runtime::verify_staff_call(&request, &self.0).await?;
                 json!({"items": [{"id": "settings", "message": configured_message(&staff.configuration)}]})
             }
 "#;
@@ -241,8 +241,8 @@ pub fn project(
         .replace("{{user_read}}", if read_from.is_some() {
             "delegation::message(&self.0, self.1.as_ref(), &user).await?"
         } else { "configured_message(&user.configuration)" })
-        .replace("{{bridge_field}}", if read_from.is_some() { ", Option<flare_im_plugin_host::resource::HostResourceClient>" } else { "" })
-        .replace("{{bridge_arg}}", if read_from.is_some() { ", flare_im_plugin_kit::membership::bridge(&host).await?" } else { "" })
+        .replace("{{bridge_field}}", if read_from.is_some() { ", Option<flare_im_plugin_runtime::resource::HostResourceClient>" } else { "" })
+        .replace("{{bridge_arg}}", if read_from.is_some() { ", flare_im_plugin_sdk::membership::bridge(&host).await?" } else { "" })
         .replace("{{product}}", &product)
         .replace("{{prefix}}", &format!("FLARE_PLUGIN_{}", product.to_ascii_uppercase()))
         .replace("{{default}}", title)

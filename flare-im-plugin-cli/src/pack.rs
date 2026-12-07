@@ -7,10 +7,10 @@ use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::pkcs8::DecodePrivateKey;
 use ed25519_dalek::{Signer, SigningKey};
-use flare_im_plugin_protocol::package::{
+use flare_im_plugin_sdk_protocol::package::{
     PACKAGE_EXTENSION, PackageContents, PackageSignature, PluginPackage, write_package,
 };
-use flare_im_plugin_protocol::signature::PublisherTrustStore;
+use flare_im_plugin_sdk_protocol::signature::PublisherTrustStore;
 
 use crate::source;
 

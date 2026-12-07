@@ -3,7 +3,7 @@
 //! `image` and `document`; the formats `percent`, `duration`, `count` and
 //! `bytes`; native capability parameters and `into`; protected media on a
 //! user page through an owner-scoped query.
-use flare_im_plugin_protocol::{PluginManifest, manifest::UiContribution, ui::*};
+use flare_im_plugin_sdk_protocol::{PluginManifest, manifest::UiContribution, ui::*};
 use serde_json::{Value, json};
 
 fn op(id: &str) -> Value {

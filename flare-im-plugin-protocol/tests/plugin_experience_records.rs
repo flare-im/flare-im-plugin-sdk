@@ -1,7 +1,7 @@
 //! Records pages (flare-im-design docs/plugin-experience.md 4.7, R2.3): page
 //! `tabs` naming sibling pages, and the rows block `icon` that makes each
 //! row a record. Pages and blocks without them read and resolve as before.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     manifest::UiContribution,
     ui::{lenient::Prepared, *},
@@ -49,7 +49,7 @@ fn manifest() -> Value {
     contributions.push(records_page("sent"));
     manifest
 }
-fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(manifest).unwrap())
 }
 fn page<'a>(manifest: &'a mut Value, id: &str) -> &'a mut Value {

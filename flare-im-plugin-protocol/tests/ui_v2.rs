@@ -1,6 +1,6 @@
 //! UiDocument v2: blocks, inputs, forms, detail, audience, admin pages,
 //! state layers and resolution.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest, ProtocolError,
     manifest::{ClientPlatform, UiContribution, UiContributionKind},
     state::SharedState,
@@ -15,7 +15,7 @@ fn contribution(id: &str) -> UiContribution {
     manifest().contribution(id).unwrap().clone()
 }
 /// The fixture's console page (`admin.pages`).
-fn admin_page() -> flare_im_plugin_protocol::admin::AdminPage {
+fn admin_page() -> flare_im_plugin_sdk_protocol::admin::AdminPage {
     manifest().admin.unwrap().page("polls").unwrap().clone()
 }
 fn catalog() -> UiCatalog {
@@ -765,14 +765,14 @@ fn a_row_action_form_starts_from_its_row() {
     assert_eq!(view.inputs[3].default, Some(json!("allow")));
 }
 
-fn edited(edit: impl Fn(&mut Value)) -> flare_im_plugin_protocol::Result<PluginManifest> {
+fn edited(edit: impl Fn(&mut Value)) -> flare_im_plugin_sdk_protocol::Result<PluginManifest> {
     let mut raw: Value =
         serde_json::from_slice(include_bytes!("fixtures/plugin-ui-v2-manifest.json")).unwrap();
     edit(&mut raw);
     PluginManifest::from_json(&serde_json::to_vec(&raw).unwrap())
 }
 /// The manifest field a rejection names (or the error itself).
-fn rejected_field(result: flare_im_plugin_protocol::Result<PluginManifest>) -> String {
+fn rejected_field(result: flare_im_plugin_sdk_protocol::Result<PluginManifest>) -> String {
     match result {
         Err(ProtocolError::InvalidManifest { field, .. }) => field,
         Err(other) => format!("{other:?}"),

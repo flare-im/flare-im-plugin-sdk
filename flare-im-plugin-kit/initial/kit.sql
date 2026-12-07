@@ -1,4 +1,4 @@
--- Tables every plugin built on flare-im-plugin-kit owns in its own schema. Applied
+-- Tables every plugin built on flare-im-plugin-sdk owns in its own schema. Applied
 -- by the schema owner through the plugin's migration, never by the runtime.
 
 -- Idempotent commands: the first result of (application, actor, command id) is

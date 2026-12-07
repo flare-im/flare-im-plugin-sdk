@@ -2,8 +2,8 @@
 //! the platform would accept but a release should not ship with.
 use std::fmt::Write;
 
-use flare_im_plugin_protocol::manifest::{PluginKind, PluginRuntime, UiContribution};
-use flare_im_plugin_protocol::ui::{
+use flare_im_plugin_sdk_protocol::manifest::{PluginKind, PluginRuntime, UiContribution};
+use flare_im_plugin_sdk_protocol::ui::{
     UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat, UiRequires, base_vocabulary,
 };
 use serde_json::Value;

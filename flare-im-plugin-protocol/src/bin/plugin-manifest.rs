@@ -3,7 +3,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("usage: plugin-manifest <path>")?;
     let bytes = std::fs::read(path)?;
-    let manifest = flare_im_plugin_protocol::PluginManifest::from_json(&bytes)?;
+    let manifest = flare_im_plugin_sdk_protocol::PluginManifest::from_json(&bytes)?;
     for warning in manifest.warnings() {
         eprintln!("warning: {}: {}", warning.field, warning.reason);
     }

@@ -13,7 +13,7 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
 };
 
-pub use flare_im_plugin_host::HostSettings;
+pub use flare_im_plugin_runtime::HostSettings;
 pub use flare_im_server_runtime::config as tree;
 
 /// One plugin's configuration product. `PRODUCT.services` lists [`Self::SERVICE`] (the server,

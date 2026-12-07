@@ -91,7 +91,7 @@ enum Command {
         config: Option<PathBuf>,
         /// The UI vocabulary version the preview of each contribution is rendered with: 1 shows
         /// what a client from before client descriptors gets, 2 the current one
-        #[arg(long, default_value_t = flare_im_plugin_protocol::ui::UI_VOCABULARY_VERSION)]
+        #[arg(long, default_value_t = flare_im_plugin_sdk_protocol::ui::UI_VOCABULARY_VERSION)]
         vocabulary: u32,
     },
     /// Web bundles: build, verify and pack the sandboxed pages of a plugin

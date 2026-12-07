@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::SigningKey;
-use flare_im_plugin_protocol::staff_reauth::*;
+use flare_im_plugin_sdk_protocol::staff_reauth::*;
 use serde_json::json;
 
 const NOW: i64 = 1_800_000_000_000;

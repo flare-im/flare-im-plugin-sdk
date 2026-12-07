@@ -1,7 +1,7 @@
-use flare_grpc_proto::capability::{extension_plugin_service_server::ExtensionPluginService, GenericRequest, GenericResponse};
-use flare_im_plugin_host::PluginRuntimeHost;
-use flare_im_plugin_kit::boot::{self, Release};
-use flare_im_plugin_kit::config::{
+use flare_im_core_protocol_grpc::capability::{extension_plugin_service_server::ExtensionPluginService, GenericRequest, GenericResponse};
+use flare_im_plugin_runtime::PluginRuntimeHost;
+use flare_im_plugin_sdk::boot::{self, Release};
+use flare_im_plugin_sdk::config::{
     self, HostSettings, PluginProduct,
     tree::{handle_config_flags, Flow, Product, ServiceEntry, ServiceSection, Validate},
 };
@@ -60,7 +60,7 @@ impl ExtensionPluginService for PageService {
         }
         let value = match op {
             READ => {
-                let user = flare_im_plugin_host::verify_user_call(&request, &self.0).await?;
+                let user = flare_im_plugin_runtime::verify_user_call(&request, &self.0).await?;
                 json!({"text": {{user_read}}})
             }
 {{staff_handler}}{{service_handler}}            _ => return Err(Status::unimplemented("unknown operation")),

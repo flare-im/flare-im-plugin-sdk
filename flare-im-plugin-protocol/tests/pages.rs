@@ -1,7 +1,7 @@
 //! Plugin pages with a data source and paging, rows and entries on page
 //! documents, the choices selection limit and per-item badges
 //! (`valueLabels`).
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     manifest::{ClientPlatform, UiContributionKind},
     ui::*,
@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 fn manifest_value() -> Value {
     serde_json::from_slice(include_bytes!("fixtures/plugin-ui-v2-manifest.json")).unwrap()
 }
-fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(manifest: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(manifest).unwrap())
 }
 
@@ -689,7 +689,7 @@ fn choices_doc() -> UiDocument {
     .unwrap()
 }
 fn choices_of(document: &UiDocument, data: &Value) -> ResolvedUiChoices {
-    let contribution: flare_im_plugin_protocol::manifest::UiContribution =
+    let contribution: flare_im_plugin_sdk_protocol::manifest::UiContribution =
         serde_json::from_value(json!({
             "kind": "message-content", "id": "x.op.card", "schemaVersion": 1,
             "requiredPermissions": [], "schema": document
@@ -930,10 +930,10 @@ fn password_fields_have_no_prefill_and_never_enter_durable_commands() {
 /// Append `page` to `view`, and check that the shown-view append a client
 /// runs on the JSON a host passed back gives the same view.
 fn append_both(
-    view: &mut flare_im_plugin_protocol::ui::ResolvedPluginView,
-    page: flare_im_plugin_protocol::ui::ResolvedPluginView,
+    view: &mut flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
+    page: flare_im_plugin_sdk_protocol::ui::ResolvedPluginView,
 ) {
-    use flare_im_plugin_protocol::ui::{ResolvedUiBlock, ShownPluginView};
+    use flare_im_plugin_sdk_protocol::ui::{ResolvedUiBlock, ShownPluginView};
     let mut shown = ShownPluginView::from_value(serde_json::to_value(&*view).unwrap()).unwrap();
     let (entries, rows) = view
         .blocks

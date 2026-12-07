@@ -1,6 +1,6 @@
 //! Console page declarations: field formats, references, rows cards and
 //! protected media.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     admin::{AdminPage, AdminReferenceSurface},
     ui::{
         ResolvedUiBlock, ResolvedUiFormat, UiDocument, UiInput, UiReference, UiRowsPresentation,
@@ -18,7 +18,7 @@ fn page(document: Value) -> AdminPage {
     }))
     .unwrap()
 }
-fn fields(field: Value, data: Value) -> flare_im_plugin_protocol::ui::ResolvedUiField {
+fn fields(field: Value, data: Value) -> flare_im_plugin_sdk_protocol::ui::ResolvedUiField {
     let page = page(json!({"title": "Page", "fields": [field]}));
     page.document.validate().unwrap();
     page.resolve(&data, "en-US", "staff").fields.remove(0)
@@ -350,7 +350,7 @@ fn a_toggle_cannot_hold_choices() {
 
 #[test]
 fn translated_hints_carry_label_description_and_option_labels() {
-    use flare_im_plugin_protocol::admin::AdminUiHint;
+    use flare_im_plugin_sdk_protocol::admin::AdminUiHint;
     let hint: AdminUiHint = serde_json::from_value(json!({
         "group": "voting", "order": 1,
         "label": {"zh-CN": "改票规则", "en-US": "Vote change policy"},
@@ -414,7 +414,7 @@ fn values_written_into_a_declaration_never_reach_a_resolved_view() {
         "detail": {"operation": "op.get", "input": {"id": "/id"}, "document": declared}
     }))
     .unwrap();
-    let limit = flare_im_plugin_protocol::ui::MAX_UI_ACTION_INPUT_BYTES;
+    let limit = flare_im_plugin_sdk_protocol::ui::MAX_UI_ACTION_INPUT_BYTES;
     // Too long to bind, so the page leaves the bound values out.
     let view = page.resolve(&json!({"note": "a".repeat(limit)}), "en-US", "staff");
     assert!(view.actions.iter().all(|action| action.values.is_empty()));
@@ -433,7 +433,7 @@ fn page_action_values_past_the_input_limit_are_left_out() {
         let view = page.resolve(&json!({"note": note}), "en-US", "staff");
         view.actions[0].values.clone()
     };
-    let limit = flare_im_plugin_protocol::ui::MAX_UI_ACTION_INPUT_BYTES;
+    let limit = flare_im_plugin_sdk_protocol::ui::MAX_UI_ACTION_INPUT_BYTES;
     // `{"note":"…"}` adds 11 bytes around the text.
     assert_eq!(values("a".repeat(limit - 11)).len(), 1);
     assert!(values("a".repeat(limit - 10)).is_empty());

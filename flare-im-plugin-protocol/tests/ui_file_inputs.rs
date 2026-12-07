@@ -1,5 +1,5 @@
 //! Private file values and conditional forms share one validation contract.
-use flare_im_plugin_protocol::{PluginManifest, ui::*};
+use flare_im_plugin_sdk_protocol::{PluginManifest, ui::*};
 use serde_json::{Value, json};
 
 fn file_input() -> Value {

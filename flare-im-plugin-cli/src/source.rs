@@ -4,10 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use flare_im_plugin_protocol::PluginManifest;
-use flare_im_plugin_protocol::manifest::{PluginAsset, is_asset_path};
-use flare_im_plugin_protocol::package::{CHANGELOG_ENTRY, MANIFEST_ENTRY, README_ENTRY};
-use flare_im_plugin_protocol::runtime::digest_bytes;
+use flare_im_plugin_sdk_protocol::PluginManifest;
+use flare_im_plugin_sdk_protocol::manifest::{PluginAsset, is_asset_path};
+use flare_im_plugin_sdk_protocol::package::{CHANGELOG_ENTRY, MANIFEST_ENTRY, README_ENTRY};
+use flare_im_plugin_sdk_protocol::runtime::digest_bytes;
 use serde_json::Value;
 
 pub struct PluginSource {

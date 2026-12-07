@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     event::*,
     invocation::{PluginCallSigner, PluginCallVerifier},
 };
@@ -39,7 +39,7 @@ fn event_tickets_bind_payload_audience_grant_and_never_authenticate_a_user() {
         active_since_ms: 1000,
         operation: "checkin.onMessage".into(),
         event_id: event.id.clone(),
-        request_digest: flare_im_plugin_protocol::runtime::digest_bytes(&bytes),
+        request_digest: flare_im_plugin_sdk_protocol::runtime::digest_bytes(&bytes),
         actor_id: "member-1".into(),
         conversation_id: "group-1".into(),
         issued_at_ms: 2000,
@@ -55,7 +55,7 @@ fn event_tickets_bind_payload_audience_grant_and_never_authenticate_a_user() {
     before_activation.active_since_ms = 1001;
     let early = signer.sign_event(&before_activation, 2000).unwrap();
     assert!(verifier.verify_event(&early, &bytes, 2000).is_err());
-    let user = flare_im_plugin_protocol::invocation::PluginCallClaims {
+    let user = flare_im_plugin_sdk_protocol::invocation::PluginCallClaims {
         app_id: claims.app_id.clone(),
         plugin_id: claims.plugin_id.clone(),
         plugin_version: claims.plugin_version.clone(),
@@ -102,7 +102,7 @@ fn subscriptions_require_explicit_body_scope_and_dedicated_idempotent_callbacks(
         "eventSubscriptions":[{"eventType":MESSAGE_CREATED,"schemaVersion":1,"operation":"observer.receive","permissionIds":["observe"]}],
         "artifact":{"digest":format!("sha256:{}","a".repeat(64)),"signatureRef":"test"}});
     let parse = |value: &serde_json::Value| {
-        flare_im_plugin_protocol::PluginManifest::from_json(&serde_json::to_vec(value).unwrap())
+        flare_im_plugin_sdk_protocol::PluginManifest::from_json(&serde_json::to_vec(value).unwrap())
     };
     let manifest = parse(&value).unwrap();
     assert!(!manifest.event_subscriptions[0].include_body);

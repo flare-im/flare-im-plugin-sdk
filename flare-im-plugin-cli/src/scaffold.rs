@@ -3,8 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use flare_im_plugin_protocol::PluginManifest;
-use flare_im_plugin_protocol::package::{CHANGELOG_ENTRY, MANIFEST_ENTRY, README_ENTRY};
+use flare_im_plugin_sdk_protocol::PluginManifest;
+use flare_im_plugin_sdk_protocol::package::{CHANGELOG_ENTRY, MANIFEST_ENTRY, README_ENTRY};
 
 const PLUGIN_MANIFEST: &str = include_str!("../../template/platform-plugin.template.json");
 const PLUGIN_README: &str = include_str!("../templates/plugin/README.md.tmpl");

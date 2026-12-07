@@ -9,7 +9,7 @@
 //! `tests/fixtures/kind-tagged-golden.json` holds the expected outcomes.
 //! `FLARE_WRITE_GOLDEN=1 cargo test --test kind_tagged_golden` rewrites it; the
 //! diff is then reviewed like any other change.
-use flare_im_plugin_protocol::ui::{ResolvedUiBlock, UiActionTarget, UiBlock};
+use flare_im_plugin_sdk_protocol::ui::{ResolvedUiBlock, UiActionTarget, UiBlock};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

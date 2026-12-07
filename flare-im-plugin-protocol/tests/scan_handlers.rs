@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{PluginManifest, manifest::UiContribution, ui::UiActionTarget};
+use flare_im_plugin_sdk_protocol::{PluginManifest, manifest::UiContribution, ui::UiActionTarget};
 use serde_json::{Value, json};
 
 fn scan_manifest() -> Value {
@@ -27,7 +27,7 @@ fn scan_manifest() -> Value {
     manifest
 }
 
-fn parse(value: &Value) -> Result<PluginManifest, flare_im_plugin_protocol::ProtocolError> {
+fn parse(value: &Value) -> Result<PluginManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     PluginManifest::from_json(&serde_json::to_vec(value).unwrap())
 }
 

@@ -8,9 +8,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use flare_im_plugin_protocol::manifest::ClientPlatform;
-use flare_im_plugin_protocol::package::MANIFEST_ENTRY;
-use flare_im_plugin_protocol::ui::{
+use flare_im_plugin_sdk_protocol::manifest::ClientPlatform;
+use flare_im_plugin_sdk_protocol::package::MANIFEST_ENTRY;
+use flare_im_plugin_sdk_protocol::ui::{
     ClientUiDescriptor, Selected, UI_VOCABULARY_VERSION, base_vocabulary, engine_vocabulary,
 };
 use reqwest::blocking::Client;

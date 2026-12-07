@@ -1,7 +1,7 @@
 //! {{name}}: a `pre_send` hook service. Flare calls `HookPluginService.Call` before it stores a message.
 
-use flare_grpc_proto::capability::hook_plugin_server::{HookPlugin, HookPluginServer};
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::hook_plugin_server::{HookPlugin, HookPluginServer};
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, GenericResponse, PreSendHookRequest, PreSendHookResponse,
 };
 use prost::Message as _;
@@ -84,7 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flare_grpc_proto::capability::HookMessageDraft;
+    use flare_im_core_protocol_grpc::capability::HookMessageDraft;
 
     #[test]
     fn an_allowed_message_keeps_its_draft() {

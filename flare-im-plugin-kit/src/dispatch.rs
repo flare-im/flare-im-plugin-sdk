@@ -7,12 +7,12 @@
 use crate::{
     KitError, Rejection, StaffCaller, UserCaller, error::respond, host::PluginRuntimeHost,
 };
-use flare_im_plugin_host::VerifiedPluginSystem;
+use flare_im_plugin_runtime::VerifiedPluginSystem;
 use serde_json::Value;
 use tonic::{Request, Response, Status};
 
 #[doc(hidden)]
-pub use flare_grpc_proto::capability::{
+pub use flare_im_core_protocol_grpc::capability::{
     GenericRequest, GenericResponse, extension_plugin_service_server::ExtensionPluginService,
 };
 #[doc(hidden)]
@@ -78,16 +78,17 @@ pub async fn call<P: PluginCalls>(
     }
     let operation = body.operation.as_str();
     let outcome = if P::SYSTEM_OPERATIONS.contains(&operation) {
-        let system = flare_im_plugin_host::verify_system_call(&request, plugin.runtime()).await?;
+        let system =
+            flare_im_plugin_runtime::verify_system_call(&request, plugin.runtime()).await?;
         plugin.system(&system, payload).await
     } else if P::ADMIN_OPERATIONS.contains(&operation) {
-        let staff = flare_im_plugin_host::verify_staff_call(&request, plugin.runtime()).await?;
+        let staff = flare_im_plugin_runtime::verify_staff_call(&request, plugin.runtime()).await?;
         match StaffCaller::admitted(staff) {
             Ok(staff) => plugin.staff(&staff, operation, payload).await,
             Err(error) => Err(error.into()),
         }
     } else {
-        let user = flare_im_plugin_host::verify_user_call(&request, plugin.runtime()).await?;
+        let user = flare_im_plugin_runtime::verify_user_call(&request, plugin.runtime()).await?;
         match UserCaller::admitted(user) {
             Ok(caller) => plugin.member(&caller, operation, payload).await,
             Err(error) => Err(error.into()),

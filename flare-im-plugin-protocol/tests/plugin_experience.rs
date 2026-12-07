@@ -2,7 +2,7 @@
 //! `{label, tone}` field values, action `group` and `icon`, the `result`
 //! block and `unmapped` on resolved values. Documents without them read and
 //! resolve as before.
-use flare_im_plugin_protocol::{manifest::UiContribution, ui::*};
+use flare_im_plugin_sdk_protocol::{manifest::UiContribution, ui::*};
 use serde_json::{Value, json};
 
 fn contribution(schema: Value) -> UiContribution {

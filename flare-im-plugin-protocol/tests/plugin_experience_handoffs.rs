@@ -2,7 +2,7 @@
 //! R8, 4.3): a document's refusal words (`errors`), an input's `help`, a
 //! continuation's `run` and a payment order's `requestedBy`. All optional:
 //! documents and orders without them read, resolve and serialize as before.
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     manifest::UiContribution,
     ui::{
         PaymentConfirmationOrder, UiDocument, UiPageTransition, UiVocabulary, engine_vocabulary,

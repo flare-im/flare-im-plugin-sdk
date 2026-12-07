@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::{PluginManifest, ProtocolError};
+use flare_im_plugin_sdk_protocol::{PluginManifest, ProtocolError};
 use serde_json::{Value, json};
 
 fn manifest() -> Value {

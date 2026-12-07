@@ -2,12 +2,12 @@
 //! (staff ticket). Each retains its process admission until dropped, and a
 //! user caller is also the delegation for host resource reads.
 use crate::KitError;
-pub use flare_im_plugin_host::protocol::invocation::PluginAdminScope;
-use flare_im_plugin_host::{VerifiedPluginStaff, VerifiedPluginUser};
+pub use flare_im_plugin_runtime::protocol::invocation::PluginAdminScope;
+use flare_im_plugin_runtime::{VerifiedPluginStaff, VerifiedPluginUser};
 use serde_json::Value;
 
 fn valid_actor(id: &str) -> bool {
-    flare_im_plugin_host::protocol::resource::valid_resource_id(id)
+    flare_im_plugin_runtime::protocol::resource::valid_resource_id(id)
 }
 
 /// A conversation member's admitted call.

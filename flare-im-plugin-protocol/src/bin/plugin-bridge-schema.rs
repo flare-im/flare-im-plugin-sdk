@@ -4,8 +4,8 @@
 //! result and event payload in `$defs`, and `x-flare-bridge-methods`
 //! mapping each method to its parameter and result definitions and the
 //! permission it needs). The plugin web SDK generates its types from them.
-use flare_im_plugin_protocol::bridge::{self, BridgeEvent, BridgeMethod, BridgeMethodNeed};
-use flare_im_plugin_protocol::bundle::BundleManifest;
+use flare_im_plugin_sdk_protocol::bridge::{self, BridgeEvent, BridgeMethod, BridgeMethodNeed};
+use flare_im_plugin_sdk_protocol::bundle::BundleManifest;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 

@@ -1,6 +1,6 @@
 // A thin Vue 3 layer over the bridge client and the Web Components.
 //
-//   import { mountFlareApp } from "@flare-im/plugin-web-sdk/vue";
+//   import { mountFlareApp } from "@flare-im/plugin-sdk-web/vue";
 //   mountFlareApp(App, "#app");
 //
 // Templates are compiled at build time (the CSP has no 'unsafe-eval'); the Vite preset keeps

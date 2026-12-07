@@ -7,7 +7,7 @@ import {
   FlareSkeleton,
   useFlare,
   useFlareQuery,
-} from "@flare-im/plugin-web-sdk/vue";
+} from "@flare-im/plugin-sdk-web/vue";
 
 interface Notice {
   noticeId: string;

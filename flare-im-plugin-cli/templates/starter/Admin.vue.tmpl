@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { FlareEmptyState, FlareListRow, useFlare } from "@flare-im/plugin-web-sdk/vue";
+import { FlareEmptyState, FlareListRow, useFlare } from "@flare-im/plugin-sdk-web/vue";
 
 interface Page { title?: string; blocks?: { kind: string; rows?: { key: string; cells: { text: string }[] }[] }[] }
 const { hello, locale } = useFlare();

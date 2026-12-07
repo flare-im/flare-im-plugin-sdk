@@ -1,4 +1,4 @@
-use flare_im_plugin_protocol::ui::{PaymentTicket, UiCatalog, UiPaymentProvider};
+use flare_im_plugin_sdk_protocol::ui::{PaymentTicket, UiCatalog, UiPaymentProvider};
 use serde_json::json;
 
 #[test]

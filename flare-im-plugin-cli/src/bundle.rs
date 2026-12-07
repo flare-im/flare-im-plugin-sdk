@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail};
-use flare_im_plugin_protocol::bundle::{
+use flare_im_plugin_sdk_protocol::bundle::{
     BUNDLE_MANIFEST_ENTRY, BundleManifest, BundleWarning, WEB_BUNDLE_EXTENSION, check_archive,
     check_entry_html, scan_script, sha256_hex, unpack_archive, write_archive,
 };
-use flare_im_plugin_protocol::package::MANIFEST_ENTRY;
+use flare_im_plugin_sdk_protocol::package::MANIFEST_ENTRY;
 use serde_json::Value;
 
 use crate::source;
@@ -103,7 +103,7 @@ fn read_dir(dir: &Path) -> Result<(Vec<u8>, BundleFiles)> {
     walk(dir, "", &mut files)?;
     let manifest = files.remove(BUNDLE_MANIFEST_ENTRY).ok_or_else(|| {
         anyhow!(
-            "{} has no {BUNDLE_MANIFEST_ENTRY}: build with the @flare-im/plugin-web-sdk Vite preset",
+            "{} has no {BUNDLE_MANIFEST_ENTRY}: build with the @flare-im/plugin-sdk-web Vite preset",
             dir.display()
         )
     })?;
