@@ -4,7 +4,7 @@
 
 | 模块 | 提供什么 |
 | --- | --- |
-| `config` | 插件的配置树（产品 `FLARE_PLUGIN_<ID>`）：`product` 段是运维给的部署身份 `HostSettings`，`services.<id>` 段是插件自己的；`PluginSection`、`MigratorSection`、`EventsSettings`、`StagingSettings` 是可组合的子段。插件不直接读环境变量，规则见工作区 `docs/design/server-config-loading.md` §10 |
+| `config` | 插件的配置树（产品 `FLARE_PLUGIN_<ID>`）：`product` 段是运维给的部署身份 `HostSettings`，`services.<id>` 段是插件自己的；`PluginSection`、`MigratorSection`、`EventsSettings`、`StagingSettings` 是可组合的子段。插件不直接读环境变量，规则见`flare-im-engineering/designs/server-configuration.md` |
 | `boot` | `runtime`：从 `HostSettings` 组装 `PluginRuntimeHost`（验签 Manifest、应用状态库、调用公钥、可选运行时凭据），用配置校验函数把关应用配置；`ensure_release` 核对 Manifest 的插件 ID、版本和操作集与二进制一致；`serve` 在同一 listener 上提供运行时控制面和业务服务，SIGINT/SIGTERM 后 30 秒内排空；`spawn_periodic` 跑持有准入的后台任务 |
 | `database` | 连接池：每个连接设置插件 schema 的 `search_path`、`statement_timeout`（默认 5 s）和 `lock_timeout`（默认 2 s）；`db_now` 用数据库时钟 |
 | `migration` | 按版本号连续的迁移步骤，由 schema owner 在一个事务里执行（advisory lock 串行），不降级；`grant` 给运行角色授最小权限；运行进程只做 `check` |

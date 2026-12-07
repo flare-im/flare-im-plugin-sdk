@@ -1,4 +1,4 @@
-//! Plugin configuration (`docs/design/server-config-loading.md` §10). Every plugin binary family
+//! Plugin configuration (`flare-im-engineering/designs/server-configuration.md`). Every plugin binary family
 //! is one configuration product, `FLARE_PLUGIN_<ID>`. Its `product` section is the deployment
 //! identity the operator provisions ([`HostSettings`]). Its `services.<id>` section is the
 //! plugin's own, composed from the parts below; the one-off schema owner task reads
