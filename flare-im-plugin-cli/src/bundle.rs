@@ -103,7 +103,7 @@ fn read_dir(dir: &Path) -> Result<(Vec<u8>, BundleFiles)> {
     walk(dir, "", &mut files)?;
     let manifest = files.remove(BUNDLE_MANIFEST_ENTRY).ok_or_else(|| {
         anyhow!(
-            "{} has no {BUNDLE_MANIFEST_ENTRY}: build with the @flare-im/plugin-sdk-web Vite preset",
+            "{} has no {BUNDLE_MANIFEST_ENTRY}: build with the @flareim/plugin-sdk-web Vite preset",
             dir.display()
         )
     })?;

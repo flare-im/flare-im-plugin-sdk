@@ -2,7 +2,7 @@
 //
 //   // vite.config.ts
 //   import vue from "@vitejs/plugin-vue";
-//   import { defineFlareBundleConfig, flareVueOptions } from "@flare-im/plugin-sdk-web/vite";
+//   import { defineFlareBundleConfig, flareVueOptions } from "@flareim/plugin-sdk-web/vite";
 //   export default defineFlareBundleConfig({ plugins: [vue(flareVueOptions)] });
 //
 // What it fixes, whatever the project config says:

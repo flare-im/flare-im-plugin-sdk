@@ -37,7 +37,7 @@ cargo install --path flare-im-plugin-sdk-cli
 
 插件界面大多是声明式的：Manifest 里的块、输入和动作，由设计库在各端画出来。块表达不了的页面、卡片的“查看全部”详情或“+”表单，可以做成 Web 包：一组审核过的静态文件，在自己的源里沙箱运行，没有 Cookie、不能联网、拿不到宿主对象，只能经桥访问宿主。消息卡片本身仍是声明式的。
 
-- 从 [template/web-bundle](template/web-bundle/) 开始。`@flare-im/plugin-sdk-web` 的主入口提供框架无关的 TypeScript 桥客户端。原生 JS/TS、React、Vue 和 Svelte 都可使用 `connect()`，再通过同一客户端调用 `client.device`、`client.plugin`、`client.ui`、`client.storage` 和订阅事件。Vue 项目可从 `@flare-im/plugin-sdk-web/vue` 使用 `useFlare()`。SDK 还提供主题变量、Web Components 和 Vite 预设 `defineFlareBundleConfig`。
+- 从 [template/web-bundle](template/web-bundle/) 开始。`@flareim/plugin-sdk-web` 的主入口提供框架无关的 TypeScript 桥客户端。原生 JS/TS、React、Vue 和 Svelte 都可使用 `connect()`，再通过同一客户端调用 `client.device`、`client.plugin`、`client.ui`、`client.storage` 和订阅事件。Vue 项目可从 `@flareim/plugin-sdk-web/vue` 使用 `useFlare()`。SDK 还提供主题变量、Web Components 和 Vite 预设 `defineFlareBundleConfig`。
 - `vite` 在 `/__flare/` 提供模拟宿主，按引擎的顺序检查信封、权限和限速；`dev-mocks.mjs` 里的处理函数回答查询和命令，也可以转发到实验栈。
 - 包里的 `bundle.json` 写入口、桥版本、桥权限（`plugin.query`、`plugin.command`、`ui.navigate`、`ui.openExternal`、`people.resolve`、`media.read`、`storage`、`clipboard`）、要调的 Manifest 操作（不能是瞬时操作）和要用的宿主能力。实际授予的是 `bundle.json` 与应用批准的交集。
 - 限制：压缩后 10 MiB、解开 20 MiB、512 个文件、单个 4 MiB；路径小写；类型只有入口 html、js、css、json、woff2、png、svg、webp。入口不能有内联或外部脚本、事件属性和 `javascript:` 地址。预设遇到 `eval`、`new Function` 或外部 `import()` 时构建失败。

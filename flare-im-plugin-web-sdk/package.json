@@ -1,5 +1,5 @@
 {
-  "name": "@flare-im/plugin-sdk-web",
+  "name": "@flareim/plugin-sdk-web",
   "version": "1.0.0",
   "description": "Bridge client, kit theme, Web Components, Vue layer, Vite preset and mock host for Flare plugin web bundles",
   "license": "Apache-2.0",

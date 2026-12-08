@@ -9,7 +9,7 @@
     "pack": "flare-plugin bundle pack dist --plugin .."
   },
   "dependencies": {
-    "@flare-im/plugin-sdk-web": "^1.0.0",
+    "@flareim/plugin-sdk-web": "^1.0.0",
     "vue": "^3.5.42"
   },
   "devDependencies": {

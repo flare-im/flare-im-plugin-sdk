@@ -1,4 +1,4 @@
-import { mountFlareApp } from "@flare-im/plugin-sdk-web/vue";
+import { mountFlareApp } from "@flareim/plugin-sdk-web/vue";
 
 import App from "./App.vue";
 import "./app.css";
