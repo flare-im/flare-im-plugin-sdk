@@ -25,6 +25,10 @@
 //! - [`migration::run_cli`]: the schema owner's migrate command;
 //! - [`process`]: the `main.rs` wiring of a member plugin process.
 //!
+//! A plugin depends on this crate alone and reaches the rest of Flare through it:
+//! [`host`] (the plugin runtime), [`grpc`] (Core's gRPC services), [`runtime`]
+//! (the server runtime) and [`protocol`] (manifests, grants and lifecycle contracts).
+//!
 //! Every plugin owns one PostgreSQL schema holding the host's application state
 //! table, the kit's tables ([`migration::KIT_SQL`]) and its own.
 pub mod boot;
@@ -45,4 +49,7 @@ pub mod process;
 
 pub use caller::{PluginAdminScope, StaffCaller, UserCaller};
 pub use error::{KitError, Rejection};
+pub use flare_im_core_protocol_grpc as grpc;
 pub use flare_im_plugin_runtime as host;
+pub use flare_im_plugin_sdk_protocol as protocol;
+pub use flare_im_server_runtime as runtime;

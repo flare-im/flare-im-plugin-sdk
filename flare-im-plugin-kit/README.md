@@ -2,6 +2,10 @@
 
 业务插件（投票、接龙、任务、日程、群公告）共用的服务端骨架，建在 `flare-im-plugin-runtime` 之上，对应 [开发规范](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 里的公共部分。插件只保留自己的规则和表，其余由本 crate 提供。红包暂未迁入。
 
+插件只依赖本 crate。其余 Flare 包经它再导出：`host`（`flare-im-plugin-runtime`）、`grpc`（`flare-im-core-protocol-grpc`）、
+`runtime`（`flare-im-server-runtime`）、`protocol`（`flare-im-plugin-sdk-protocol`）。插件要在 gRPC 旁再起 HTTP 服务时开 feature `http`
+（转给 `flare-im-server-runtime/http`）。
+
 | 模块 | 提供什么 |
 | --- | --- |
 | `config` | 插件的配置树（产品 `FLARE_PLUGIN_<ID>`）：`product` 段是运维给的部署身份 `HostSettings`，`services.<id>` 段是插件自己的；`PluginSection`、`MigratorSection`、`EventsSettings`、`StagingSettings` 是可组合的子段。插件不直接读环境变量，规则见`flare-im-engineering/designs/server-configuration.md` |

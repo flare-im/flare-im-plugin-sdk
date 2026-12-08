@@ -215,7 +215,7 @@ pub fn project(
     let raw = serde_json::to_string_pretty(&manifest)? + "\n";
     PluginManifest::from_json(raw.as_bytes()).context("invalid starter manifest")?;
     const STAFF_HANDLER: &str = r#"            STAFF => {
-                let staff = flare_im_plugin_runtime::verify_staff_call(&request, &self.0).await?;
+                let staff = flare_im_plugin_sdk::host::verify_staff_call(&request, &self.0).await?;
                 json!({"items": [{"id": "settings", "message": configured_message(&staff.configuration)}]})
             }
 "#;
@@ -241,7 +241,7 @@ pub fn project(
         .replace("{{user_read}}", if read_from.is_some() {
             "delegation::message(&self.0, self.1.as_ref(), &user).await?"
         } else { "configured_message(&user.configuration)" })
-        .replace("{{bridge_field}}", if read_from.is_some() { ", Option<flare_im_plugin_runtime::resource::HostResourceClient>" } else { "" })
+        .replace("{{bridge_field}}", if read_from.is_some() { ", Option<flare_im_plugin_sdk::host::resource::HostResourceClient>" } else { "" })
         .replace("{{bridge_arg}}", if read_from.is_some() { ", flare_im_plugin_sdk::membership::bridge(&host).await?" } else { "" })
         .replace("{{product}}", &product)
         .replace("{{prefix}}", &format!("FLARE_PLUGIN_{}", product.to_ascii_uppercase()))

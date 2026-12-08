@@ -11,10 +11,13 @@ description = "Shared server skeleton of Flare business plugins: runtime wiring,
 # it in a release build.
 testing = []
 object-staging = ["dep:async-trait", "dep:aws-sdk-s3", "dep:url"]
+# The HTTP server of `runtime`, for a plugin that serves HTTP beside gRPC.
+http = ["flare-im-server-runtime/http"]
 
 [dependencies]
 tracing = "0.1"
 flare-im-plugin-runtime = { version = "1.0.0", path = "../../flare-im-plugin-runtime/flare-im-plugin-host" }
+flare-im-plugin-sdk-protocol = { version = "1.0.0", path = "../flare-im-plugin-protocol" }
 flare-im-core-protocol-grpc = { version = "1.0.0", path = "../../flare-im-core-protocol-grpc" }
 flare-im-server-runtime = { version = "1.0.0", path = "../../flare-im-server-runtime", features = ["nats"] }
 serde = { version = "1", features = ["derive"] }
