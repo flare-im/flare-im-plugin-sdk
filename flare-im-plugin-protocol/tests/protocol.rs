@@ -244,12 +244,15 @@ fn manifest_rejects_unknown_commercial_fields_and_unbounded_wasm_access() {
         Err(ProtocolError::InvalidJson)
     );
     value.as_object_mut().unwrap().remove("subscription");
-    value["runtime"] = json!({"kind": "wasm", "module": "../outside.wasm", "abiVersion": "1.0", "maxMemoryPages": 128, "maxFuel": 1000});
-    value["artifact"] =
-        json!({"digest": format!("sha256:{}", "a".repeat(64)), "signatureRef": "test.sig"});
+    value["runtime"] = json!({"kind": "wasm", "module": "modules/plugin.wasm", "abiVersion": "1.0", "maxMemoryPages": 128, "maxFuel": 1000});
+    value["artifact"] = json!({"digest": format!("sha256:{}", "a".repeat(64))});
+    // The module is the package's `server/plugin` entry; a manifest path is refused.
     assert!(PluginManifest::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
-    value["runtime"]["module"] = json!("modules/plugin.wasm");
+    value["runtime"].as_object_mut().unwrap().remove("module");
     assert!(PluginManifest::from_json(&serde_json::to_vec(&value).unwrap()).is_ok());
+    value["artifact"]["signatureRef"] = json!("test.sig");
+    assert!(PluginManifest::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
+    value["artifact"].as_object_mut().unwrap().remove("signatureRef");
     value["runtime"]["maxFuel"] = json!(0);
     assert!(PluginManifest::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
 }

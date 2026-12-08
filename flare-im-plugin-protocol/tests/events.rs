@@ -100,7 +100,7 @@ fn subscriptions_require_explicit_body_scope_and_dedicated_idempotent_callbacks(
         "capabilities":[{"id":"observer","operations":[{"id":"receive","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"idempotent":true,"timeoutMs":1000}]}],
         "permissions":[{"id":"observe","description":"Observe metadata","dataScopes":[MESSAGE_EVENTS_SCOPE],"riskLevel":"high"}],
         "eventSubscriptions":[{"eventType":MESSAGE_CREATED,"schemaVersion":1,"operation":"observer.receive","permissionIds":["observe"]}],
-        "artifact":{"digest":format!("sha256:{}","a".repeat(64)),"signatureRef":"test"}});
+        "artifact":{"digest":format!("sha256:{}","a".repeat(64))}});
     let parse = |value: &serde_json::Value| {
         flare_im_plugin_sdk_protocol::PluginManifest::from_json(&serde_json::to_vec(value).unwrap())
     };

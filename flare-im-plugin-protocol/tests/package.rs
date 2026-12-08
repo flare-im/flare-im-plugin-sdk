@@ -7,7 +7,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use flare_im_plugin_sdk_protocol::ProtocolError;
 use flare_im_plugin_sdk_protocol::package::{
     CHANGELOG_ENTRY, MANIFEST_ENTRY, MAX_PACKAGE_BYTES, PackageContents, PackageSignature,
-    PluginPackage, README_ENTRY, SIGNATURE_ENTRY, write_package,
+    PluginPackage, README_ENTRY, SERVER_ENTRY, SIGNATURE_ENTRY, write_package,
 };
 use flare_im_plugin_sdk_protocol::runtime::digest_bytes;
 use flare_im_plugin_sdk_protocol::signature::PublisherTrustStore;
@@ -85,6 +85,7 @@ fn package() -> Vec<u8> {
         manifest_json: &manifest,
         signature: &signature(&manifest),
         assets: &assets(),
+        server: None,
         readme: Some(b"# Package"),
         changelog: None,
     })
@@ -318,7 +319,7 @@ fn a_package_is_bounded() {
     let oversized = vec![0; MAX_PACKAGE_BYTES as usize + 1];
     assert!(matches!(
         refused(&oversized),
-        ProtocolError::InvalidPackage("package exceeds 32 MiB")
+        ProtocolError::InvalidPackage("package exceeds 128 MiB")
     ));
     let names: Vec<String> = (0..80).map(|i| format!("assets/{i}.png")).collect();
     let entries: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
@@ -337,6 +338,7 @@ fn writing_checks_the_asset_table() {
             manifest_json: &manifest,
             signature: &signature,
             assets,
+            server: None,
             readme: None,
             changelog: None,
         })
@@ -348,4 +350,105 @@ fn writing_checks_the_asset_table() {
     let mut changed = assets();
     changed.insert("assets/icon.png".into(), b"other bytes".to_vec());
     assert!(write(&changed).is_err());
+}
+
+const SERVER: &[u8] = b"\0asm server program";
+
+/// A wasm plugin naming `program` as its server program.
+fn server_manifest(program: &[u8]) -> Vec<u8> {
+    let mut manifest: Value = serde_json::from_slice(&manifest(json!([]))).unwrap();
+    manifest["runtime"] = json!({
+        "kind": "wasm", "abiVersion": "flare.plugin.json.v1", "maxMemoryPages": 16, "maxFuel": 1000
+    });
+    manifest["artifact"] = json!({"digest": digest_bytes(program)});
+    serde_json::to_vec(&manifest).unwrap()
+}
+
+fn server_package(manifest: &[u8], server: Option<&[u8]>) -> Result<Vec<u8>, ProtocolError> {
+    write_package(&PackageContents {
+        manifest_json: manifest,
+        signature: &signature(manifest),
+        assets: &BTreeMap::new(),
+        server,
+        readme: None,
+        changelog: None,
+    })
+}
+
+#[test]
+fn a_server_plugin_carries_the_program_its_manifest_names() {
+    let manifest = server_manifest(SERVER);
+    let opened =
+        PluginPackage::open(&server_package(&manifest, Some(SERVER)).unwrap(), &trust()).unwrap();
+    assert_eq!(opened.server(), Some(SERVER));
+    assert_eq!(
+        PluginPackage::open(&package(), &trust()).unwrap().server(),
+        None
+    );
+}
+
+#[test]
+fn the_server_program_must_match_the_signed_digest() {
+    let manifest = server_manifest(SERVER);
+    let signature = signature_entry(&manifest);
+    let tampered = zip_of(&[
+        (MANIFEST_ENTRY, manifest.as_slice()),
+        (SIGNATURE_ENTRY, signature.as_slice()),
+        (SERVER_ENTRY, b"\0asm other program!"),
+    ]);
+    assert!(matches!(
+        refused(&tampered),
+        ProtocolError::InvalidPackage(
+            "server/plugin does not match the manifest's artifact digest"
+        )
+    ));
+    let missing = zip_of(&[
+        (MANIFEST_ENTRY, manifest.as_slice()),
+        (SIGNATURE_ENTRY, signature.as_slice()),
+    ]);
+    assert!(matches!(
+        refused(&missing),
+        ProtocolError::InvalidPackage("missing server/plugin")
+    ));
+    assert!(matches!(
+        refused(&package_with(&[(SERVER_ENTRY, SERVER)])),
+        ProtocolError::InvalidPackage("server/plugin without a manifest artifact")
+    ));
+    assert!(server_package(&manifest, None).is_err());
+    assert!(server_package(&manifest, Some(b"other")).is_err());
+}
+
+#[test]
+fn the_server_program_must_be_what_its_runtime_runs() {
+    let grpc = |program: &[u8]| {
+        let mut manifest: Value = serde_json::from_slice(&server_manifest(program)).unwrap();
+        manifest["runtime"] = json!({
+            "kind": "grpc", "service": "acme.poll.v1.PluginService", "protocol": "flare.capability.v1"
+        });
+        serde_json::to_vec(&manifest).unwrap()
+    };
+    let mut elf = b"\x7fELF\x02\x01\x01".to_vec();
+    elf.resize(18, 0);
+    elf.extend_from_slice(&[0x3e, 0, 1, 0]);
+    assert!(server_package(&grpc(&elf), Some(&elf)).is_ok());
+    let mut arm = elf.clone();
+    arm[18] = 0xb7;
+    assert!(matches!(
+        server_package(&grpc(&arm), Some(&arm)),
+        Err(ProtocolError::InvalidPackage(
+            "server/plugin is not a linux x86-64 program"
+        ))
+    ));
+    assert!(matches!(
+        server_package(&grpc(SERVER), Some(SERVER)),
+        Err(ProtocolError::InvalidPackage(
+            "server/plugin is not a linux x86-64 program"
+        ))
+    ));
+    assert!(matches!(
+        server_package(&server_manifest(&elf), Some(&elf)),
+        Err(ProtocolError::InvalidPackage(
+            "server/plugin is not a wasm module"
+        ))
+    ));
 }

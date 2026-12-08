@@ -24,7 +24,7 @@ cargo install --path flare-im-plugin-sdk-cli
 | `flare-plugin new metaservice acme.directory --pages none` | 生成可供其他插件委托调用的元服务。两种项目都可选 `none`、`app`、`admin` 或 `both` |
 | `flare-plugin new hook spam-filter` | 在 `spam-filter/` 生成 `pre_send` Hook 服务 |
 | `flare-plugin check <dir>` | 校验 `manifest.json`，输出警告和推导出的插件类型 |
-| `flare-plugin pack <dir> --key <file> --key-id <id>` | 签名 Manifest，写出可复现的 `.fpkg` |
+| `flare-plugin pack <dir> [--server <程序>] --key <file> --key-id <id>` | 把服务端程序（linux x86-64 构建或 wasm 模块）放进 `server/plugin`，把它的摘要写进 Manifest 的 `artifact`，签名 Manifest，写出可复现的 `.fpkg` |
 | `flare-plugin publish <file> --url <控制台> --token <令牌>` | 把包上传到平台 |
 | `flare-plugin dev <dir> --app <id> --url <Core 管理地址> --token <令牌>` | 把本机进程作为插件接到标记为开发用途的应用上，`manifest.json` 变了就重新登记。`--vocabulary 1` 预览旧版客户端拿到什么 |
 | `flare-plugin bundle build <Web 工程> [--plugin <dir>]` | 跑 Web 工程的构建，再按平台的 Web 包规则检查产物 |

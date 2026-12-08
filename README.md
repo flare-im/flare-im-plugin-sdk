@@ -22,7 +22,7 @@ cargo install --path flare-im-plugin-sdk-cli
 | `flare-plugin new metaservice acme.directory --pages none` | Creates a service with a delegated operation. Both starters accept `none`, `app`, `admin` or `both` |
 | `flare-plugin new hook spam-filter` | Creates a `pre_send` hook service in `spam-filter/` |
 | `flare-plugin check <dir>` | Validates `manifest.json`, prints warnings and the derived plugin kind |
-| `flare-plugin pack <dir> --key <file> --key-id <id>` | Signs the manifest and writes a reproducible `.fpkg` |
+| `flare-plugin pack <dir> [--server <program>] --key <file> --key-id <id>` | Puts the server program (a linux x86-64 build, or a wasm module) at `server/plugin`, writes its digest into the manifest's `artifact`, signs the manifest and writes a reproducible `.fpkg` |
 | `flare-plugin publish <file> --url <console> --token <token>` | Uploads a package to the platform |
 | `flare-plugin dev <dir> --app <id> --url <core admin> --token <token>` | Runs a local process as the plugin in an application flagged for development, and re-registers it when `manifest.json` changes. `--vocabulary 1` previews what an older client build gets |
 | `flare-plugin bundle build <web-dir> [--plugin <dir>]` | Runs the web project's build, then checks its output with the platform's web bundle rules |

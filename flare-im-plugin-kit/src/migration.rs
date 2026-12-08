@@ -6,7 +6,7 @@
 //! advisory lock, and grants the runtime role its least privileges.
 use crate::config::{MigratorSection, PluginProduct};
 use crate::{KitError, database::valid_identifier};
-use flare_im_server_runtime::config::{Flow, handle_config_flags};
+use flare_im_server_runtime::config::{ConfigArgs, Flow, handle_config_flags};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgPool};
 
@@ -138,6 +138,42 @@ impl Migrations {
         }))
     }
 
+    /// Schema owner read: `{schema, version, target, pending}`, where `version` is 0 before the
+    /// first apply and `pending` names the steps `apply` would run. A `version` above `target`
+    /// is a schema this program must not start on.
+    pub async fn status(&self, owner: &PgPool) -> Result<Value, KitError> {
+        let marker = format!("{}.plugin_schema_meta", self.schema);
+        let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
+            .bind(&marker)
+            .fetch_one(owner)
+            .await?;
+        let version: i32 = if exists {
+            sqlx::query_scalar(AssertSqlSafe(format!(
+                "SELECT schema_version FROM {marker} WHERE singleton"
+            )))
+            .fetch_optional(owner)
+            .await?
+            .unwrap_or(0)
+        } else {
+            0
+        };
+        Ok(json!({
+            "schema": self.schema,
+            "version": version,
+            "target": self.current(),
+            "pending": self.pending(version),
+        }))
+    }
+
+    /// Names of the steps after `version`.
+    fn pending(&self, version: i32) -> Vec<&'static str> {
+        self.steps
+            .iter()
+            .filter(|step| step.version > version)
+            .map(|step| step.name)
+            .collect()
+    }
+
     /// Schema owner operation: grant `role` (an existing login of this plugin
     /// alone) usage of the schema and the declared privileges, and read access
     /// to the version marker. Never ownership or DDL.
@@ -175,12 +211,37 @@ pub async fn owner_pool(url: &str) -> Result<PgPool, crate::boot::BoxError> {
         .map_err(|_| "migration database unavailable")?)
 }
 
-/// `<command> apply [RUNTIME_ROLE]`: apply the reviewed schema steps with the
-/// schema owner identity of `services.migrator`, then grant RUNTIME_ROLE (an
-/// existing login used by this plugin alone) its least privileges.
-/// Repeatable; never downgrades. Prints the receipt last.
+/// Whether the program was started as `<program> migrate …`: a plugin ships one program, which
+/// serves unless asked to migrate.
+pub fn requested() -> bool {
+    ConfigArgs::extract(std::env::args())
+        .is_ok_and(|(_, rest)| rest.get(1).is_some_and(|verb| verb == "migrate"))
+}
+
+/// What `<program> migrate` was asked to do.
+#[derive(Debug, PartialEq)]
+enum Verb<'a> {
+    Apply(Option<&'a str>),
+    Status,
+    Help,
+}
+
+/// `rest` is the program, `migrate` and what follows.
+fn verb(rest: &[String]) -> Verb<'_> {
+    match &rest[2.min(rest.len())..] {
+        [verb] if verb == "apply" => Verb::Apply(None),
+        [verb, role] if verb == "apply" => Verb::Apply(Some(role.as_str())),
+        [verb] if verb == "status" => Verb::Status,
+        _ => Verb::Help,
+    }
+}
+
+/// `<program> migrate apply [RUNTIME_ROLE]`: apply the reviewed schema steps with the schema
+/// owner identity of `services.migrator`, then grant RUNTIME_ROLE (an existing login used by this
+/// plugin alone) its least privileges. Repeatable; never downgrades. Prints the receipt last.
+///
+/// `<program> migrate status`: prints `{schema, version, target, pending}` and changes nothing.
 pub async fn run_cli<P: PluginProduct>(
-    command: &str,
     migrations: Migrations,
 ) -> Result<(), crate::boot::BoxError> {
     let (tree, rest) = crate::config::load::<P>()?;
@@ -188,31 +249,35 @@ pub async fn run_cli<P: PluginProduct>(
     if handle_config_flags(&tree) == Flow::Exit {
         return Ok(());
     }
-    let role = match &rest[1.min(rest.len())..] {
-        [verb] if verb == "apply" => None,
-        [verb, role] if verb == "apply" => Some(role.as_str()),
-        _ => {
-            println!(
-                "{command} apply [RUNTIME_ROLE]\n\
-                 Applies schema {} up to version {} with the schema owner identity in\n\
-                 services.migrator.database_url (default {}_MIGRATOR_DATABASE_URL), then\n\
-                 grants RUNTIME_ROLE (an existing login used by this plugin alone) its least\n\
-                 privileges. Repeatable; never downgrades.",
-                migrations.schema(),
-                migrations.current(),
-                P::PRODUCT.env_prefix,
-            );
-            return Ok(());
-        }
-    };
-    let owner = owner_pool(owner.database_url.expose()).await?;
-    let receipt =
-        tokio::time::timeout(std::time::Duration::from_secs(60), migrations.apply(&owner))
-            .await
-            .map_err(|_| "migration budget exceeded; run it again")??;
-    if let Some(role) = role {
-        migrations.grant(&owner, role).await?;
+    let verb = verb(&rest);
+    if verb == Verb::Help {
+        println!(
+            "migrate apply [RUNTIME_ROLE]\n\
+             Applies schema {} up to version {} with the schema owner identity in\n\
+             services.migrator.database_url (default {}_MIGRATOR_DATABASE_URL), then\n\
+             grants RUNTIME_ROLE (an existing login used by this plugin alone) its least\n\
+             privileges. Repeatable; never downgrades.\n\
+             migrate status\n\
+             Prints the schema's version, this program's target and the pending steps.",
+            migrations.schema(),
+            migrations.current(),
+            P::PRODUCT.env_prefix,
+        );
+        return Ok(());
     }
+    let owner = owner_pool(owner.database_url.expose()).await?;
+    let receipt = if let Verb::Apply(role) = verb {
+        let receipt =
+            tokio::time::timeout(std::time::Duration::from_secs(60), migrations.apply(&owner))
+                .await
+                .map_err(|_| "migration budget exceeded; run it again")??;
+        if let Some(role) = role {
+            migrations.grant(&owner, role).await?;
+        }
+        receipt
+    } else {
+        migrations.status(&owner).await?
+    };
     println!("{receipt}");
     owner.close().await;
     Ok(())
@@ -239,5 +304,27 @@ mod tests {
         assert!(Migrations::new("P;", STEPS, &[]).is_err());
         assert!(Migrations::new("p", &STEPS[1..], &[]).is_err());
         assert!(Migrations::new("p", &[], &[]).is_err());
+    }
+
+    #[test]
+    fn pending_names_the_steps_after_the_version() {
+        let migrations = Migrations::new("p", STEPS, &[]).unwrap();
+        assert_eq!(migrations.pending(0), ["one", "two"]);
+        assert_eq!(migrations.pending(1), ["two"]);
+        assert!(migrations.pending(2).is_empty());
+        assert!(migrations.pending(3).is_empty());
+    }
+
+    #[test]
+    fn the_migrate_command_reads_its_verb() {
+        let rest = |args: &[&str]| args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+        assert_eq!(verb(&rest(&["p", "migrate", "apply"])), Verb::Apply(None));
+        assert_eq!(
+            verb(&rest(&["p", "migrate", "apply", "plugin_poll_rt"])),
+            Verb::Apply(Some("plugin_poll_rt"))
+        );
+        assert_eq!(verb(&rest(&["p", "migrate", "status"])), Verb::Status);
+        assert_eq!(verb(&rest(&["p", "migrate"])), Verb::Help);
+        assert_eq!(verb(&rest(&["p", "migrate", "status", "x"])), Verb::Help);
     }
 }

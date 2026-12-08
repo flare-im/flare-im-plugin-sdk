@@ -305,15 +305,17 @@ pub enum UninstallBehavior {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MigrationPolicy {
+    /// The version runs on the previous version's database as it is.
     #[default]
     None,
-    BackwardCompatible,
+    /// The version migrates the database; the previous version no longer starts on it.
     Versioned,
 }
 
+/// The server program a grpc or wasm plugin runs: the package's `server/plugin` entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginArtifact {
+    /// `sha256:<hex>` of the `server/plugin` entry.
     pub digest: String,
-    pub signature_ref: String,
 }

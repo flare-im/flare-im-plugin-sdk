@@ -3,10 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::pkcs8::DecodePrivateKey;
 use ed25519_dalek::{Signer, SigningKey};
+use flare_im_plugin_sdk_protocol::manifest::PluginRuntime;
 use flare_im_plugin_sdk_protocol::package::{
     PACKAGE_EXTENSION, PackageContents, PackageSignature, PluginPackage, write_package,
 };
@@ -14,12 +15,27 @@ use flare_im_plugin_sdk_protocol::signature::PublisherTrustStore;
 
 use crate::source;
 
-pub fn pack(dir: &Path, key: &Path, key_id: &str, out: Option<&Path>) -> Result<PathBuf> {
+/// `server` is the program a grpc or wasm plugin runs: a linux x86-64 build or a wasm module.
+pub fn pack(
+    dir: &Path,
+    server: Option<&Path>,
+    key: &Path,
+    key_id: &str,
+    out: Option<&Path>,
+) -> Result<PathBuf> {
     let source = source::load(dir)?;
+    let server = match (server, &source.manifest.runtime) {
+        (None, PluginRuntime::Client) => None,
+        (Some(_), PluginRuntime::Client) => bail!("a client plugin has no server program"),
+        (None, _) => bail!("this plugin runs a server program: pass --server <path>"),
+        (Some(path), _) => {
+            Some(fs::read(path).with_context(|| format!("reading {}", path.display()))?)
+        }
+    };
     let pem = fs::read_to_string(key).with_context(|| format!("reading {}", key.display()))?;
     let key = SigningKey::from_pkcs8_pem(&pem)
         .map_err(|_| anyhow::anyhow!("the key is not a PKCS#8 PEM Ed25519 private key"))?;
-    let manifest_json = source.signed_bytes()?;
+    let manifest_json = source.signed_bytes(server.as_deref())?;
     let signature = PackageSignature {
         key_id: key_id.to_owned(),
         signature: STANDARD.encode(key.sign(&manifest_json).to_bytes()),
@@ -28,6 +44,7 @@ pub fn pack(dir: &Path, key: &Path, key_id: &str, out: Option<&Path>) -> Result<
         manifest_json: &manifest_json,
         signature: &signature,
         assets: &source.assets,
+        server: server.as_deref(),
         readme: source.readme.as_deref(),
         changelog: source.changelog.as_deref(),
     })?;
@@ -68,6 +85,16 @@ mod tests {
         (path, signing)
     }
 
+    /// A linux x86-64 ELF header is all the package check reads.
+    fn server(dir: &Path) -> PathBuf {
+        let mut elf = b"\x7fELF\x02\x01\x01".to_vec();
+        elf.resize(18, 0);
+        elf.extend_from_slice(&[0x3e, 0, 1, 0]);
+        let path = dir.join("plugin");
+        fs::write(&path, elf).unwrap();
+        path
+    }
+
     fn trust(signing: &SigningKey) -> PublisherTrustStore {
         let mut trust = PublisherTrustStore::default();
         trust
@@ -85,16 +112,17 @@ mod tests {
         let parent = tempfile::tempdir().unwrap();
         let dir = scaffold::plugin(parent.path(), "acme.poll").unwrap();
         let (key_path, signing) = key(parent.path());
+        let program = server(parent.path());
         let (first, second) = (parent.path().join("a.fpkg"), parent.path().join("b.fpkg"));
-        pack(&dir, &key_path, "k1", Some(&first)).unwrap();
-        pack(&dir, &key_path, "k1", Some(&second)).unwrap();
+        pack(&dir, Some(&program), &key_path, "k1", Some(&first)).unwrap();
+        pack(&dir, Some(&program), &key_path, "k1", Some(&second)).unwrap();
         let bytes = fs::read(&first).unwrap();
         assert_eq!(bytes, fs::read(&second).unwrap());
         let opened = PluginPackage::open(&bytes, &trust(&signing)).unwrap();
         assert_eq!(opened.manifest().manifest().plugin_id, "acme.poll");
         assert_eq!(
-            opened.manifest_json(),
-            fs::read(dir.join("manifest.json")).unwrap()
+            opened.server(),
+            Some(fs::read(&program).unwrap().as_slice())
         );
         assert!(opened.readme().is_some());
     }
@@ -109,7 +137,14 @@ mod tests {
         let on_disk = fs::read(dir.join("manifest.json")).unwrap();
         let (key_path, signing) = key(parent.path());
         let out = parent.path().join("a.fpkg");
-        pack(&dir, &key_path, "k1", Some(&out)).unwrap();
+        pack(
+            &dir,
+            Some(&server(parent.path())),
+            &key_path,
+            "k1",
+            Some(&out),
+        )
+        .unwrap();
         let opened = PluginPackage::open(&fs::read(&out).unwrap(), &trust(&signing)).unwrap();
         assert_eq!(opened.assets().len(), 1);
         assert_eq!(opened.assets()["assets/screens/one.png"], b"one");
@@ -123,6 +158,15 @@ mod tests {
         let dir = scaffold::plugin(parent.path(), "acme.poll").unwrap();
         let path = parent.path().join("publisher.pem");
         fs::write(&path, "not a key").unwrap();
-        assert!(pack(&dir, &path, "k1", None).is_err());
+        assert!(pack(&dir, Some(&server(parent.path())), &path, "k1", None).is_err());
+    }
+
+    #[test]
+    fn a_server_plugin_without_its_program_is_refused() {
+        let parent = tempfile::tempdir().unwrap();
+        let dir = scaffold::plugin(parent.path(), "acme.poll").unwrap();
+        let (key_path, _) = key(parent.path());
+        let error = pack(&dir, None, &key_path, "k1", None).unwrap_err();
+        assert!(error.to_string().contains("--server"), "{error}");
     }
 }

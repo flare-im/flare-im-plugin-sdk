@@ -22,7 +22,8 @@
 //!   [`plugin_error!`] for the plugin's `Error` and `Result`;
 //! - [`dispatch`]: `ExtensionPluginService.Call` with the ticket each operation
 //!   requires ([`extension_plugin!`]);
-//! - [`migration::run_cli`]: the schema owner's migrate command;
+//! - [`migration::run_cli`]: `<program> migrate apply|status`, the schema owner's command in the
+//!   plugin's one program ([`migration::requested`]);
 //! - [`process`]: the `main.rs` wiring of a member plugin process.
 //!
 //! A plugin depends on this crate alone and reaches the rest of Flare through it:

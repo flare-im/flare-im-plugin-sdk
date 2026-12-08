@@ -39,14 +39,20 @@ impl PluginSource {
         declared == self.asset_table()
     }
 
-    /// The bytes to sign: the file as it is when its asset table is right, otherwise the same JSON
-    /// with the table `assets/` calls for. The file on disk is left alone.
-    pub fn signed_bytes(&self) -> Result<Vec<u8>> {
-        if self.asset_table_is_current() {
+    /// The bytes to sign: the file as it is when its asset table and artifact digest are right,
+    /// otherwise the same JSON with the table `assets/` calls for and the digest of `server`. The
+    /// file on disk is left alone.
+    pub fn signed_bytes(&self, server: Option<&[u8]>) -> Result<Vec<u8>> {
+        let digest = server.map(digest_bytes);
+        let declared = self.manifest.artifact.as_ref().map(|a| &a.digest);
+        if self.asset_table_is_current() && declared == digest.as_ref() {
             return Ok(self.manifest_json.clone());
         }
         let mut manifest: Value = serde_json::from_slice(&self.manifest_json)?;
         manifest["assets"] = serde_json::to_value(self.asset_table())?;
+        if let Some(digest) = digest {
+            manifest["artifact"] = serde_json::json!({ "digest": digest });
+        }
         Ok(serde_json::to_vec_pretty(&manifest)?)
     }
 }

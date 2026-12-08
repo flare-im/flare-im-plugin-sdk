@@ -38,21 +38,10 @@ impl PluginManifest {
                 )?;
             }
             PluginRuntime::Wasm {
-                module,
                 abi_version,
                 max_memory_pages,
                 max_fuel,
             } => {
-                bounded(module, 512, "runtime.module")?;
-                ensure(
-                    !module.starts_with('/')
-                        && !module.contains('\\')
-                        && module
-                            .split('/')
-                            .all(|part| !part.is_empty() && part != "." && part != ".."),
-                    "runtime.module",
-                    "expected relative artifact path",
-                )?;
                 bounded(abi_version, 32, "runtime.abiVersion")?;
                 ensure(
                     (1..=65536).contains(max_memory_pages),
@@ -69,12 +58,11 @@ impl PluginManifest {
                 "artifact.digest",
                 "expected sha256 digest",
             )?;
-            bounded(&artifact.signature_ref, 512, "artifact.signatureRef")?;
         } else {
             ensure(
                 matches!(self.runtime, PluginRuntime::Client),
                 "artifact",
-                "server runtime requires signed artifact reference",
+                "server runtime requires its server program",
             )?;
         }
         ensure(

@@ -44,6 +44,9 @@ enum Command {
     /// Sign a plugin directory and write its reproducible .fpkg package
     Pack {
         dir: PathBuf,
+        /// The program a grpc or wasm plugin runs: a linux x86-64 build or a wasm module
+        #[arg(long)]
+        server: Option<PathBuf>,
         /// PKCS#8 PEM Ed25519 private key of the publisher
         #[arg(long)]
         key: PathBuf,
@@ -184,11 +187,12 @@ fn main() -> Result<()> {
         }
         Command::Pack {
             dir,
+            server,
             key,
             key_id,
             out,
         } => {
-            let written = pack::pack(&dir, &key, &key_id, out.as_deref())?;
+            let written = pack::pack(&dir, server.as_deref(), &key, &key_id, out.as_deref())?;
             println!("wrote {}", written.display());
         }
         Command::Publish {

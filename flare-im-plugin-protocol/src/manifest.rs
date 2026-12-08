@@ -98,11 +98,11 @@ pub enum PluginRuntime {
         protocol: String,
     },
     Wasm {
-        module: String,
         #[serde(rename = "abiVersion")]
         abi_version: String,
         #[serde(rename = "maxMemoryPages")]
         max_memory_pages: u32,
+    /// The module is the package's `server/plugin` entry.
         #[serde(rename = "maxFuel")]
         max_fuel: u64,
     },

@@ -2,17 +2,13 @@
 //! the platform would accept but a release should not ship with.
 use std::fmt::Write;
 
-use flare_im_plugin_sdk_protocol::manifest::{PluginKind, PluginRuntime, UiContribution};
+use flare_im_plugin_sdk_protocol::manifest::{PluginKind, UiContribution};
 use flare_im_plugin_sdk_protocol::ui::{
     UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat, UiRequires, base_vocabulary,
 };
 use serde_json::Value;
 
 use crate::source::PluginSource;
-
-const PLACEHOLDER_DIGEST: &str =
-    "sha256:0000000000000000000000000000000000000000000000000000000000000000";
-const PLACEHOLDER_SIGNATURE_PREFIX: &str = "REPLACE_";
 
 /// What a client on a vocabulary older than the plugin's newest presentation cannot show: the
 /// requirements of the presentation beyond version 1, in words.
@@ -175,22 +171,6 @@ pub(crate) fn unlabelled_enums(document: &UiDocument) -> Vec<String> {
 pub fn warnings(source: &PluginSource) -> Vec<String> {
     let manifest = &source.manifest;
     let mut found = Vec::new();
-    match &manifest.artifact {
-        Some(artifact)
-            if artifact.digest == PLACEHOLDER_DIGEST
-                || artifact
-                    .signature_ref
-                    .starts_with(PLACEHOLDER_SIGNATURE_PREFIX) =>
-        {
-            found.push("artifact still holds the template placeholders".to_owned());
-        }
-        None if !matches!(manifest.runtime, PluginRuntime::Client) => {
-            found.push(
-                "no artifact: a shared deployment cannot be bound to this version".to_owned(),
-            );
-        }
-        _ => {}
-    }
     if manifest.host_version_range.is_none() {
         found.push("no hostVersionRange: every host counts as compatible".to_owned());
     }
@@ -288,7 +268,6 @@ mod tests {
             text.starts_with("acme.poll 1.0.0\nkind: business\n"),
             "{text}"
         );
-        assert!(text.contains("warning: artifact still holds"), "{text}");
         assert!(!text.contains("no README.md"), "{text}");
     }
 

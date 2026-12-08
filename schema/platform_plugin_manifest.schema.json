@@ -1126,11 +1126,17 @@
       ]
     },
     "MigrationPolicy": {
-      "type": "string",
-      "enum": [
-        "none",
-        "backward-compatible",
-        "versioned"
+      "oneOf": [
+        {
+          "description": "The version runs on the previous version's database as it is.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "The version migrates the database; the previous version no longer starts on it.",
+          "type": "string",
+          "const": "versioned"
+        }
       ]
     },
     "NativeCapability": {
@@ -1290,19 +1296,17 @@
       ]
     },
     "PluginArtifact": {
+      "description": "The server program a grpc or wasm plugin runs: the package's `server/plugin` entry.",
       "type": "object",
       "properties": {
         "digest": {
-          "type": "string"
-        },
-        "signatureRef": {
+          "description": "`sha256:<hex>` of the `server/plugin` entry.",
           "type": "string"
         }
       },
       "additionalProperties": false,
       "required": [
-        "digest",
-        "signatureRef"
+        "digest"
       ]
     },
     "PluginAsset": {
@@ -1565,6 +1569,7 @@
               "const": "wasm"
             },
             "maxFuel": {
+              "description": "The module is the package's `server/plugin` entry.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0
@@ -1573,15 +1578,11 @@
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "module": {
-              "type": "string"
             }
           },
           "additionalProperties": false,
           "required": [
             "kind",
-            "module",
             "abiVersion",
             "maxMemoryPages",
             "maxFuel"

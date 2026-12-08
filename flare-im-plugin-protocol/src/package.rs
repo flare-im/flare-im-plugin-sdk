@@ -6,13 +6,15 @@
 //!   manifest.json    the exact bytes the publisher signed
 //!   manifest.sig     {"keyId": "..", "signature": "<base64>"}
 //!   assets/          icons and screenshots listed in `manifest.assets`
+//!   server/plugin    the server program of a grpc or wasm plugin, `manifest.artifact`
 //!   README.md        optional, outside the signature
 //!   CHANGELOG.md     optional, outside the signature
 //! ```
 //!
 //! Signature and digest stay those of `manifest.json`, so hosts, tickets and
-//! projections compare the same bytes as before. An asset is covered through
-//! its digest in the manifest: changing one fails [`PluginPackage::open`].
+//! projections compare the same bytes as before. An asset and the server program
+//! are covered through their digests in the manifest: changing one fails
+//! [`PluginPackage::open`].
 //!
 //! Entries are stored, never compressed. The same contents give the same file
 //! whatever built it, and opening a package has no decompression to exhaust.
@@ -23,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, System, ZipArchive, ZipWriter};
 
-use crate::manifest::{MAX_PLUGIN_ASSETS, is_asset_path};
+use crate::manifest::{MAX_PLUGIN_ASSETS, PluginRuntime, is_asset_path};
 use crate::runtime::digest_bytes;
 use crate::signature::{PublisherTrustStore, VerifiedManifest};
 use crate::{PluginManifest, ProtocolError, Result};
@@ -34,10 +36,19 @@ pub const MANIFEST_ENTRY: &str = "manifest.json";
 pub const SIGNATURE_ENTRY: &str = "manifest.sig";
 pub const README_ENTRY: &str = "README.md";
 pub const CHANGELOG_ENTRY: &str = "CHANGELOG.md";
+/// The server program; native ones are linux-x86_64 executables.
+// shortcut: one target only; split the entry per target when another one is needed.
+pub const SERVER_ENTRY: &str = "server/plugin";
 /// A package file, and the sum of its entries.
-pub const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
-/// The assets and the four fixed entries.
-const MAX_PACKAGE_ENTRIES: usize = MAX_PLUGIN_ASSETS + 4;
+// shortcut: the whole package is read into memory; registering is a rare staff action, one at a
+// time. Read the server entry as a stream once packages need to outgrow this.
+pub const MAX_PACKAGE_BYTES: u64 = MAX_SERVER_BYTES + MAX_CONTENT_BYTES;
+/// The server program.
+pub const MAX_SERVER_BYTES: u64 = 96 * 1024 * 1024;
+/// Every entry but the server program.
+const MAX_CONTENT_BYTES: u64 = 32 * 1024 * 1024;
+/// The assets and the five fixed entries.
+const MAX_PACKAGE_ENTRIES: usize = MAX_PLUGIN_ASSETS + 5;
 const MAX_SIGNATURE_BYTES: usize = 1024;
 
 /// Contents of `manifest.sig`, the two values
@@ -57,6 +68,7 @@ pub struct PluginPackage {
     manifest_json: Vec<u8>,
     signature: PackageSignature,
     assets: BTreeMap<String, Vec<u8>>,
+    server: Option<Vec<u8>>,
     readme: Option<Vec<u8>>,
     changelog: Option<Vec<u8>>,
 }
@@ -64,8 +76,9 @@ pub struct PluginPackage {
 impl PluginPackage {
     /// Reads and verifies a package: bounded size and entry count, safe unique
     /// paths, a trusted signature over the exact `manifest.json` bytes, every
-    /// declared asset with its size and digest, and no other file than
-    /// `README.md` and `CHANGELOG.md`.
+    /// declared asset with its size and digest, the server program a grpc or
+    /// wasm manifest names by digest, and no other file than `README.md` and
+    /// `CHANGELOG.md`.
     pub fn open(bytes: &[u8], trust: &PublisherTrustStore) -> Result<Self> {
         let mut entries = read_entries(bytes)?;
         let manifest_json = entries
@@ -82,12 +95,15 @@ impl PluginPackage {
         let manifest = trust.verify(&manifest_json, &signature.key_id, &signature.signature)?;
         let readme = entries.remove(README_ENTRY);
         let changelog = entries.remove(CHANGELOG_ENTRY);
+        let server = entries.remove(SERVER_ENTRY);
+        check_server(manifest.manifest(), server.as_deref())?;
         check_assets(manifest.manifest(), &entries)?;
         Ok(Self {
             manifest,
             manifest_json,
             signature,
             assets: entries,
+            server,
             readme,
             changelog,
         })
@@ -107,6 +123,10 @@ impl PluginPackage {
     pub fn assets(&self) -> &BTreeMap<String, Vec<u8>> {
         &self.assets
     }
+    /// The verified server program; `None` for a client plugin.
+    pub fn server(&self) -> Option<&[u8]> {
+        self.server.as_deref()
+    }
     /// Not covered by the signature.
     pub fn readme(&self) -> Option<&[u8]> {
         self.readme.as_deref()
@@ -124,6 +144,8 @@ pub struct PackageContents<'a> {
     pub signature: &'a PackageSignature,
     /// By package path; must be exactly the manifest's `assets` table.
     pub assets: &'a BTreeMap<String, Vec<u8>>,
+    /// Required exactly when the manifest names an artifact.
+    pub server: Option<&'a [u8]>,
     pub readme: Option<&'a [u8]>,
     pub changelog: Option<&'a [u8]>,
 }
@@ -133,6 +155,7 @@ pub struct PackageContents<'a> {
 /// entries, stored, with a fixed timestamp, mode and system.
 pub fn write_package(contents: &PackageContents<'_>) -> Result<Vec<u8>> {
     let manifest = PluginManifest::from_json(contents.manifest_json)?;
+    check_server(&manifest, contents.server)?;
     check_assets(&manifest, contents.assets)?;
     let signature =
         serde_json::to_vec(contents.signature).map_err(|_| ProtocolError::InvalidJson)?;
@@ -143,6 +166,7 @@ pub fn write_package(contents: &PackageContents<'_>) -> Result<Vec<u8>> {
         .collect();
     entries.insert(MANIFEST_ENTRY, contents.manifest_json);
     entries.insert(SIGNATURE_ENTRY, signature.as_slice());
+    entries.extend(contents.server.map(|bytes| (SERVER_ENTRY, bytes)));
     entries.extend(contents.readme.map(|bytes| (README_ENTRY, bytes)));
     entries.extend(contents.changelog.map(|bytes| (CHANGELOG_ENTRY, bytes)));
     let options = SimpleFileOptions::default()
@@ -157,7 +181,7 @@ pub fn write_package(contents: &PackageContents<'_>) -> Result<Vec<u8>> {
     }
     let bytes = writer.finish().map_err(write_failed)?.into_inner();
     if bytes.len() as u64 > MAX_PACKAGE_BYTES {
-        return Err(ProtocolError::InvalidPackage("package exceeds 32 MiB"));
+        return Err(ProtocolError::InvalidPackage("package exceeds 128 MiB"));
     }
     Ok(bytes)
 }
@@ -169,7 +193,7 @@ fn write_failed<E>(_: E) -> ProtocolError {
 /// The entries by name, after every check that needs no manifest.
 fn read_entries(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     if bytes.len() as u64 > MAX_PACKAGE_BYTES {
-        return Err(ProtocolError::InvalidPackage("package exceeds 32 MiB"));
+        return Err(ProtocolError::InvalidPackage("package exceeds 128 MiB"));
     }
     let mut archive = ZipArchive::new(Cursor::new(bytes))
         .map_err(|_| ProtocolError::InvalidPackage("not a zip archive"))?;
@@ -185,7 +209,7 @@ fn read_entries(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
         .validate_header_consistency()
         .map_err(|_| ProtocolError::InvalidPackage("inconsistent zip headers"))?;
     let mut entries = BTreeMap::new();
-    let mut remaining = MAX_PACKAGE_BYTES;
+    let mut content_left = MAX_CONTENT_BYTES;
     for index in 0..archive.len() {
         let entry = archive
             .by_index(index)
@@ -206,17 +230,26 @@ fn read_entries(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
                 "entries are plain stored files",
             ));
         }
+        let is_server = name == SERVER_ENTRY;
+        let remaining = if is_server {
+            MAX_SERVER_BYTES
+        } else {
+            content_left
+        };
         if entry.size() > remaining {
-            return Err(ProtocolError::InvalidPackage("entries exceed 32 MiB"));
+            return Err(ProtocolError::InvalidPackage(too_large(is_server)));
         }
         let mut content = Vec::new();
         entry
             .take(remaining.saturating_add(1))
             .read_to_end(&mut content)
             .map_err(|_| ProtocolError::InvalidPackage("unreadable entry"))?;
-        remaining = remaining
+        let left = remaining
             .checked_sub(content.len() as u64)
-            .ok_or(ProtocolError::InvalidPackage("entries exceed 32 MiB"))?;
+            .ok_or(ProtocolError::InvalidPackage(too_large(is_server)))?;
+        if !is_server {
+            content_left = left;
+        }
         if entries.insert(name, content).is_some() {
             return Err(ProtocolError::InvalidPackage("duplicate entry"));
         }
@@ -224,15 +257,64 @@ fn read_entries(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     Ok(entries)
 }
 
+fn too_large(server: bool) -> &'static str {
+    if server {
+        "server/plugin exceeds 96 MiB"
+    } else {
+        "entries exceed 32 MiB"
+    }
+}
+
 fn is_package_path(name: &str) -> bool {
     [
         MANIFEST_ENTRY,
         SIGNATURE_ENTRY,
+        SERVER_ENTRY,
         README_ENTRY,
         CHANGELOG_ENTRY,
     ]
     .contains(&name)
         || is_asset_path(name)
+}
+
+/// A grpc or wasm manifest names its server program by digest; a client one has none.
+fn check_server(manifest: &PluginManifest, server: Option<&[u8]>) -> Result<()> {
+    match (&manifest.artifact, server) {
+        (None, None) => Ok(()),
+        (Some(artifact), Some(bytes)) if digest_bytes(bytes) == artifact.digest => {
+            check_format(&manifest.runtime, bytes)
+        }
+        (Some(_), Some(_)) => Err(ProtocolError::InvalidPackage(
+            "server/plugin does not match the manifest's artifact digest",
+        )),
+        (Some(_), None) => Err(ProtocolError::InvalidPackage("missing server/plugin")),
+        (None, Some(_)) => Err(ProtocolError::InvalidPackage(
+            "server/plugin without a manifest artifact",
+        )),
+    }
+}
+
+/// A runner can only start what its runtime loads.
+/// shortcut: grpc programs must be linux x86-64 ELF; add a target field when a runner on another
+/// architecture exists.
+fn check_format(runtime: &PluginRuntime, bytes: &[u8]) -> Result<()> {
+    let (fits, refusal) = match runtime {
+        // 64-bit, little-endian, e_machine EM_X86_64.
+        PluginRuntime::Grpc { .. } => (
+            bytes.starts_with(b"\x7fELF\x02\x01") && bytes.get(18..20) == Some(&[0x3e, 0][..]),
+            "server/plugin is not a linux x86-64 program",
+        ),
+        PluginRuntime::Wasm { .. } => (
+            bytes.starts_with(b"\0asm"),
+            "server/plugin is not a wasm module",
+        ),
+        PluginRuntime::Client => (false, "a client plugin has no server/plugin"),
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(ProtocolError::InvalidPackage(refusal))
+    }
 }
 
 /// `assets` holds exactly what the manifest declares. Declared paths are

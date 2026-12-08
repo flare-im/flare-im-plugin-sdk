@@ -4,12 +4,13 @@ A Flare plugin. `manifest.json` declares what it offers; the platform verifies t
 
 ```sh
 flare-plugin check .
-flare-plugin pack . --key publisher.pem --key-id <key id>
+flare-plugin pack . --server <linux x86-64 build> --key publisher.pem --key-id <key id>
 flare-plugin publish {{name}}-1.0.0.fpkg --url https://console.example.com
 ```
 
 Files under `assets/` go into the package, and `pack` lists their digests in the manifest it signs.
-Replace the `artifact` placeholders with what your release pipeline built. `check` warns until you do.
+The program given with `--server` goes in as `server/plugin`, and `pack` writes its digest into the
+manifest's `artifact`. Build it for linux x86-64: the platform runs it from the console.
 
 Implement the service with `flare-im-plugin-sdk`, following the
 [plugin guide](https://github.com/flare-im/flare-im-plugin-runtime/blob/main/flare-im-plugin-host/docs/build-your-own-plugin.md).
