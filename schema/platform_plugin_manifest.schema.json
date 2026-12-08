@@ -364,17 +364,12 @@
       ]
     },
     "AdminLifecycle": {
+      "description": "How an upgrade migrates data is `dataPolicy.migrationPolicy`, not declared here.",
       "type": "object",
       "properties": {
         "configurationCarryOver": {
           "description": "An upgrade keeps the application configuration (new keys take their default,\nremoved keys are dropped and audited). Default true.",
           "type": "boolean"
-        },
-        "migrations": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AdminMigration"
-          }
         },
         "uninstall": {
           "anyOf": [
@@ -388,47 +383,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "AdminMigration": {
-      "type": "object",
-      "properties": {
-        "from": {
-          "description": "Semantic version range of the installed version it upgrades.",
-          "type": "string"
-        },
-        "mode": {
-          "$ref": "#/$defs/AdminMigrationMode"
-        },
-        "reversible": {
-          "description": "`false`: once run, the platform refuses to enable an older version.",
-          "type": "boolean"
-        },
-        "to": {
-          "description": "The version it upgrades to; at most this manifest's version.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "from",
-        "to",
-        "mode",
-        "reversible"
-      ]
-    },
-    "AdminMigrationMode": {
-      "oneOf": [
-        {
-          "description": "The platform disables the plugin, runs the migration, waits for the\nruntime ACK, then enables it.",
-          "type": "string",
-          "const": "offline"
-        },
-        {
-          "description": "Runs while the plugin serves.",
-          "type": "string",
-          "const": "online"
-        }
-      ]
     },
     "AdminNavigation": {
       "type": "object",

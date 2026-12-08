@@ -17,18 +17,15 @@
 //!   "pages": [{"id": "polls", "kind": "list", "permission": "read", "document": {..}}],
 //!   "settings": {"uiHints": {"maxOptions": {"widget": "number", "group": "limits"}}},
 //!   "events": {"emit": [{"id": "plugin.poll.closed", "schemaVersion": 1}], "subscribe": []},
-//!   "lifecycle": {"migrations": [{"from": ">=0.1.0, <0.2.0", "to": "0.2.0",
-//!                                 "mode": "offline", "reversible": false}],
-//!                 "uninstall": {"behavior": "export-then-retain", "export": true},
+//!   "lifecycle": {"uninstall": {"behavior": "export-then-retain", "export": true},
 //!                 "configurationCarryOver": true}
 //! }
 //! ```
 //!
 //! [`crate::PluginManifest::validate`] checks everything the manifest alone
 //! decides (see [`PluginAdmin::validate`]). What needs the registry or the
-//! running plugin stays with the platform: that the migrations cover every
-//! published version ([`PluginAdmin::migration_from`] answers per version),
-//! that an icon exists in the kit, and that a plugin declaring
+//! running plugin stays with the platform: that an icon exists in the kit,
+//! and that a plugin declaring
 //! `uninstall.export` implements the data export protocol.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -455,28 +452,6 @@ pub struct AdminEventRef {
     pub schema_version: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum AdminMigrationMode {
-    /// The platform disables the plugin, runs the migration, waits for the
-    /// runtime ACK, then enables it.
-    Offline,
-    /// Runs while the plugin serves.
-    Online,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AdminMigration {
-    /// Semantic version range of the installed version it upgrades.
-    pub from: String,
-    /// The version it upgrades to; at most this manifest's version.
-    pub to: String,
-    pub mode: AdminMigrationMode,
-    /// `false`: once run, the platform refuses to enable an older version.
-    pub reversible: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AdminUninstall {
@@ -492,11 +467,10 @@ pub struct AdminUninstall {
     pub check: Option<String>,
 }
 
+/// How an upgrade migrates data is `dataPolicy.migrationPolicy`, not declared here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AdminLifecycle {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub migrations: Vec<AdminMigration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uninstall: Option<AdminUninstall>,
     /// An upgrade keeps the application configuration (new keys take their default,
@@ -702,14 +676,6 @@ impl PluginAdmin {
             .into_iter()
             .find_map(|(declared, reference)| (&declared == surface).then_some(reference))
     }
-    /// The migration that upgrades an installed `version`, if one declares it.
-    pub fn migration_from(&self, version: &semver::Version) -> Option<&AdminMigration> {
-        self.lifecycle
-            .as_ref()?
-            .migrations
-            .iter()
-            .find(|m| semver::VersionReq::parse(&m.from).is_ok_and(|range| range.matches(version)))
-    }
     /// An action of page `from` opening `target`: another of these pages,
     /// opened as it is (no form, confirmation, command or continuation) with
     /// the action's bound input as its filters, so each input name is one of
@@ -772,8 +738,6 @@ impl PluginAdmin {
     ///   a declared dependency; that the dependency has the operation can only
     ///   be checked when the plugin is enabled (the platform does);
     /// - `events.emit` are declared manifest events; `subscribe` shape only;
-    /// - migrations: a version range `from`, a version `to` not above the
-    ///   manifest version, no duplicate `from`;
     /// - `lifecycle.uninstall.check` is an admin `query` operation.
     pub fn validate(&self, manifest: &PluginManifest) -> Result<()> {
         ensure(
@@ -1101,30 +1065,17 @@ impl PluginAdmin {
                 "invalid events",
             )?;
         }
-        if let Some(lifecycle) = &self.lifecycle {
-            let current = semver::Version::parse(&manifest.version)
-                .map_err(|_| invalid("invalid manifest version"))?;
+        if let Some(check) = self
+            .lifecycle
+            .as_ref()
+            .and_then(|lifecycle| lifecycle.uninstall.as_ref())
+            .and_then(|uninstall| uninstall.check.as_deref())
+        {
             ensure(
-                lifecycle.migrations.len() <= MAX_ADMIN_ITEMS
-                    && lifecycle.migrations.iter().all(|m| {
-                        m.from.len() <= 128
-                            && semver::VersionReq::parse(&m.from).is_ok()
-                            && semver::Version::parse(&m.to).is_ok_and(|to| to <= current)
-                    })
-                    && unique(lifecycle.migrations.iter().map(|m| m.from.as_str())),
-                "invalid migrations",
+                self.operation(check)
+                    .is_some_and(|op| op.mode == OperationMode::Query),
+                "uninstall check must be an admin query operation",
             )?;
-            if let Some(check) = lifecycle
-                .uninstall
-                .as_ref()
-                .and_then(|uninstall| uninstall.check.as_deref())
-            {
-                ensure(
-                    self.operation(check)
-                        .is_some_and(|op| op.mode == OperationMode::Query),
-                    "uninstall check must be an admin query operation",
-                )?;
-            }
         }
         Ok(())
     }

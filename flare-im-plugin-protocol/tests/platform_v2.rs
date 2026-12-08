@@ -977,7 +977,6 @@ fn admin_manifest() -> Value {
     manifest["configurationSchema"] = json!({
         "type": "object", "properties": {"maxOptions": {"type": "integer", "default": 20}}
     });
-    let version = manifest["version"].as_str().unwrap().to_owned();
     manifest["admin"] = json!({
         "contractVersion": 1,
         "permissions": [
@@ -1011,11 +1010,7 @@ fn admin_manifest() -> Value {
         ],
         "settings": {"uiHints": {"maxOptions": {"widget": "number", "group": "limits"}}},
         "events": {"emit": [], "subscribe": [{"id": "flare.im.message.recalled", "schemaVersion": 1}]},
-        "lifecycle": {
-            "migrations": [{"from": ">=0.1.0, <0.2.0", "to": version, "mode": "offline",
-                            "reversible": false}],
-            "uninstall": {"behavior": "export-then-retain", "export": true}
-        }
+        "lifecycle": {"uninstall": {"behavior": "export-then-retain", "export": true}}
     });
     manifest
 }
@@ -1289,16 +1284,6 @@ fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
     );
     assert_eq!(manifest.admin_permission_for("example.poll.vote"), None);
     assert!(admin.lifecycle.as_ref().unwrap().configuration_carry_over);
-    assert!(
-        admin
-            .migration_from(&semver::Version::parse("0.1.3").unwrap())
-            .is_some_and(|m| !m.reversible)
-    );
-    assert!(
-        admin
-            .migration_from(&semver::Version::parse("0.3.0").unwrap())
-            .is_none()
-    );
     // Round trip.
     let again = parse(&serde_json::to_value(&manifest).unwrap()).unwrap();
     assert_eq!(again.admin, manifest.admin);
@@ -1366,12 +1351,7 @@ fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
     assert!(reject(
         &|a| a["events"]["emit"] = json!([{"id": "plugin.poll.undeclared", "schemaVersion": 1}])
     ));
-    assert!(reject(
-        &|a| a["lifecycle"]["migrations"][0]["to"] = json!("99.0.0")
-    ));
-    assert!(reject(
-        &|a| a["lifecycle"]["migrations"][0]["from"] = json!("not a range")
-    ));
+    assert!(reject(&|a| a["lifecycle"]["migrations"] = json!([])));
     assert!(reject(&|a| a["extra"] = json!(true)));
 }
 
