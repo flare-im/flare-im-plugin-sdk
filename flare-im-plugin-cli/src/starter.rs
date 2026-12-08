@@ -61,7 +61,7 @@ fn web_project(
     for (path, source) in WEB {
         files.push((format!("{surface}/{path}"), source.replace("example.notice.board", page)
             .replace("example.notice", id).replace("example-notice-web","flare-starter-page")
-            .replace("\"@flareim/plugin-sdk-web\": \"^0.1.0\"", "\"@flareim/plugin-sdk-web\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
+            .replace("\"@flareim/plugin-sdk-web\": \"^1.0.0\"", "\"@flareim/plugin-sdk-web\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
             .replace("Notices",title)));
     }
 }
@@ -335,6 +335,10 @@ mod tests {
                     assert_eq!(variants[0]["bundle"]["id"], "app");
                     assert_eq!(variants[1]["id"], "basic");
                     assert!(variants[1].get("bundle").is_none());
+                    let package = fs::read_to_string(dir.join("app/package.json")).unwrap();
+                    assert!(
+                        package.contains("file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk")
+                    );
                 }
                 assert_eq!(source["admin"]["pageBundles"]["home"] == "admin", admin);
                 let service = fs::read_to_string(dir.join("src/main.rs")).unwrap();
