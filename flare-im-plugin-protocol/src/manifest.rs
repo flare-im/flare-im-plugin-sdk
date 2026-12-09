@@ -48,6 +48,12 @@ pub struct PluginManifest {
     #[serde(default)]
     pub dependencies: Vec<PluginDependency>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 64))]
+    pub dependency_choices: Vec<DependencyChoice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 64))]
+    pub conflicts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub service_operations: Vec<crate::service::ServiceOperation>,
     pub capabilities: Vec<Capability>,
     pub permissions: Vec<PluginPermission>,
@@ -97,12 +103,12 @@ pub enum PluginRuntime {
         service: String,
         protocol: String,
     },
+    /// The module is the package's `server/plugin` entry.
     Wasm {
         #[serde(rename = "abiVersion")]
         abi_version: String,
         #[serde(rename = "maxMemoryPages")]
         max_memory_pages: u32,
-    /// The module is the package's `server/plugin` entry.
         #[serde(rename = "maxFuel")]
         max_fuel: u64,
     },
@@ -341,6 +347,8 @@ pub fn is_ui_client_action(name: &str) -> bool {
 mod contributions;
 pub use contributions::*;
 mod checks;
+mod dependencies;
+pub use dependencies::*;
 mod surfaces;
 mod validation;
 impl PluginManifest {
@@ -375,20 +383,6 @@ impl PluginManifest {
             .map(|s| s.operation.clone())
             .collect()
     }
-    /// Whether an installed service target matches a declared dependency.
-    /// `optional` controls installation requirements; it does not forbid using
-    /// a present target. This match never replaces either plugin's grants or
-    /// the target's declared service-operation authorization.
-    pub fn requires(&self, plugin_id: &str, version: &str) -> bool {
-        self.dependencies.iter().any(|d| {
-            d.plugin_id == plugin_id
-                && semver::VersionReq::parse(&d.version_range)
-                    .ok()
-                    .zip(semver::Version::parse(version).ok())
-                    .is_some_and(|(r, v)| r.matches(&v))
-        })
-    }
-
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MAX_MANIFEST_BYTES {
             return Err(ProtocolError::ManifestTooLarge(MAX_MANIFEST_BYTES));
@@ -680,17 +674,20 @@ pub fn is_asset_path(value: &str) -> bool {
 
 fn identifier(value: &str, field: &str) -> Result<()> {
     ensure(
-        !value.is_empty()
-            && value.len() <= 192
-            && value.split('.').all(|part| {
-                part.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-                    && part.bytes().all(|b| {
-                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
-                    })
-            }),
+        is_identifier(value),
         field,
         "expected bounded lowercase namespaced identifier",
     )
+}
+
+fn is_identifier(value: &str) -> bool {
+    value.len() <= 192
+        && value.split('.').all(|part| {
+            part.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        })
 }
 
 fn bounded(value: &str, max: usize, field: &str) -> Result<()> {

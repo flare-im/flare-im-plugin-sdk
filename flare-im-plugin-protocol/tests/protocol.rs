@@ -4,7 +4,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use flare_im_plugin_sdk_protocol::authorization::{AppPluginGrant, PluginInvocation};
 use flare_im_plugin_sdk_protocol::lifecycle::{PluginLifecycle, RuntimeState};
-use flare_im_plugin_sdk_protocol::manifest::{MAX_MANIFEST_BYTES, PluginDependency};
+use flare_im_plugin_sdk_protocol::manifest::{
+    ChoiceError, DependencyChoice, DependencyMember, InstalledPlugin, InstalledSet,
+    MAX_MANIFEST_BYTES, PluginDependency,
+};
 use flare_im_plugin_sdk_protocol::registry::PluginRegistry;
 use flare_im_plugin_sdk_protocol::signature::{PublisherTrustStore, VerifiedManifest};
 use flare_im_plugin_sdk_protocol::{PluginManifest, ProtocolError};
@@ -196,6 +199,145 @@ fn dep(id: &str, range: &str) -> PluginDependency {
         version_range: range.into(),
         optional: false,
     }
+}
+
+fn catalog_choice() -> DependencyChoice {
+    DependencyChoice {
+        alias: "catalog".into(),
+        one_of: ["plugin.example.catalog", "plugin.example.archive"]
+            .map(|id| DependencyMember {
+                plugin_id: id.into(),
+                version_range: "^1".into(),
+            })
+            .into(),
+        optional: false,
+    }
+}
+
+#[test]
+fn choice_resolution_requires_one_available_compatible_member() {
+    let mut source = manifest("plugin.example.consumer", "1.0.0");
+    let choice = catalog_choice();
+    let first = choice.one_of[0].plugin_id.clone();
+    let second = choice.one_of[1].plugin_id.clone();
+    source.dependency_choices.push(choice);
+    let mut installed = InstalledSet::new();
+    let resolve = |installed: &InstalledSet| {
+        source.resolve_choices(|id| {
+            installed
+                .get(id)
+                .filter(|plugin| plugin.enabled)
+                .map(|plugin| plugin.version.as_str())
+        })
+    };
+    let recover = |installed: &InstalledSet| {
+        source.resolve_choice("catalog", |id| {
+            installed.get(id).map(|plugin| plugin.version.as_str())
+        })
+    };
+    assert_eq!(
+        resolve(&installed),
+        Err(ChoiceError::Missing("catalog".into()))
+    );
+    assert!(!source.dependencies_satisfied(&installed));
+    installed.insert(
+        first.clone(),
+        InstalledPlugin {
+            version: "1.2.0".into(),
+            enabled: false,
+        },
+    );
+    assert_eq!(
+        resolve(&installed),
+        Err(ChoiceError::Missing("catalog".into()))
+    );
+    assert_eq!(recover(&installed), Ok(first.as_str()));
+    installed.get_mut(&first).unwrap().enabled = true;
+    assert_eq!(resolve(&installed).unwrap()["catalog"], first);
+    assert!(source.dependencies_satisfied(&installed));
+    assert!(source.requires(&first, "1.2.0"));
+    assert!(!source.requires(&first, "2.0.0"));
+    installed.insert(
+        second.clone(),
+        InstalledPlugin {
+            version: "2.0.0".into(),
+            enabled: true,
+        },
+    );
+    assert_eq!(resolve(&installed).unwrap()["catalog"], first);
+    installed.get_mut(&second).unwrap().version = "1.0.0".into();
+    assert_eq!(
+        resolve(&installed),
+        Err(ChoiceError::Ambiguous("catalog".into()))
+    );
+    installed.get_mut(&second).unwrap().enabled = false;
+    assert!(source.dependencies_satisfied(&installed));
+    assert_eq!(
+        recover(&installed),
+        Err(ChoiceError::Ambiguous("catalog".into()))
+    );
+    installed.get_mut(&first).unwrap().version = "2.0.0".into();
+    assert_eq!(
+        resolve(&installed),
+        Err(ChoiceError::VersionMismatch("catalog".into()))
+    );
+}
+
+#[test]
+fn optional_choices_can_be_absent_without_resolving_a_reference() {
+    let mut source = manifest("plugin.example.consumer", "1.0.0");
+    let mut choice = catalog_choice();
+    choice.optional = true;
+    source.dependency_choices.push(choice);
+    source.dependencies.push(dep("plugin.example.store", "^1"));
+    let mut installed = InstalledSet::new();
+    assert!(!source.dependencies_satisfied(&installed));
+    installed.insert(
+        "plugin.example.store".into(),
+        InstalledPlugin {
+            version: "1.0.0".into(),
+            enabled: true,
+        },
+    );
+    assert!(source.dependencies_satisfied(&installed));
+    let reachable = |id: &str| installed.get(id).map(|plugin| plugin.version.as_str());
+    assert!(source.resolve_choices(reachable).unwrap().is_empty());
+    assert_eq!(
+        source.resolve_choice("catalog", reachable),
+        Err(ChoiceError::Missing("catalog".into()))
+    );
+    assert_eq!(
+        source.resolve_choice("undeclared", reachable),
+        Err(ChoiceError::Undeclared("undeclared".into()))
+    );
+}
+
+#[test]
+fn registry_backtracks_over_conflicting_choice_members() {
+    let mut root = manifest("plugin.example.consumer", "1.0.0");
+    let choice = catalog_choice();
+    let first = manifest(&choice.one_of[0].plugin_id, "1.0.0");
+    let second = manifest(&choice.one_of[1].plugin_id, "1.0.0");
+    root.dependency_choices.push(choice);
+    let mut guard = manifest("plugin.example.guard", "1.0.0");
+    guard.conflicts.push(first.plugin_id.clone());
+    root.dependencies.push(dep(&guard.plugin_id, "^1"));
+    assert!(first.conflicts_with(&guard) && guard.conflicts_with(&first));
+    assert!(!second.conflicts_with(&guard));
+    let mut registry = PluginRegistry::default();
+    for candidate in [&root, &guard, &first] {
+        registry.publish(verified(candidate)).unwrap();
+    }
+    assert!(registry.resolve(&root.plugin_id, "^1", "1.0.0").is_err());
+    registry.publish(verified(&second)).unwrap();
+    let closure = registry.resolve(&root.plugin_id, "^1", "1.0.0").unwrap();
+    assert_eq!(
+        closure
+            .iter()
+            .map(|plugin| plugin.manifest().plugin_id.as_str())
+            .collect::<Vec<_>>(),
+        [&guard.plugin_id, &second.plugin_id, &root.plugin_id]
+    );
 }
 
 #[test]

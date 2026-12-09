@@ -1,5 +1,6 @@
 //! Fields, actions, page commands and transitions, conditions, and the shared validators.
 use super::*;
+use crate::manifest::{TargetRef, valid_relative_suffix};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -174,16 +175,21 @@ impl UiPageTransition {
             || self.page.is_empty()
             || self.page.len() > 160
             || !valid_bindings(&self.input)
-            || self
-                .plugin_id
-                .as_ref()
-                .is_some_and(|p| p.is_empty() || p.len() > 128)
+            || !valid_page_reference(self.plugin_id.as_deref(), &self.page)
             || self.when.as_ref().is_some_and(|c| !c.is_valid())
         {
             return Err(ProtocolError::Denied("invalid page transition"));
         }
         Ok(())
     }
+}
+
+pub(super) fn valid_page_reference(plugin_id: Option<&str>, page: &str) -> bool {
+    plugin_id.is_none_or(|id| match TargetRef::parse(id) {
+        Some(TargetRef::Plugin(_)) => true,
+        Some(TargetRef::Dependency(_)) => page.len() <= 160 && valid_relative_suffix(page),
+        None => false,
+    })
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -1,10 +1,11 @@
 //! Console page declarations: field formats, references, rows cards and
 //! protected media.
 use flare_im_plugin_sdk_protocol::{
+    PluginManifest,
     admin::{AdminPage, AdminReferenceSurface},
     ui::{
-        ResolvedUiBlock, ResolvedUiFormat, UiDocument, UiInput, UiReference, UiRowsPresentation,
-        validate_form_values,
+        ReferenceTarget, ResolvedUiBlock, ResolvedUiFormat, UiDocument, UiInput, UiReference,
+        UiRowsPresentation, validate_form_values,
     },
 };
 use serde_json::{Value, json};
@@ -136,13 +137,63 @@ fn a_format_without_a_source_or_with_two_is_refused() {
 
 fn reference() -> Value {
     json!({
-        "plugin": "plugin.wallet", "operation": "plugin.wallet.admin.references",
+        "plugin": "plugin.example.ledger", "operation": "plugin.example.ledger.admin.references",
         "valuePath": "/value", "labelPath": "/label", "search": "search",
         "params": {"kind": "definitions"}, "parents": {"assetId": "asset"}
     })
 }
 fn input(kind: &str, reference: Value) -> Value {
     json!({"id": "pick", "kind": kind, "label": "Pick", "reference": reference})
+}
+
+#[test]
+fn admin_references_accept_a_declared_alias_or_concrete_dependency() {
+    let mut value: Value =
+        serde_json::from_slice(include_bytes!("fixtures/plugin-ui-manifest.json")).unwrap();
+    value["configurationSchema"] =
+        json!({"type":"object","properties":{"entry":{"type":"string"}}});
+    value["dependencies"] = json!([{"pluginId":"plugin.example.directory","versionRange":"^1"}]);
+    value["dependencyChoices"] = json!([{"alias":"catalog","oneOf":[
+        {"pluginId":"plugin.example.catalog","versionRange":"^1"},
+        {"pluginId":"plugin.example.archive","versionRange":"^1"}
+    ]}]);
+    value["admin"] = json!({
+        "contractVersion": 1, "permissions": [], "operations": [],
+        "settings": {"uiHints":{"entry":{"reference":{
+            "plugin":"@catalog","operation":"admin.ui.references","valuePath":"/id","labelPath":"/label"
+        }}}}
+    });
+    let parse = |value: &Value| PluginManifest::from_json(&serde_json::to_vec(value).unwrap());
+    let manifest = parse(&value).unwrap();
+    let admin = manifest.admin.unwrap();
+    assert_eq!(
+        admin.references()[0].1.target(),
+        Some(ReferenceTarget::Dependency("catalog"))
+    );
+    let path = "/admin/settings/uiHints/entry/reference";
+    for (plugin, operation) in [
+        ("@unknown", "admin.ui.references"),
+        ("@Catalog", "admin.ui.references"),
+        ("@catalog", "plugin.example.catalog.admin.ui.references"),
+        (
+            "plugin.example.unknown",
+            "plugin.example.unknown.admin.ui.references",
+        ),
+    ] {
+        let mut invalid = value.clone();
+        let reference = invalid.pointer_mut(path).unwrap();
+        reference["plugin"] = json!(plugin);
+        reference["operation"] = json!(operation);
+        assert!(parse(&invalid).is_err(), "{plugin}: {operation}");
+    }
+    let reference = value.pointer_mut(path).unwrap();
+    reference["plugin"] = json!("plugin.example.directory");
+    reference["operation"] = json!("plugin.example.directory.admin.ui.references");
+    let admin = parse(&value).unwrap().admin.unwrap();
+    assert_eq!(
+        admin.references()[0].1.target(),
+        Some(ReferenceTarget::Plugin("plugin.example.directory"))
+    );
 }
 
 #[test]

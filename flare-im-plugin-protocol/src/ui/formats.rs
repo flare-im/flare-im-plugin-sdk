@@ -12,7 +12,11 @@
 //! platform's reference route for what is checked when the plugin is enabled
 //! and on every read.
 use super::{UiTranslation, translate, valid_name, valid_path, valid_text};
-use crate::{ProtocolError, Result, tagged::kind_tagged};
+use crate::{
+    ProtocolError, Result,
+    manifest::{TargetRef, valid_relative_suffix},
+    tagged::kind_tagged,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -577,10 +581,22 @@ fn scalar(value: &Value) -> bool {
     matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceTarget<'a> {
+    Own,
+    Plugin(&'a str),
+    Dependency(&'a str),
+}
+
 impl UiReference {
-    /// The plugin that owns the operation, for a reference declared by `own`.
-    pub fn target<'a>(&'a self, own: &'a str) -> &'a str {
-        self.plugin.as_deref().unwrap_or(own)
+    pub fn target(&self) -> Option<ReferenceTarget<'_>> {
+        match self.plugin.as_deref() {
+            None => Some(ReferenceTarget::Own),
+            Some(target) => match TargetRef::parse(target)? {
+                TargetRef::Plugin(id) => Some(ReferenceTarget::Plugin(id)),
+                TargetRef::Dependency(alias) => Some(ReferenceTarget::Dependency(alias)),
+            },
+        }
     }
 
     /// Whether `admin` of the owning plugin serves this reference.
@@ -592,10 +608,10 @@ impl UiReference {
 
     pub(crate) fn is_valid(&self) -> bool {
         let mut names = std::collections::BTreeSet::new();
-        self.plugin
-            .as_deref()
-            .is_none_or(|p| !p.is_empty() && p.len() <= 128)
-            && !self.operation.is_empty()
+        self.target().is_some_and(|target| {
+            !matches!(target, ReferenceTarget::Dependency(_))
+                || valid_relative_suffix(&self.operation)
+        }) && !self.operation.is_empty()
             && self.operation.len() <= 128
             && valid_path(&self.value_path)
             && valid_path(&self.label_path)

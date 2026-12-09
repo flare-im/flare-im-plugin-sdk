@@ -359,6 +359,10 @@ const UI_ACTION_TARGET: &[(&str, &str)] = &[
         r#"{"kind":"page","page":"detail","pluginId":"x.other"}"#,
     ),
     (
+        "page of a dependency alias",
+        r#"{"kind":"page","page":"page.detail","pluginId":"@catalog"}"#,
+    ),
+    (
         "page with a null plugin",
         r#"{"kind":"page","page":"detail","pluginId":null}"#,
     ),

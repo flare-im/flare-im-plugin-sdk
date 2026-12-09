@@ -112,6 +112,11 @@ impl UiDocument {
         }
         let mut ids = BTreeSet::new();
         for action in &self.actions {
+            if let UiActionTarget::Page { page, plugin_id } = &action.target
+                && !valid_page_reference(plugin_id.as_deref(), page)
+            {
+                return Err(ProtocolError::Denied("invalid UI page target"));
+            }
             if !valid_bindings(&action.input) || !action.values.is_empty() {
                 return Err(ProtocolError::Denied("invalid UI action bindings"));
             }
@@ -351,17 +356,38 @@ impl UiDocument {
     ) -> std::result::Result<Map<String, Value>, Vec<UiFormError>> {
         validate_form_values(&self.filter_inputs(), values)
     }
-    /// Drop the actions whose target `keep` rejects together with every
-    /// reference to them, and a rows block whose source it rejects. The
-    /// document stays valid, so a host can trim it to what a viewer may invoke.
     /// Keep named actions and prune all references to removed actions.
     pub fn retain_actions(&mut self, keep: &mut dyn FnMut(&str) -> bool) {
         self.actions.retain(|action| keep(&action.id));
-        self.retain_targets(&mut |_| true);
+        self.retain_target_references(&mut |_| true);
     }
 
+    /// Drop rejected targets and prune all references to the removed actions.
     pub fn retain_targets(&mut self, keep: &mut dyn FnMut(&UiActionTarget) -> bool) {
-        self.actions.retain(|action| keep(&action.target));
+        self.retain_targets_with_pages(keep, &mut |_, _| true);
+    }
+
+    pub(crate) fn retain_targets_with_pages(
+        &mut self,
+        keep: &mut dyn FnMut(&UiActionTarget) -> bool,
+        map_page: &mut impl FnMut(&mut Option<String>, &mut String) -> bool,
+    ) {
+        self.actions.retain_mut(|action| {
+            if let UiActionTarget::Page { page, plugin_id } = &mut action.target
+                && !map_page(plugin_id, page)
+            {
+                return false;
+            }
+            keep(&action.target)
+                && action
+                    .continuation
+                    .as_mut()
+                    .is_none_or(|next| map_page(&mut next.plugin_id, &mut next.page))
+        });
+        self.retain_target_references(keep);
+    }
+
+    fn retain_target_references(&mut self, keep: &mut dyn FnMut(&UiActionTarget) -> bool) {
         let ids: BTreeSet<String> = self.actions.iter().map(|a| a.id.clone()).collect();
         if let Some(p) = &mut self.presentation {
             p.actions.retain(|_, id| ids.contains(id));

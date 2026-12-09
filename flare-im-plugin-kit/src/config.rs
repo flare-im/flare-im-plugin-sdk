@@ -57,6 +57,16 @@ impl<P: PluginProduct> Validate for PluginSection<P> {
     }
 }
 impl<P: PluginProduct> PluginSection<P> {
+    /// Build process settings from a custom service section whose outbox is delivered locally.
+    pub fn without_events(listen: Option<SocketAddr>, database_url: Secret) -> Self {
+        Self {
+            listen,
+            database_url,
+            events: None,
+            product: PhantomData,
+        }
+    }
+
     pub fn listen(&self) -> SocketAddr {
         self.listen.unwrap_or_else(|| default_listen::<P>())
     }

@@ -412,10 +412,20 @@ impl UiContribution {
             .collect();
         Some(view)
     }
-    /// [`UiDocument::retain_targets`] over the document and the detail; the
-    /// detail is dropped when `keep` rejects its operation.
-    pub fn retain_targets(&mut self, mut keep: impl FnMut(&UiActionTarget) -> bool) {
-        self.schema.retain_targets(&mut keep);
+    /// [`UiDocument::retain_targets`] over all contribution documents, including variants.
+    pub fn retain_targets(&mut self, keep: impl FnMut(&UiActionTarget) -> bool) {
+        self.retain_targets_with_pages(keep, |_, _| true);
+    }
+
+    /// Map action pages and continuations before emitting them. A failed mapping removes
+    /// the action and its references. `keep` checks primary targets, rows, scans and detail reads.
+    pub fn retain_targets_with_pages(
+        &mut self,
+        mut keep: impl FnMut(&UiActionTarget) -> bool,
+        mut map_page: impl FnMut(&mut Option<String>, &mut String) -> bool,
+    ) {
+        self.schema
+            .retain_targets_with_pages(&mut keep, &mut map_page);
         if self.scan.as_ref().is_some_and(|scan| {
             !keep(&UiActionTarget::Operation {
                 operation: scan.resolve.clone(),
@@ -423,18 +433,33 @@ impl UiContribution {
         }) {
             self.scan = None;
         }
-        if self.detail.as_ref().is_some_and(|detail| {
-            !keep(&UiActionTarget::Operation {
-                operation: detail.operation.clone(),
-            })
-        }) {
-            self.detail = None;
-        }
-        if let Some(detail) = &mut self.detail {
-            detail.document.retain_targets(&mut keep);
+        retain_detail_targets(&mut self.detail, &mut keep, &mut map_page);
+        for variant in &mut self.variants {
+            if let Some(schema) = &mut variant.schema {
+                schema.retain_targets_with_pages(&mut keep, &mut map_page);
+            }
+            retain_detail_targets(&mut variant.detail, &mut keep, &mut map_page);
         }
     }
 }
+
+fn retain_detail_targets(
+    detail: &mut Option<UiDetail>,
+    keep: &mut dyn FnMut(&UiActionTarget) -> bool,
+    map_page: &mut impl FnMut(&mut Option<String>, &mut String) -> bool,
+) {
+    if detail.as_ref().is_some_and(|detail| {
+        !keep(&UiActionTarget::Operation {
+            operation: detail.operation.clone(),
+        })
+    }) {
+        *detail = None;
+    }
+    if let Some(detail) = detail {
+        detail.document.retain_targets_with_pages(keep, map_page);
+    }
+}
+
 impl ResolvedPluginView {
     /// The inert view of `message`: its summary as the title (inert text, never
     /// a source of actions) and `reason`.

@@ -57,6 +57,13 @@
       }
     },
     "configurationSchema": true,
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64
+    },
     "dataPolicy": {
       "$ref": "#/$defs/DataPolicy",
       "default": {
@@ -71,6 +78,13 @@
       "items": {
         "$ref": "#/$defs/PluginDependency"
       }
+    },
+    "dependencyChoices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DependencyChoice"
+      },
+      "maxItems": 64
     },
     "description": {
       "type": "string",
@@ -999,6 +1013,48 @@
       },
       "additionalProperties": false
     },
+    "DependencyChoice": {
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "oneOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DependencyMember"
+          },
+          "maxItems": 8,
+          "minItems": 2
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "oneOf"
+      ]
+    },
+    "DependencyMember": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "versionRange": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pluginId",
+        "versionRange"
+      ]
+    },
     "DocumentCaptureParams": {
       "type": "object",
       "properties": {
@@ -1513,6 +1569,7 @@
           ]
         },
         {
+          "description": "The module is the package's `server/plugin` entry.",
           "type": "object",
           "properties": {
             "abiVersion": {
@@ -1523,7 +1580,6 @@
               "const": "wasm"
             },
             "maxFuel": {
-              "description": "The module is the package's `server/plugin` entry.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0

@@ -273,6 +273,26 @@ fn requires_resolve_in_this_plugin_or_a_declared_dependency() {
 }
 
 #[test]
+fn requires_accepts_a_feature_of_a_declared_choice() {
+    let mut value = with_feature(|f| f["requires"] = json!(["@ledger.entries"]));
+    value["dependencyChoices"] = json!([{"alias":"ledger","oneOf":[
+        {"pluginId":"plugin.example.ledger","versionRange":"^1"},
+        {"pluginId":"plugin.example.catalog","versionRange":"^1"}
+    ]}]);
+    assert!(parse(&value).is_ok());
+    for requires in [
+        json!(["@unknown.entries"]),
+        json!(["@Ledger.entries"]),
+        json!(["@ledger."]),
+        json!(["@ledger"]),
+        json!(["@ledger.entries", "@ledger.entries"]),
+    ] {
+        value["features"][0]["requires"] = requires;
+        assert_eq!(refused(&value), "features.requires");
+    }
+}
+
+#[test]
 fn the_kind_follows_host_access_and_message_content() {
     assert_eq!(parse(&manifest()).unwrap().kind(), PluginKind::Business);
     let with_capability = |id: &str| {

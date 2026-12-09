@@ -759,6 +759,114 @@ fn durable_page_commands_and_cross_plugin_continuations_are_bounded_and_page_onl
 }
 
 #[test]
+fn page_actions_and_continuations_address_a_declared_choice_by_relative_page() {
+    let mut value = page_manifest();
+    value["dependencyChoices"] = json!([{"alias":"catalog","oneOf":[
+        {"pluginId":"plugin.example.catalog","versionRange":"^1"},
+        {"pluginId":"plugin.example.archive","versionRange":"^1"}
+    ]}]);
+    let index = page_index(&value, "example.poll.history");
+    let path = format!("/clientExtensions/contributions/{index}/schema/actions");
+    value.pointer_mut(&path).unwrap().as_array_mut().unwrap().extend([
+        json!({"id":"browse","label":"Open","target":{"kind":"page","pluginId":"@catalog","page":"page.detail"}}),
+        json!({"id":"submit","label":"Submit","target":{"kind":"operation","operation":"example.poll.transfer"},
+         "continuation":{"pluginId":"@catalog","page":"page.detail","input":{"id":"/result/id"}}}),
+    ]);
+    parse(&value).unwrap();
+    for target in ["2/target", "3/continuation"] {
+        for (field, replacement) in [
+            ("pluginId", "@unknown"),
+            ("pluginId", "@Bad"),
+            ("page", "plugin.example.catalog.page.detail"),
+            ("page", "page..detail"),
+        ] {
+            let mut invalid = value.clone();
+            *invalid
+                .pointer_mut(&format!("{path}/{target}/{field}"))
+                .unwrap() = json!(replacement);
+            assert!(parse(&invalid).is_err(), "{target}/{field}: {replacement}");
+        }
+    }
+}
+
+#[test]
+fn page_mapping_and_target_pruning_visit_variant_documents_together() {
+    use flare_im_plugin_sdk_protocol::manifest::{TargetRef, UiContribution};
+
+    let link = |id: &str, page: &str| {
+        json!({
+            "id":id,"label":"Open","target":{"kind":"page","pluginId":"@catalog","page":page}
+        })
+    };
+    let follow = json!({
+        "id":"follow","label":"Continue",
+        "target":{"kind":"operation","operation":"example.poll.transfer"},
+        "continuation":{"pluginId":"@catalog","page":"page.detail"}
+    });
+    let page = json!({
+        "kind":"page","id":"example.poll.page","schemaVersion":1,"requiredPermissions":[],
+        "schema":{"title":"Base","actions":[link("base", "page.detail")]},
+        "variants":[{"id":"variant","schema":{"title":"Variant","actions":[
+            link("open", "page.detail"), link("missing", "missing"), follow
+        ],"translations":{"en-US":{"title":"Variant","fields":[],
+            "actions":{"open":"Open","missing":"Missing","follow":"Continue"}}}}}]
+    });
+    let card = json!({
+        "kind":"message-content","id":"example.poll.card","schemaVersion":1,"requiredPermissions":[],
+        "schema":{"title":"Card"},
+        "detail":{"operation":"example.poll.detail","document":{"title":"Base detail",
+            "actions":[link("base", "page.detail")]}},
+        "variants":[{"id":"variant","detail":{"operation":"example.poll.detail",
+            "document":{"title":"Variant detail","actions":[
+                link("open", "page.detail"), link("missing", "missing")
+            ]}}}]
+    });
+    for raw in [page, card] {
+        let mut contribution: UiContribution = serde_json::from_value(raw).unwrap();
+        contribution.retain_targets_with_pages(
+            |target| match target {
+                UiActionTarget::Page { page, .. } => page == "plugin.example.catalog.page.detail",
+                _ => true,
+            },
+            |plugin_id, page| {
+                if plugin_id.as_deref().and_then(TargetRef::parse)
+                    != Some(TargetRef::Dependency("catalog"))
+                    || page != "page.detail"
+                {
+                    return false;
+                }
+                *plugin_id = Some("plugin.example.catalog".into());
+                *page = "plugin.example.catalog.page.detail".into();
+                true
+            },
+        );
+        let result = serde_json::to_value(contribution).unwrap();
+        assert!(!result.to_string().contains("\"@catalog\""));
+        if result["kind"] == "page" {
+            assert_eq!(result["schema"]["actions"][0]["id"], "base");
+            let variant = &result["variants"][0]["schema"];
+            assert_eq!(variant["actions"].as_array().unwrap().len(), 2);
+            assert_eq!(
+                variant["actions"][1]["continuation"]["page"],
+                "plugin.example.catalog.page.detail"
+            );
+            assert!(
+                variant["translations"]["en-US"]["actions"]
+                    .get("missing")
+                    .is_none()
+            );
+        } else {
+            assert_eq!(result["detail"]["document"]["actions"][0]["id"], "base");
+            let actions = result["variants"][0]["detail"]["document"]["actions"]
+                .as_array()
+                .unwrap();
+            assert_eq!(actions.len(), 1);
+            assert_eq!(actions[0]["target"]["pluginId"], "plugin.example.catalog");
+        }
+    }
+}
+
+#[test]
 fn a_continuation_runs_an_action_its_own_target_page_declares() {
     let mut value = page_manifest();
     let i = page_index(&value, "example.poll.wallet");

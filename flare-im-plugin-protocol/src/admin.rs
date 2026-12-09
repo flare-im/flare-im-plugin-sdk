@@ -35,8 +35,8 @@ use serde_json::{Map, Value};
 
 use crate::manifest::{OperationMode, PluginManifest, RiskLevel, UninstallBehavior};
 use crate::ui::{
-    MAX_UI_ACTION_INPUT_BYTES, ResolvedPluginView, UiAction, UiActionTarget, UiBlock, UiDetail,
-    UiDocument, UiDocumentLimits, UiReference, resolve_document,
+    MAX_UI_ACTION_INPUT_BYTES, ReferenceTarget, ResolvedPluginView, UiAction, UiActionTarget,
+    UiBlock, UiDetail, UiDocument, UiDocumentLimits, UiReference, resolve_document,
 };
 use crate::{ProtocolError, Result};
 
@@ -1032,20 +1032,7 @@ impl PluginAdmin {
                 "invalid groupLabels",
             )?;
         }
-        for (_, reference) in self.references() {
-            ensure(reference.is_valid(), "invalid reference")?;
-            match reference.plugin.as_deref() {
-                None => ensure(
-                    self.operation(&reference.operation)
-                        .is_some_and(|op| op.mode == OperationMode::Query),
-                    "a reference reads an admin query operation",
-                )?,
-                Some(plugin) => ensure(
-                    manifest.dependencies.iter().any(|d| d.plugin_id == plugin),
-                    "a reference names a declared dependency",
-                )?,
-            }
-        }
+        self.validate_references(manifest)?;
         if let Some(events) = &self.events {
             ensure(
                 events.emit.len() <= MAX_ADMIN_ITEMS
@@ -1076,6 +1063,31 @@ impl PluginAdmin {
                     .is_some_and(|op| op.mode == OperationMode::Query),
                 "uninstall check must be an admin query operation",
             )?;
+        }
+        Ok(())
+    }
+
+    fn validate_references(&self, manifest: &PluginManifest) -> Result<()> {
+        for (_, reference) in self.references() {
+            ensure(reference.is_valid(), "invalid reference")?;
+            match reference.target() {
+                Some(ReferenceTarget::Own) => ensure(
+                    reference.served_by(self),
+                    "a reference reads an admin query operation",
+                )?,
+                Some(ReferenceTarget::Plugin(plugin)) => ensure(
+                    manifest
+                        .dependencies
+                        .iter()
+                        .any(|dep| dep.plugin_id == plugin),
+                    "a reference names a declared dependency",
+                )?,
+                Some(ReferenceTarget::Dependency(alias)) => ensure(
+                    manifest.declares_relative_target(alias, &reference.operation),
+                    "a reference names a declared alias and a relative operation",
+                )?,
+                None => return Err(invalid("invalid reference")),
+            }
         }
         Ok(())
     }

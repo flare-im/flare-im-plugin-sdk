@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use semver::{Version, VersionReq};
 
+use crate::manifest::{ChoiceError, InstalledPlugin, InstalledSet};
 use crate::signature::VerifiedManifest;
 use crate::{ProtocolError, Result};
 
@@ -95,6 +96,7 @@ impl PluginRegistry {
         visit(
             plugin_id,
             &selected,
+            &installed(&selected),
             &mut visited,
             &mut active,
             &mut ordered,
@@ -124,20 +126,7 @@ impl PluginRegistry {
             .iter()
             .find(|(id, _)| !selected.contains_key(*id))
         else {
-            let mut visited = BTreeSet::new();
-            for id in selected.keys() {
-                if let Err(ProtocolError::DependencyCycle(id)) = visit(
-                    id,
-                    &selected,
-                    &mut visited,
-                    &mut BTreeSet::new(),
-                    &mut Vec::new(),
-                ) {
-                    *cycle = Some(id);
-                    return None;
-                }
-            }
-            return Some(selected);
+            return self.solve_choices(selected, constraints, host, steps, cycle);
         };
         let versions = self.versions.get(id)?;
         for (version, verified) in versions.iter().rev() {
@@ -147,7 +136,10 @@ impl PluginRegistry {
             let manifest = verified.manifest();
             if manifest.host_version_range.as_ref().is_some_and(|range| {
                 VersionReq::parse(range).map_or(true, |req| !req.matches(host))
-            }) {
+            }) || selected
+                .values()
+                .any(|other| manifest.conflicts_with(other.manifest()))
+            {
                 continue;
             }
             let mut next_selected = selected.clone();
@@ -169,11 +161,81 @@ impl PluginRegistry {
         }
         None
     }
+
+    fn solve_choices(
+        &self,
+        selected: BTreeMap<String, VerifiedManifest>,
+        constraints: BTreeMap<String, Vec<VersionReq>>,
+        host: &Version,
+        steps: &mut usize,
+        cycle: &mut Option<String>,
+    ) -> Option<BTreeMap<String, VerifiedManifest>> {
+        let installed = installed(&selected);
+        for verified in selected.values() {
+            let manifest = verified.manifest();
+            for choice in &manifest.dependency_choices {
+                match manifest.resolve_choice(&choice.alias, |id| {
+                    installed.get(id).map(|plugin| plugin.version.as_str())
+                }) {
+                    Ok(_) => continue,
+                    Err(ChoiceError::Missing(_) | ChoiceError::VersionMismatch(_)) => {}
+                    Err(_) => return None,
+                }
+                for member in &choice.one_of {
+                    let mut next = constraints.clone();
+                    next.entry(member.plugin_id.clone())
+                        .or_default()
+                        .push(VersionReq::parse(&member.version_range).ok()?);
+                    if let Some(solution) = self.solve(selected.clone(), next, host, steps, cycle) {
+                        return Some(solution);
+                    }
+                }
+                if !choice.optional {
+                    return None;
+                }
+            }
+        }
+        let mut visited = BTreeSet::new();
+        for id in selected.keys() {
+            match visit(
+                id,
+                &selected,
+                &installed,
+                &mut visited,
+                &mut BTreeSet::new(),
+                &mut Vec::new(),
+            ) {
+                Ok(()) => {}
+                Err(ProtocolError::DependencyCycle(id)) => {
+                    *cycle = Some(id);
+                    return None;
+                }
+                Err(_) => return None,
+            }
+        }
+        Some(selected)
+    }
+}
+
+fn installed(selected: &BTreeMap<String, VerifiedManifest>) -> InstalledSet {
+    selected
+        .iter()
+        .map(|(id, verified)| {
+            (
+                id.clone(),
+                InstalledPlugin {
+                    version: verified.manifest().version.clone(),
+                    enabled: true,
+                },
+            )
+        })
+        .collect()
 }
 
 fn visit(
     id: &str,
     selected: &BTreeMap<String, VerifiedManifest>,
+    installed: &InstalledSet,
     visited: &mut BTreeSet<String>,
     active: &mut BTreeSet<String>,
     ordered: &mut Vec<VerifiedManifest>,
@@ -187,9 +249,18 @@ fn visit(
     let verified = selected
         .get(id)
         .ok_or_else(|| ProtocolError::UnresolvedDependency(id.to_owned()))?;
-    for dep in &verified.manifest().dependencies {
-        if selected.contains_key(&dep.plugin_id) {
-            visit(&dep.plugin_id, selected, visited, active, ordered)?;
+    let manifest = verified.manifest();
+    let choices = manifest
+        .resolve_choices(|id| installed.get(id).map(|plugin| plugin.version.as_str()))
+        .map_err(|_| ProtocolError::UnresolvedDependency(id.to_owned()))?;
+    for dependency in manifest
+        .dependencies
+        .iter()
+        .map(|dep| &dep.plugin_id)
+        .chain(choices.values())
+    {
+        if selected.contains_key(dependency) {
+            visit(dependency, selected, installed, visited, active, ordered)?;
         }
     }
     active.remove(id);

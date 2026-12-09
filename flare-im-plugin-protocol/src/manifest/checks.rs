@@ -150,14 +150,13 @@ impl PluginManifest {
                 "features.gates.configuration",
                 "must be a boolean client-visible configurationSchema property",
             )?;
-            unique_identifiers(&feature.requires, "features.requires")?;
+            let mut requirements = BTreeSet::new();
             ensure(
-                feature
-                    .requires
-                    .iter()
-                    .all(|reference| self.resolves_feature(reference, &ids)),
+                feature.requires.iter().all(|reference| {
+                    requirements.insert(reference) && self.resolves_feature(reference, &ids)
+                }),
                 "features.requires",
-                "must be <pluginId>.<id> of a feature of this plugin or a declared dependency",
+                "must be a unique feature of this plugin, a declared dependency or a declared alias",
             )?;
         }
         Ok(())
@@ -167,6 +166,16 @@ impl PluginManifest {
     /// feature of a declared dependency. A dependency's features are checked
     /// when it is resolved, not here.
     fn resolves_feature(&self, reference: &str, own: &BTreeSet<&str>) -> bool {
+        if let Some((target, feature)) = reference.split_once('.')
+            && let Some(TargetRef::Dependency(alias)) = TargetRef::parse(target)
+        {
+            return reference.len() <= 192
+                && is_identifier(feature)
+                && self.dependency_choice(alias).is_some();
+        }
+        if !is_identifier(reference) {
+            return false;
+        }
         let of = |plugin_id: &str| {
             reference
                 .strip_prefix(plugin_id)

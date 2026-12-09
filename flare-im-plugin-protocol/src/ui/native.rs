@@ -264,8 +264,11 @@ impl PaymentConfirmationOrder {
             })
             || self.top_up.as_ref().is_some_and(|target| {
                 !matches!(target, UiActionTarget::Page { page, plugin_id }
-                    if !page.is_empty() && page.len() <= 160
-                        && plugin_id.as_ref().is_none_or(|p| !p.is_empty() && p.len() <= 128))
+                if !page.is_empty() && page.len() <= 160
+                    && plugin_id.as_deref().is_none_or(|id| matches!(
+                        crate::manifest::TargetRef::parse(id),
+                        Some(crate::manifest::TargetRef::Plugin(_))
+                    )))
             })
             || self
                 .requested_by

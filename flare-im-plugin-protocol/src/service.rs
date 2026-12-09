@@ -2,6 +2,7 @@
 //! exact payload; a plugin runtime key cannot mint a Core delegation.
 use crate::{
     ProtocolError, Result,
+    manifest::{TargetRef, valid_relative_suffix},
     runtime::{ResolvedPlugin, digest_bytes},
 };
 use schemars::JsonSchema;
@@ -18,6 +19,28 @@ pub const MAX_SERVICE_REQUEST_BYTES: usize = 64 * 1024;
 pub enum ServiceMode {
     User,
     Recovery,
+}
+
+/// Typed target for callers constructing a service request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServiceTarget {
+    Plugin(String),
+    Dependency(String),
+}
+
+impl From<&str> for ServiceTarget {
+    fn from(value: &str) -> Self {
+        Self::Plugin(value.to_owned())
+    }
+}
+
+impl ServiceTarget {
+    pub fn into_wire(self) -> String {
+        match self {
+            Self::Plugin(id) => id,
+            Self::Dependency(alias) => format!("@{alias}"),
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,8 +60,17 @@ pub struct PluginServiceRequest {
     pub input: Value,
 }
 impl PluginServiceRequest {
+    pub fn target(&self) -> Option<TargetRef<'_>> {
+        TargetRef::parse(&self.target_plugin_id)
+    }
+
     pub fn validate(&self) -> Result<()> {
-        if !valid_id(&self.target_plugin_id)
+        let valid_target = match self.target() {
+            Some(TargetRef::Plugin(id)) => valid_id(id),
+            Some(TargetRef::Dependency(_)) => valid_relative_suffix(&self.operation),
+            None => false,
+        };
+        if !valid_target
             || !valid_id(&self.operation)
             || !valid_id(&self.business_ref)
             || !self.input.is_object()
@@ -229,13 +261,13 @@ mod tests {
         PluginServiceClaims {
             app_id: "app".into(),
             source: principal("sender"),
-            target: principal("wallet"),
+            target: principal("plugin.example.ledger"),
             actor_id: Some("alice".into()),
             conversation_id: Some("group-1".into()),
             origin_operation: Some("sender.commit".into()),
             mode: ServiceMode::User,
-            operation: "wallet.open".into(),
-            business_ref: "packet".into(),
+            operation: "plugin.example.ledger.open".into(),
+            business_ref: "record".into(),
             request_id: "request".into(),
             input_digest: input_digest(&json!({"amount":"12"})).unwrap(),
             issued_at_ms: 1000,

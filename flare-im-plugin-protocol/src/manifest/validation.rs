@@ -65,11 +65,7 @@ impl PluginManifest {
                 "server runtime requires its server program",
             )?;
         }
-        ensure(
-            self.dependencies.len() <= 64,
-            "dependencies",
-            "too many dependencies",
-        )?;
+        self.validate_dependencies()?;
         ensure(
             self.service_operations.len() <= 256,
             "serviceOperations",
@@ -87,16 +83,6 @@ impl PluginManifest {
                     "invalid service operation declaration",
                 ));
             }
-        }
-        let mut dependencies = BTreeSet::new();
-        for dep in &self.dependencies {
-            identifier(&dep.plugin_id, "dependencies.pluginId")?;
-            ensure(
-                dep.plugin_id != self.plugin_id && dependencies.insert(&dep.plugin_id),
-                "dependencies",
-                "duplicate or self dependency",
-            )?;
-            version_range(&dep.version_range, "dependencies.versionRange")?;
         }
         let mut permissions = BTreeSet::new();
         for permission in &self.permissions {
@@ -388,5 +374,70 @@ impl PluginManifest {
         }
         self.validate_features()?;
         self.validate_assets()
+    }
+
+    fn validate_dependencies(&self) -> Result<()> {
+        let members: usize = self
+            .dependency_choices
+            .iter()
+            .map(|choice| choice.one_of.len())
+            .sum();
+        ensure(
+            self.dependencies.len() + members + self.conflicts.len() <= 64,
+            "dependencies",
+            "at most 64 dependencies, choice members and conflicts in total",
+        )?;
+        let mut dependencies = BTreeSet::new();
+        for dep in &self.dependencies {
+            identifier(&dep.plugin_id, "dependencies.pluginId")?;
+            ensure(
+                dep.plugin_id != self.plugin_id && dependencies.insert(dep.plugin_id.as_str()),
+                "dependencies",
+                "duplicate or self dependency",
+            )?;
+            version_range(&dep.version_range, "dependencies.versionRange")?;
+        }
+        let mut aliases = BTreeSet::new();
+        let mut choice_members = BTreeSet::new();
+        for choice in &self.dependency_choices {
+            ensure(
+                valid_alias(&choice.alias) && aliases.insert(&choice.alias),
+                "dependencyChoices.alias",
+                "invalid or duplicate dependency alias",
+            )?;
+            ensure(
+                (2..=8).contains(&choice.one_of.len()),
+                "dependencyChoices.oneOf",
+                "expected 2..=8 members",
+            )?;
+            let mut members = BTreeSet::new();
+            for member in &choice.one_of {
+                identifier(&member.plugin_id, "dependencyChoices.oneOf.pluginId")?;
+                ensure(
+                    member.plugin_id.len() <= 128
+                        && member.plugin_id != self.plugin_id
+                        && !dependencies.contains(member.plugin_id.as_str())
+                        && members.insert(member.plugin_id.as_str()),
+                    "dependencyChoices.oneOf",
+                    "invalid plugin id, self dependency, duplicate member or overlap with dependencies",
+                )?;
+                version_range(
+                    &member.version_range,
+                    "dependencyChoices.oneOf.versionRange",
+                )?;
+            }
+            choice_members.extend(members);
+        }
+        unique_identifiers(&self.conflicts, "conflicts")?;
+        ensure(
+            self.conflicts.iter().all(|id| {
+                id.len() <= 128
+                    && id != &self.plugin_id
+                    && !dependencies.contains(id.as_str())
+                    && !choice_members.contains(id.as_str())
+            }),
+            "conflicts",
+            "invalid plugin id, self conflict or overlap with a dependency",
+        )
     }
 }

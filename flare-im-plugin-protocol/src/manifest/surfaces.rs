@@ -19,18 +19,10 @@ impl PluginManifest {
                     UiActionTarget::Operation { operation } => {
                         self.operation(operation).is_some_and(|op| !op.transient)
                     }
-                    UiActionTarget::Page { page, plugin_id }
-                        if plugin_id.as_ref().is_some_and(|p| p != &self.plugin_id) =>
-                    {
-                        plugin_id
-                            .as_ref()
-                            .is_some_and(|id| page.starts_with(&format!("{id}.")))
-                    }
-                    UiActionTarget::Page { page, .. } => self
-                        .client_extensions
-                        .contributions
-                        .iter()
-                        .any(|c| &c.id == page && c.kind == UiContributionKind::Page),
+                    UiActionTarget::Page { page, plugin_id } => self.declares_page_target(
+                        plugin_id.as_deref().unwrap_or(&self.plugin_id),
+                        page,
+                    ),
                     UiActionTarget::Native { capability, .. } => self
                         .client_extensions
                         .native_capabilities
@@ -73,6 +65,21 @@ impl PluginManifest {
             }
         }
         Ok(())
+    }
+
+    fn declares_page_target(&self, target: &str, page: &str) -> bool {
+        match TargetRef::parse(target) {
+            Some(TargetRef::Dependency(alias)) => self.declares_relative_target(alias, page),
+            Some(TargetRef::Plugin(id)) if id != self.plugin_id => page
+                .strip_prefix(id)
+                .is_some_and(|rest| rest.starts_with('.')),
+            Some(TargetRef::Plugin(_)) => self
+                .client_extensions
+                .contributions
+                .iter()
+                .any(|c| c.id == page && c.kind == UiContributionKind::Page),
+            None => false,
+        }
     }
 
     /// Contribution-kind rules for the v2 fields: entity binding, forwarding,
@@ -362,13 +369,9 @@ impl PluginManifest {
                 if let Some(t) = &action.continuation {
                     let target = t.plugin_id.as_deref().unwrap_or(&self.plugin_id);
                     ensure(
-                        t.page.starts_with(&format!("{target}."))
+                        self.declares_page_target(target, &t.page)
                             && (target != self.plugin_id
-                                || self
-                                    .client_extensions
-                                    .contributions
-                                    .iter()
-                                    .any(|c| c.id == t.page && c.kind == UiContributionKind::Page)),
+                                || t.page.starts_with(&format!("{target}."))),
                         "clientExtensions.actions.continuation",
                         "target page must be declared",
                     )?;

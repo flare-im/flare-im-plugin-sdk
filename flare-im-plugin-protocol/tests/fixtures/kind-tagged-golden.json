@@ -483,6 +483,11 @@
       "input": "{\"kind\":\"page\",\"page\":\"detail\"}",
       "str, slice, reader, value, value ref": "ok {\"kind\":\"page\",\"page\":\"detail\"}"
     },
+    "page of a dependency alias": {
+      "array str, array value": "ok [{\"kind\":\"page\",\"page\":\"page.detail\",\"pluginId\":\"@catalog\"}]",
+      "input": "{\"kind\":\"page\",\"page\":\"page.detail\",\"pluginId\":\"@catalog\"}",
+      "str, slice, reader, value, value ref": "ok {\"kind\":\"page\",\"page\":\"page.detail\",\"pluginId\":\"@catalog\"}"
+    },
     "page of another plugin": {
       "array str, array value": "ok [{\"kind\":\"page\",\"page\":\"detail\",\"pluginId\":\"x.other\"}]",
       "input": "{\"kind\":\"page\",\"page\":\"detail\",\"pluginId\":\"x.other\"}",
