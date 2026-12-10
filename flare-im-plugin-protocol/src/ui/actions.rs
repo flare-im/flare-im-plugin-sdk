@@ -76,10 +76,9 @@ pub struct UiAction {
     /// (docs/plugin-experience.md R2.1). Absent: one ungrouped list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<UiActionGroup>,
-    /// Presentation only: a kit icon name drawn beside the action's label
-    /// ([`crate::manifest::is_ui_icon_name`]); a name a kit does not know
-    /// draws no icon.
+    /// An optional [`crate::manifest::KIT_ICONS`] name beside the action label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "crate::manifest::kit_icon_schema")]
     pub icon: Option<String>,
     /// Where the host shows the action: the button row (default) or the
     /// card's overflow menu (⋯). A resolved view lists them apart

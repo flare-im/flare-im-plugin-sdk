@@ -297,10 +297,9 @@ impl PluginManifest {
                 "clientExtensions.contributions.minClient",
                 "platforms must be declared",
             )?;
-            ensure(
-                contribution.icon.as_deref().is_none_or(is_ui_icon_name),
+            validate_kit_icon(
+                contribution.icon.as_deref(),
                 "clientExtensions.contributions.icon",
-                "expected kebab-case kit icon name of at most 32 bytes",
             )?;
             if let Some(preview) = &contribution.preview {
                 ensure(

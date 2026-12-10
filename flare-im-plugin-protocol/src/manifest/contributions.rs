@@ -24,10 +24,9 @@ pub struct UiContribution {
     /// Flow only: the JSON Schema for the result's output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<Value>,
-    /// Name in the design kit's icon registry. Presentation only: a kit that
-    /// does not know the name shows its generic plugin icon.
+    /// Presentation only: an optional name in [`KIT_ICONS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = UI_ICON_MAX_LEN), regex(pattern = UI_ICON_PATTERN))]
+    #[schemars(schema_with = "kit_icon_schema")]
     pub icon: Option<String>,
     /// Ascending position among entries of the same kind (default 1000). Hosts
     /// list plugin entries after their built-in ones; ties sort by title.
@@ -191,18 +190,6 @@ impl UiContribution {
         };
         crate::state::valid_entity_id(&id).then_some(id)
     }
-}
-
-/// Whether `value` is a well-formed kit icon name (see [`UI_ICON_PATTERN`]).
-pub fn is_ui_icon_name(value: &str) -> bool {
-    value.len() <= UI_ICON_MAX_LEN
-        && value.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-        && value.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

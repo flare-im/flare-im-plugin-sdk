@@ -140,6 +140,7 @@ impl UiDocument {
         }
         let mut ids = BTreeSet::new();
         for action in &self.actions {
+            crate::manifest::validate_kit_icon(action.icon.as_deref(), "ui.actions.icon")?;
             validate_action_target(&action.target)?;
             if !valid_bindings(&action.input) || !action.values.is_empty() {
                 return Err(ProtocolError::Denied("invalid UI action bindings"));
@@ -213,10 +214,6 @@ impl UiDocument {
                     }
                 })
                 || action.confirm.as_deref().is_some_and(|c| !valid_text(c))
-                || action
-                    .icon
-                    .as_deref()
-                    .is_some_and(|icon| !crate::manifest::is_ui_icon_name(icon))
                 || !self.valid_native_target(&action.target)
                 || action.id.is_empty()
                 || action.id.len() > 64

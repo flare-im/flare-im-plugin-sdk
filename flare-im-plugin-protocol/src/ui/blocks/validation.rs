@@ -320,6 +320,7 @@ impl UiBlock {
             Self::Divider(_) => true,
             Self::Note(b) => text_or_path(&b.text, &b.path),
             Self::Rows(b) => {
+                crate::manifest::validate_kit_icon(b.icon.as_deref(), "ui.blocks.rows.icon")?;
                 let mut ids = BTreeSet::new();
                 !b.source.is_empty()
                     && b.source.len() <= 128
@@ -353,9 +354,6 @@ impl UiBlock {
                             })
                     })
                     && valid_item_labels(&b.value_labels)
-                    && b.icon
-                        .as_deref()
-                        .is_none_or(crate::manifest::is_ui_icon_name)
             }
             Self::ProtectedMedia(b) => {
                 optional_text(&b.label)

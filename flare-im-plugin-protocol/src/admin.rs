@@ -23,10 +23,9 @@
 //! ```
 //!
 //! [`crate::PluginManifest::validate`] checks everything the manifest alone
-//! decides (see [`PluginAdmin::validate`]). What needs the registry or the
-//! running plugin stays with the platform: that an icon exists in the kit,
-//! and that a plugin declaring
-//! `uninstall.export` implements the data export protocol.
+//! decides (see [`PluginAdmin::validate`]), including kit icon membership.
+//! The platform checks whether a running plugin declaring `uninstall.export`
+//! implements the data export protocol.
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -171,8 +170,9 @@ pub struct AdminNavigation {
     pub id: String,
     pub section: AdminSection,
     pub label: AdminLabel,
-    /// Kit icon name ([`crate::manifest::UI_ICON_PATTERN`]).
+    /// An optional name in [`crate::manifest::KIT_ICONS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "crate::manifest::kit_icon_schema")]
     pub icon: Option<String>,
     /// Ascending position in its section (default 1000).
     #[serde(default = "default_order", skip_serializing_if = "is_default_order")]
@@ -666,6 +666,13 @@ fn ensure(condition: bool, reason: &str) -> Result<()> {
     }
 }
 
+fn page_validation_error(error: ProtocolError, reason: &str) -> ProtocolError {
+    match error {
+        ProtocolError::InvalidManifest { .. } => error,
+        _ => invalid(reason),
+    }
+}
+
 impl PluginAdmin {
     /// Wire ids of the admin operations.
     pub fn operation_ids(&self) -> BTreeSet<String> {
@@ -832,15 +839,15 @@ impl PluginAdmin {
             "an admin operation is used by a client contribution",
         )?;
         validate_navigation_groups(&self.navigation)?;
+        for entry in &self.navigation {
+            crate::manifest::validate_kit_icon(entry.icon.as_deref(), "admin.navigation.icon")?;
+        }
         ensure(
             unique(self.navigation.iter().map(|n| n.id.as_str()))
                 && self.navigation.iter().all(|n| {
                     segment(&n.id)
                         && label(&n.label)
                         && self.page(&n.page).is_some()
-                        && n.icon
-                            .as_deref()
-                            .is_none_or(crate::manifest::is_ui_icon_name)
                         && n.pages.len() <= MAX_ADMIN_ITEMS
                         && (n.pages.is_empty() || n.pages.iter().any(|p| p.page == n.page))
                         && unique(n.pages.iter().map(|p| p.page.as_str()))
@@ -909,11 +916,11 @@ impl PluginAdmin {
             // admin page takes more of them than a client surface.
             page.document
                 .validate_within(UiDocumentLimits::ADMIN)
-                .map_err(|_| invalid("invalid page document"))?;
+                .map_err(|error| page_validation_error(error, "invalid page document"))?;
             if let Some(detail) = &page.detail {
                 detail
                     .validate()
-                    .map_err(|_| invalid("invalid page detail"))?;
+                    .map_err(|error| page_validation_error(error, "invalid page detail"))?;
                 ensure(
                     admin_ops.contains(&detail.operation),
                     "page detail must call an admin operation",

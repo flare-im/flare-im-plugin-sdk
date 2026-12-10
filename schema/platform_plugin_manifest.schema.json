@@ -430,10 +430,14 @@
           ]
         },
         "icon": {
-          "description": "Kit icon name ([`crate::manifest::UI_ICON_PATTERN`]).",
-          "type": [
-            "string",
-            "null"
+          "description": "An optional name in [`crate::manifest::KIT_ICONS`].",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KitIcon"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "id": {
@@ -1274,6 +1278,124 @@
         "DELETE"
       ]
     },
+    "KitIcon": {
+      "type": "string",
+      "enum": [
+        "search",
+        "send",
+        "more",
+        "back",
+        "close",
+        "check",
+        "add",
+        "remove",
+        "edit",
+        "delete",
+        "heart",
+        "comment",
+        "chats",
+        "moments",
+        "share",
+        "camera",
+        "image",
+        "location",
+        "mic",
+        "phone",
+        "video",
+        "settings",
+        "person",
+        "people",
+        "person-add",
+        "star",
+        "download",
+        "link",
+        "emoji",
+        "file",
+        "folder",
+        "notification",
+        "mute",
+        "copy",
+        "forward",
+        "reply",
+        "refresh",
+        "chevron-down",
+        "chevron-right",
+        "arrow-down",
+        "warning",
+        "info",
+        "success",
+        "error",
+        "calendar",
+        "clock",
+        "eye",
+        "eye-off",
+        "lock",
+        "qr",
+        "block",
+        "tag",
+        "announcement",
+        "theme",
+        "language",
+        "devices",
+        "logout",
+        "pin",
+        "poll",
+        "recall",
+        "unpin",
+        "merge-forward",
+        "multi-select",
+        "quote",
+        "reaction",
+        "translate",
+        "mention",
+        "read",
+        "mark",
+        "rich-text",
+        "attachment",
+        "mark-unread",
+        "archive",
+        "unarchive",
+        "clear-history",
+        "mic-off",
+        "camera-off",
+        "speaker",
+        "speaker-off",
+        "end-call",
+        "switch-camera",
+        "screen-share",
+        "play",
+        "pause",
+        "expand",
+        "collapse",
+        "zoom-in",
+        "zoom-out",
+        "rotate",
+        "group",
+        "admin",
+        "remove-member",
+        "transfer-owner",
+        "silence",
+        "report",
+        "chevron-up",
+        "chevron-left",
+        "keyboard",
+        "mini-app",
+        "pin-self",
+        "diagnostics",
+        "card",
+        "id",
+        "join-request",
+        "storage",
+        "red-packet",
+        "plugin",
+        "locate",
+        "wallet",
+        "scan",
+        "flashlight",
+        "chart",
+        "gift"
+      ]
+    },
     "LocationOnceParams": {
       "type": "object",
       "properties": {
@@ -2017,10 +2139,14 @@
           }
         },
         "icon": {
-          "description": "Presentation only: a kit icon name drawn beside the action's label\n([`crate::manifest::is_ui_icon_name`]); a name a kit does not know\ndraws no icon.",
-          "type": [
-            "string",
-            "null"
+          "description": "An optional [`crate::manifest::KIT_ICONS`] name beside the action label.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KitIcon"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "id": {
@@ -2858,10 +2984,14 @@
               }
             },
             "icon": {
-              "description": "A kit icon name ([`crate::manifest::is_ui_icon_name`]) leading every\nrow of a page list in a 36 circle, which makes each row a record laid\nout like a ledger line (docs/plugin-experience.md R2.3, 5.8): the\nfirst column is its value at the end, with the toned columns as tags\nunder it; the second titles it and the others make the line under the\ntitle. A name a kit does not know draws no icon. Presentation only.",
-              "type": [
-                "string",
-                "null"
+              "description": "A kit icon name ([`crate::manifest::is_kit_icon`]) leading every\nrow of a page list in a 36 circle, which makes each row a record laid\nout like a ledger line (docs/plugin-experience.md R2.3, 5.8): the\nfirst column is its value at the end, with the toned columns as tags\nunder it; the second titles it and the others make the line under the\ntitle. Presentation only.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/KitIcon"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "keyPath": {
@@ -3746,13 +3876,15 @@
           "type": "boolean"
         },
         "icon": {
-          "description": "Name in the design kit's icon registry. Presentation only: a kit that\ndoes not know the name shows its generic plugin icon.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 32,
-          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          "description": "Presentation only: an optional name in [`KIT_ICONS`].",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KitIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "type": "string"

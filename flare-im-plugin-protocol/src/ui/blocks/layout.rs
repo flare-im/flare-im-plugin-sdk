@@ -86,13 +86,14 @@ pub struct UiRowsBlock {
     /// `time` column.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub group_by_day: bool,
-    /// A kit icon name ([`crate::manifest::is_ui_icon_name`]) leading every
+    /// A kit icon name ([`crate::manifest::is_kit_icon`]) leading every
     /// row of a page list in a 36 circle, which makes each row a record laid
     /// out like a ledger line (docs/plugin-experience.md R2.3, 5.8): the
     /// first column is its value at the end, with the toned columns as tags
     /// under it; the second titles it and the others make the line under the
-    /// title. A name a kit does not know draws no icon. Presentation only.
+    /// title. Presentation only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "crate::manifest::kit_icon_schema")]
     pub icon: Option<String>,
     /// Not shown when any condition matches (`0..=4`). Unlike the row
     /// actions' conditions these read the page (the source result), not a row.

@@ -16,6 +16,7 @@
 //! - a field format this client does not know goes, so the value reads as
 //!   its plain text, which every resolved value carries;
 //! - a renderer this client does not know goes, so the generic blocks show;
+//! - a name outside the kit icon registry is omitted;
 //! - an input this client does not know makes the contribution unreadable:
 //!   the forms that collect it would be incomplete;
 //! - an action this client cannot read or run (an unknown target, a native
@@ -29,7 +30,7 @@ use super::{
     UiAction, UiActionContinuation, UiActionTarget, UiBlock, UiDocument, UiFieldFormat, UiInput,
     UiTranslation, UiUpgrade, UiVocabulary, valid_text,
 };
-use crate::manifest::{DEFAULT_UI_ORDER, UiContribution, UiContributionKind, is_ui_icon_name};
+use crate::manifest::{DEFAULT_UI_ORDER, UiContribution, UiContributionKind, is_kit_icon};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -66,6 +67,7 @@ pub fn prepare_contribution(raw: &Value, vocabulary: &UiVocabulary) -> Prepared 
         return Prepared::Dropped;
     };
     let mut cleaned = raw.clone();
+    drop_unknown_icon(&mut cleaned);
     if prepare_documents(&mut cleaned, vocabulary).is_none() {
         return Prepared::Upgrade(fallback);
     }
@@ -80,6 +82,17 @@ pub fn prepare_contribution(raw: &Value, vocabulary: &UiVocabulary) -> Prepared 
         Prepared::Upgrade(contribution)
     } else {
         Prepared::Ready(contribution)
+    }
+}
+
+fn drop_unknown_icon(value: &mut Value) {
+    if let Some(object) = value.as_object_mut()
+        && object
+            .get("icon")
+            .and_then(Value::as_str)
+            .is_some_and(|icon| !is_kit_icon(icon))
+    {
+        object.remove("icon");
     }
 }
 
@@ -129,7 +142,8 @@ fn prepare_document(document: &mut Value, vocabulary: &UiVocabulary) -> Option<(
         }
     }
     if let Some(Value::Array(actions)) = document.get_mut("actions") {
-        actions.retain(|action| {
+        actions.retain_mut(|action| {
+            drop_unknown_icon(action);
             let runnable = crate::json::from_value::<UiAction>(action.clone())
                 .is_ok_and(|action| action_known(&action, vocabulary));
             let id = action.get("id").and_then(Value::as_str);
@@ -176,6 +190,9 @@ fn prepare_block(
         {
             prepare_blocks(children, vocabulary, dropped)?;
             known = !children.is_empty();
+        }
+        if kind.as_deref() == Some("rows") {
+            drop_unknown_icon(block);
         }
         degrade_formats(block, vocabulary);
     }
@@ -345,7 +362,7 @@ fn placeholder(raw: &Map<String, Value>, kind: UiContributionKind) -> Option<UiC
         icon: raw
             .get("icon")
             .and_then(Value::as_str)
-            .filter(|icon| is_ui_icon_name(icon))
+            .filter(|icon| is_kit_icon(icon))
             .map(str::to_owned),
         order: raw
             .get("order")

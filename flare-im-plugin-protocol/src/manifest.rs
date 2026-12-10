@@ -319,9 +319,6 @@ pub enum ClientPlatform {
     Harmonyos,
 }
 
-/// Kit icon registry names: kebab-case, starting with a letter (`red-packet`).
-pub const UI_ICON_PATTERN: &str = r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
-pub const UI_ICON_MAX_LEN: usize = 32;
 /// Host action names a composer entry can stand for: lowerCamelCase (`audioCall`).
 pub const UI_CLIENT_ACTION_PATTERN: &str = r"^[a-z][A-Za-z0-9]*$";
 pub const UI_CLIENT_ACTION_MAX_LEN: usize = 32;
@@ -334,7 +331,10 @@ pub fn is_ui_client_action(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric())
 }
 mod contributions;
+mod icons;
 pub use contributions::*;
+pub(crate) use icons::{kit_icon_schema, validate_kit_icon};
+pub use icons::{KIT_ICONS, is_kit_icon};
 mod checks;
 mod dependencies;
 mod flows;

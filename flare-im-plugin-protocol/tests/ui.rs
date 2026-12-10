@@ -479,6 +479,7 @@ fn contribution_icon_and_order_are_optional_and_bounded() {
         "9lives",
         "red packet",
         "a234567890123456789012345678901234",
+        "rocket",
     ] {
         assert!(
             matches!(
@@ -489,7 +490,7 @@ fn contribution_icon_and_order_are_optional_and_bounded() {
             "icon {icon:?} must be rejected"
         );
     }
-    assert!(parse(json!({"icon": "a2345678901234567890123456789012"})).is_ok());
+    assert!(parse(json!({"icon": "chart"})).is_ok());
     assert!(parse(json!({"order": 1.5})).is_err());
     // Defaults are not written back, so a re-serialized older manifest is unchanged.
     let raw = serde_json::to_value(&plain.client_extensions.contributions).unwrap();
