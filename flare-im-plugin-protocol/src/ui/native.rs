@@ -1,9 +1,9 @@
-//! Native capabilities and their parameters, payment confirmation and audiences.
+//! Native capabilities and their parameters, and audiences.
 use super::*;
 
 /// A capability the host provides to every plugin, named for what it does,
 /// never for who uses it. Secrets stay in the host: a plugin gets a result
-/// its server can verify (a `fileId`, a signed ticket, a session handle).
+/// its server can verify (a `fileId` or a completed operation result).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
@@ -18,12 +18,6 @@ pub enum NativeCapability {
     ClipboardWrite,
     /// Host-owned verification. Secrets remain in an ephemeral host flow.
     Reauthenticate,
-    /// The host shows the order a plugin operation returned
-    /// ([`PaymentConfirmationOrder`], `data.confirmation`), verifies the
-    /// viewer (payment password or biometrics) and calls the order's
-    /// transient operation with a Core-issued ticket. Started by an
-    /// operation result, never by a declared action.
-    PaymentConfirmation,
     /// The host frames, compresses and strips an identity document photo,
     /// uploads it privately and writes `{fileId}` into a `document` input.
     DocumentCapture,
@@ -46,7 +40,6 @@ impl NativeCapability {
         Self::Microphone,
         Self::ClipboardWrite,
         Self::Reauthenticate,
-        Self::PaymentConfirmation,
         Self::DocumentCapture,
         Self::LocationOnce,
         Self::RtcSession,
@@ -64,7 +57,6 @@ impl NativeCapability {
             Self::Microphone => "microphone",
             Self::ClipboardWrite => "clipboardWrite",
             Self::Reauthenticate => "reauthenticate",
-            Self::PaymentConfirmation => "paymentConfirmation",
             Self::DocumentCapture => "documentCapture",
             Self::LocationOnce => "locationOnce",
             Self::RtcSession => "rtcSession",
@@ -84,7 +76,7 @@ impl NativeCapability {
     /// Whether a declared action may target the capability with `params` and
     /// `into`: `documentCapture` and `locationOnce` take their parameters and
     /// an `into`; `rtcSession` takes its parameters; the others take none;
-    /// `paymentConfirmation` and `scanCode` are never declared targets.
+    /// `scanCode` is never a declared target.
     pub fn accepts(self, params: Option<&NativeParams>, into: Option<&str>) -> bool {
         let into_ok = match into {
             None => !self.needs_into(),
@@ -92,7 +84,7 @@ impl NativeCapability {
         };
         into_ok
             && match (self, params) {
-                (Self::PaymentConfirmation | Self::ScanCode, _) => false,
+                (Self::ScanCode, _) => false,
                 (Self::DocumentCapture, Some(NativeParams::DocumentCapture(_))) => true,
                 (Self::LocationOnce, Some(NativeParams::LocationOnce(_))) => true,
                 (Self::RtcSession, Some(NativeParams::RtcSession(p))) => p.is_valid(),
@@ -110,8 +102,7 @@ impl NativeCapability {
     pub fn is_sensitive(self) -> bool {
         matches!(
             self,
-            Self::PaymentConfirmation
-                | Self::ScanCode
+            Self::ScanCode
                 | Self::Microphone
                 | Self::DocumentCapture
                 | Self::LocationOnce
@@ -182,109 +173,6 @@ impl RtcSessionParams {
         !self.media.is_empty() && unique.len() == self.media.len()
     }
 }
-/// Key of an operation result that asks the host for a payment
-/// confirmation ([`PaymentConfirmationOrder::from_result`]).
-pub const PAYMENT_CONFIRMATION_KEY: &str = "confirmation";
-/// What a plugin command returns to have the host confirm a payment
-/// (`data.confirmation`). The engine records the order from that result, as
-/// it came back through Core; a host or a bundle names it by `orderId` only.
-/// The host draws the confirmation itself from the recorded fields only and
-/// collects the viewer's credential, which goes to the
-/// [`UiPaymentProvider`]; `operation` (a transient operation of the same
-/// plugin, listed in [`ClientPlugin::transient_operations`]) then receives
-/// `{orderId, ticket}`, never the credential.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PaymentConfirmationOrder {
-    pub order_id: String,
-    /// Decimal string ([`is_ui_decimal`], up to 18 fraction digits).
-    pub amount: String,
-    pub currency: String,
-    pub payee: String,
-    pub title: String,
-    pub expires_at_ms: i64,
-    pub operation: String,
-    /// What the payer's balance lacks for this order, as the service that
-    /// built it read the balance then (a decimal like `amount`, above zero).
-    /// Hosts hold confirm and say so (docs/plugin-experience.md 4.3); the
-    /// payment provider still decides.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shortfall: Option<String>,
-    /// The page the host's "Top up" key opens (a `page` target, of another
-    /// plugin when it names one): where the payer adds funds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub top_up: Option<UiActionTarget>,
-    /// The plugin whose business the payment is for, when it is not the one
-    /// asking for it (a red packet paid through the wallet's order): hosts
-    /// say "requested by" it when they know its name, else by the plugin
-    /// that asked. A plugin id; presentation only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub requested_by: Option<String>,
-}
-/// A plugin id as a payment order names one ([`PaymentConfirmationOrder::requested_by`]):
-/// dot-separated parts of lower-case letters, digits, `-` or `_`, each
-/// starting with a letter, at most 128 bytes.
-fn valid_plugin_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 128
-        && id.split('.').all(|part| {
-            part.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
-        })
-}
-impl PaymentConfirmationOrder {
-    /// The order in a successful result `data` of a plugin of
-    /// `plugin_id`: `data.confirmation`, only when valid and its operation
-    /// belongs to the same plugin.
-    pub fn from_result(plugin_id: &str, data: &Value) -> Option<Self> {
-        let order: Self =
-            crate::json::from_value(data.get(PAYMENT_CONFIRMATION_KEY)?.clone()).ok()?;
-        (order.validate().is_ok() && order.operation.starts_with(&format!("{plugin_id}.")))
-            .then_some(order)
-    }
-    pub fn validate(&self) -> Result<()> {
-        if !crate::resource::valid_resource_id(&self.order_id)
-            || !is_ui_decimal(&self.amount, MAX_UI_MONEY_INPUT_SCALE)
-            || self.currency.is_empty()
-            || self.currency.len() > 32
-            || !self
-                .currency
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-            || !valid_text(&self.payee)
-            || !valid_text(&self.title)
-            || self.expires_at_ms <= 0
-            || self.operation.is_empty()
-            || self.operation.len() > 128
-            || self.shortfall.as_deref().is_some_and(|s| {
-                !is_ui_decimal(s, MAX_UI_MONEY_INPUT_SCALE)
-                    || cmp_ui_decimal(s, "0") != std::cmp::Ordering::Greater
-            })
-            || self.top_up.as_ref().is_some_and(|target| {
-                !matches!(target, UiActionTarget::Page { page, plugin_id }
-                if !page.is_empty() && page.len() <= 160
-                    && plugin_id.as_deref().is_none_or(|id| matches!(
-                        crate::manifest::TargetRef::parse(id),
-                        Some(crate::manifest::TargetRef::Plugin(_))
-                    )))
-            })
-            || self
-                .requested_by
-                .as_deref()
-                .is_some_and(|id| !valid_plugin_id(id))
-        {
-            return Err(ProtocolError::Denied("invalid payment confirmation order"));
-        }
-        Ok(())
-    }
-    /// Whether the order may still be confirmed at `now_ms`.
-    pub fn is_open(&self, now_ms: i64) -> bool {
-        now_ms < self.expires_at_ms
-    }
-}
-
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]

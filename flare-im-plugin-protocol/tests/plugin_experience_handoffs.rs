@@ -1,11 +1,10 @@
 //! Plugin experience hand-offs (flare-im-design docs/plugin-experience.md R6,
 //! R8, 4.3): a document's refusal words (`errors`), an input's `help`, a
-//! continuation's `run` and a payment order's `requestedBy`. All optional:
-//! documents and orders without them read, resolve and serialize as before.
+//! continuation's `run`. These fields are optional.
 use flare_im_plugin_sdk_protocol::{
     manifest::UiContribution,
     ui::{
-        PaymentConfirmationOrder, UiDocument, UiPageTransition, UiVocabulary, engine_vocabulary,
+        UiActionContinuation, UiDocument, UiPageTransition, UiVocabulary, engine_vocabulary,
         lenient::{Prepared, prepare_contribution},
     },
 };
@@ -157,50 +156,6 @@ fn a_continuation_names_the_action_its_page_runs_on_landing() {
 }
 
 #[test]
-fn a_payment_order_may_name_the_plugin_it_is_for() {
-    let order = |requested_by: Option<Value>| {
-        let mut order = json!({"orderId": "ord-1", "amount": "8.88", "currency": "CNY",
-            "payee": "红包", "title": "支付红包", "expiresAtMs": 1_900_000_000_000_i64,
-            "operation": "plugin.wallet.payments.confirm"});
-        if let Some(by) = requested_by {
-            order["requestedBy"] = by;
-        }
-        json!({"confirmation": order})
-    };
-    let paid = PaymentConfirmationOrder::from_result(
-        "plugin.wallet",
-        &order(Some(json!("plugin.redpacket"))),
-    )
-    .unwrap();
-    assert_eq!(paid.requested_by.as_deref(), Some("plugin.redpacket"));
-    assert_eq!(
-        serde_json::to_value(&paid).unwrap()["requestedBy"],
-        "plugin.redpacket"
-    );
-    let old = PaymentConfirmationOrder::from_result("plugin.wallet", &order(None)).unwrap();
-    assert_eq!(old.requested_by, None);
-    assert!(
-        serde_json::to_value(&old)
-            .unwrap()
-            .get("requestedBy")
-            .is_none()
-    );
-    for bad in [
-        json!(""),
-        json!("Flare.RedPacket"),
-        json!("flare..x"),
-        json!("x".repeat(129)),
-        json!(7),
-    ] {
-        assert!(
-            PaymentConfirmationOrder::from_result("plugin.wallet", &order(Some(bad.clone())))
-                .is_none(),
-            "{bad}"
-        );
-    }
-}
-
-#[test]
 fn the_tolerant_reader_keeps_the_hand_offs() {
     let raw = contribution(json!({
         "title": "开户",
@@ -219,15 +174,10 @@ fn the_tolerant_reader_keeps_the_hand_offs() {
         page.schema.inputs[0].help.as_deref(),
         Some("最多 128 个字符")
     );
-    assert_eq!(
-        page.schema.actions[0]
-            .continuation
-            .as_ref()
-            .unwrap()
-            .run
-            .as_deref(),
-        Some("pay")
-    );
+    let Some(UiActionContinuation::Page(next)) = &page.schema.actions[0].continuation else {
+        panic!("page continuation");
+    };
+    assert_eq!(next.run.as_deref(), Some("pay"));
 }
 
 #[test]

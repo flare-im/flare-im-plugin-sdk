@@ -23,8 +23,8 @@
 //! commands::record(&mut tx, &key, OP, &digest, Some(&entity), &result, now).await?;
 //! tx.commit().await?;
 //! ```
-use crate::KitError;
-use serde::Serialize;
+use crate::{KitError, StaffCaller, UserCaller};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
@@ -181,6 +181,134 @@ pub fn digest(value: &impl Serialize) -> Result<String, KitError> {
     let value = serde_json::to_value(value).map_err(|_| KitError::Invalid)?;
     flare_im_plugin_runtime::protocol::runtime::configuration_digest(&value)
         .map_err(|_| KitError::Invalid)
+}
+
+/// Identity and input of a command whose result is committed by the repository.
+#[derive(Debug, Clone)]
+pub struct CommandRecord {
+    pub key: CommandKey,
+    pub operation: &'static str,
+    pub digest: String,
+}
+
+impl CommandRecord {
+    pub fn user(
+        caller: &UserCaller,
+        operation: &'static str,
+        command_id: Option<&str>,
+        input: &impl Serialize,
+    ) -> Result<Self, KitError> {
+        let actor = Actor::Member(caller.user());
+        let key = CommandKey::of(caller.app(), actor, command_id, caller.request_id())?;
+        Ok(Self {
+            key,
+            operation,
+            digest: digest(input)?,
+        })
+    }
+
+    pub fn staff(
+        caller: &StaffCaller,
+        operation: &'static str,
+        command_id: Option<&str>,
+        input: &impl Serialize,
+    ) -> Result<Self, KitError> {
+        let actor = Actor::Staff(caller.staff());
+        let key = CommandKey::of(caller.app(), actor, command_id, caller.request_id())?;
+        Ok(Self {
+            key,
+            operation,
+            digest: digest(input)?,
+        })
+    }
+
+    pub fn fixed(
+        key: CommandKey,
+        operation: &'static str,
+        input: &impl Serialize,
+    ) -> Result<Self, KitError> {
+        Ok(Self {
+            key,
+            operation,
+            digest: digest(input)?,
+        })
+    }
+
+    pub async fn replay(&self, pool: &PgPool) -> Result<Option<Value>, KitError> {
+        replay(pool, &self.key, self.operation, &self.digest).await
+    }
+}
+
+/// Open a business transaction and reserve the command key when present.
+pub async fn start(
+    pool: &PgPool,
+    command: Option<&CommandRecord>,
+) -> Result<(Transaction<'static, Postgres>, Option<Value>), KitError> {
+    let mut tx = pool.begin().await?;
+    let replayed = if let Some(command) = command
+        && let Command::Replay(value) =
+            begin(&mut tx, &command.key, command.operation, &command.digest).await?
+    {
+        Some(value)
+    } else {
+        None
+    };
+    Ok((tx, replayed))
+}
+
+/// Include a command receipt in the business transaction if the write has a key.
+pub async fn record_outcome(
+    tx: &mut Transaction<'_, Postgres>,
+    command: Option<&CommandRecord>,
+    entity: Option<&str>,
+    outcome: &Value,
+    at_ms: i64,
+) -> Result<(), KitError> {
+    if let Some(command) = command {
+        record(
+            tx,
+            &command.key,
+            command.operation,
+            &command.digest,
+            entity,
+            outcome,
+            at_ms,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub enum CommandOutcome<T> {
+    Applied(T),
+    Committed(Value),
+}
+
+impl<T> CommandOutcome<T> {
+    /// A successful write returns its projection. A replay may require a new
+    /// authorized lookup instead of returning the stored receipt.
+    pub async fn resolve<Response, Error>(
+        self,
+        applied: impl AsyncFnOnce(T) -> Result<Response, Error>,
+        replayed: impl AsyncFnOnce() -> Result<Response, Error>,
+    ) -> Result<Response, Error> {
+        match self {
+            Self::Applied(value) => applied(value).await,
+            Self::Committed(_) => replayed().await,
+        }
+    }
+
+    pub fn original(self) -> Result<T, KitError>
+    where
+        T: DeserializeOwned,
+    {
+        match self {
+            Self::Applied(value) => Ok(value),
+            Self::Committed(receipt) => {
+                serde_json::from_value(receipt).map_err(|_| KitError::Invalid)
+            }
+        }
+    }
 }
 
 pub enum Command {

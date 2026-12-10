@@ -2,7 +2,7 @@
 //! the platform would accept but a release should not ship with.
 use std::fmt::Write;
 
-use flare_im_plugin_sdk_protocol::manifest::{PluginKind, UiContribution};
+use flare_im_plugin_sdk_protocol::manifest::{PluginKind, UiContribution, UiContributionKind};
 use flare_im_plugin_sdk_protocol::ui::{
     UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat, UiRequires, base_vocabulary,
 };
@@ -175,7 +175,13 @@ pub fn warnings(source: &PluginSource) -> Vec<String> {
         found.push("no hostVersionRange: every host counts as compatible".to_owned());
     }
     for contribution in &manifest.client_extensions.contributions {
-        if let Some((last, written)) = contribution.expansions().last() {
+        if contribution.kind == UiContributionKind::Flow {
+            continue;
+        }
+        if contribution.kind != UiContributionKind::MessageContent
+            && let Some((last, written)) = contribution.expansions().last()
+            && last.bundle.is_none()
+        {
             let mut needs = last.derived_requires();
             needs.union(written);
             let beyond = needs.beyond(&base_vocabulary());
@@ -443,25 +449,20 @@ mod tests {
     }
 
     #[test]
-    fn a_last_variant_beyond_vocabulary_1_is_a_warning() {
-        let source = with_contribution(|contribution| {
-            contribution["variants"] = serde_json::json!([{
-                "id": "stats",
-                "requires": {"blocks": ["stats"], "formats": ["count"]},
-                "schema": {"title": "Notice", "blocks": [{"kind": "stats", "items": [
-                    {"label": "Visits", "valuePath": "/visits", "format": {"kind": "count"}},
-                    {"label": "Again", "valuePath": "/visits"}]}]}
-            }]);
-        });
-        let found = warnings(&source);
-        let hit = found
-            .iter()
-            .find(|warning| warning.contains("the last variant"))
-            .unwrap_or_else(|| panic!("{found:?}"));
-        assert!(
-            hit.contains("blocks stats") && hit.contains("formats count"),
-            "{hit}"
-        );
+    fn check_source_rejects_non_v1_card_fallback() {
+        let source = with_contribution(|_| {});
         assert!(errors(&source).is_empty());
+        let mut manifest = source.manifest;
+        manifest.client_extensions.contributions[0]
+            .variants
+            .truncate(1);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let error = source::load(dir.path()).err().unwrap();
+        assert!(format!("{error:#}").contains("last message card variant"));
     }
 }

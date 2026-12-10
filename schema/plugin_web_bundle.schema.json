@@ -24,6 +24,14 @@
       "type": "string",
       "default": "index.html"
     },
+    "flows": {
+      "description": "Journeys the bundle starts, from this plugin or its declared dependencies.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FlowRef"
+      },
+      "maxItems": 64
+    },
     "id": {
       "description": "The declaration's id.",
       "type": "string"
@@ -55,6 +63,14 @@
         "$ref": "#/$defs/BridgePermission"
       },
       "uniqueItems": true
+    },
+    "uploads": {
+      "description": "Signed upload slots, in the same order as the other bundle declaration.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BundleUploadSlot"
+      },
+      "maxItems": 32
     }
   },
   "additionalProperties": false,
@@ -67,18 +83,83 @@
       "description": "Permissions a `bundle.json` asks for and an application approves.",
       "type": "string",
       "enum": [
-        "plugin.query",
-        "plugin.command",
+        "plugin.http",
         "ui.navigate",
         "ui.openExternal",
         "people.resolve",
         "media.read",
         "storage",
-        "clipboard"
+        "clipboard",
+        "flow"
+      ]
+    },
+    "BundleUploadSlot": {
+      "description": "A bundle's private file input and its host-only storage routes.",
+      "type": "object",
+      "properties": {
+        "accept": {
+          "description": "Exact MIME types, lowercase and without wildcards or parameters.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,64}$"
+        },
+        "maxBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "maximum": 5242880,
+          "minimum": 1
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "readOperation": {
+          "description": "Owner-scoped query taking `{fileId}` and returning a short-lived `readUrl`.",
+          "type": "string"
+        },
+        "upload": {
+          "description": "The same prepare, complete and purpose contract as a declarative file input.",
+          "$ref": "#/$defs/UiFileUpload"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "accept",
+        "maxBytes",
+        "protected",
+        "upload",
+        "readOperation"
+      ]
+    },
+    "FlowRef": {
+      "type": "object",
+      "properties": {
+        "flow": {
+          "description": "A relative journey id, `flow.<name>`.",
+          "type": "string"
+        },
+        "pluginId": {
+          "description": "Omit for this plugin, or name a declared dependency or an `@alias`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "flow"
       ]
     },
     "NativeCapability": {
-      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId` or a completed operation result).",
       "oneOf": [
         {
           "type": "string",
@@ -101,11 +182,6 @@
           "const": "reauthenticate"
         },
         {
-          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
-          "type": "string",
-          "const": "paymentConfirmation"
-        },
-        {
           "description": "The host frames, compresses and strips an identity document photo,\nuploads it privately and writes `{fileId}` into a `document` input.",
           "type": "string",
           "const": "documentCapture"
@@ -120,6 +196,27 @@
           "type": "string",
           "const": "rtcSession"
         }
+      ]
+    },
+    "UiFileUpload": {
+      "type": "object",
+      "properties": {
+        "completeOperation": {
+          "type": "string"
+        },
+        "prepareOperation": {
+          "type": "string"
+        },
+        "purpose": {
+          "description": "Plugin-owned purpose, pinned by the declaration, never by the form.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "prepareOperation",
+        "completeOperation",
+        "purpose"
       ]
     }
   }

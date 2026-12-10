@@ -5,5 +5,5 @@ import { defineFlareBundleConfig, flareVueOptions } from "@flareim/plugin-sdk-we
 // the mock host at /__flare/ with the answers in dev-mocks.mjs.
 export default defineFlareBundleConfig(
   { plugins: [vue(flareVueOptions)] },
-  { devHost: { hello: { pluginId: "example.notice", contributionId: "example.notice.board" } } },
+  { devHost: { pluginManifest: "../platform-plugin.template.json", hello: { pluginId: "example.notice", contributionId: "example.notice.board" } } },
 );

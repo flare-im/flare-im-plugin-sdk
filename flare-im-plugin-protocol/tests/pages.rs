@@ -85,9 +85,7 @@ fn page_manifest() -> Value {
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
             "timeoutMs": 5000
         });
-        if let Some(mode) = mode {
-            operation["mode"] = json!(mode);
-        }
+        operation["http"] = json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
         operations.push(operation);
     }
     let contributions = manifest["clientExtensions"]["contributions"]
@@ -266,7 +264,13 @@ fn catalog(manifest: &PluginManifest) -> UiCatalog {
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
             query_operations: Default::default(),
+            http_routes: Default::default(),
+            errors: Vec::new(),
             transient_operations: Default::default(),
+            sealed_operations: Default::default(),
+            flow_targets: Default::default(),
+            navigation_targets: Default::default(),
+            dependency_aliases: Default::default(),
             operations: manifest.operation_ids(),
             plugin_id: manifest.plugin_id.clone(),
             version: manifest.version.clone(),
@@ -276,7 +280,6 @@ fn catalog(manifest: &PluginManifest) -> UiCatalog {
             configuration: Default::default(),
         }],
         unavailable: vec![],
-        payment_provider: None,
     }
 }
 fn context() -> UiRenderContext<'static> {

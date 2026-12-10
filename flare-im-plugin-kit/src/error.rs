@@ -67,6 +67,59 @@ impl Rejection for KitError {
     }
 }
 
+/// An HTTP-style failure delivered through capability dispatch. The manifest
+/// provides the status, retry policy and localized text for a declared code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("plugin call failed: {code}")]
+pub struct PluginError {
+    pub code: &'static str,
+    pub status: u16,
+    pub retryable: bool,
+    outcome_unknown: bool,
+}
+
+impl PluginError {
+    pub const fn new(code: &'static str, status: u16, retryable: bool) -> Self {
+        Self {
+            code,
+            status,
+            retryable,
+            outcome_unknown: false,
+        }
+    }
+}
+
+impl Rejection for PluginError {
+    fn code(&self) -> Option<&'static str> {
+        (!self.outcome_unknown).then_some(self.code)
+    }
+}
+
+impl From<KitError> for PluginError {
+    fn from(error: KitError) -> Self {
+        let Some(code) = error.code() else {
+            return Self {
+                outcome_unknown: true,
+                ..Self::new("UNAVAILABLE", 503, true)
+            };
+        };
+        let (status, retryable) = match error {
+            KitError::Invalid => (400, false),
+            KitError::Denied | KitError::NotMember => (403, false),
+            KitError::Conflict => (409, false),
+            KitError::ResourceUnavailable => (503, true),
+            KitError::IncompatibleSchema | KitError::Storage(_) => (500, false),
+        };
+        Self::new(code, status, retryable)
+    }
+}
+
+impl From<sqlx::Error> for PluginError {
+    fn from(error: sqlx::Error) -> Self {
+        KitError::Storage(error).into()
+    }
+}
+
 const PAYLOAD_TYPE: &str = "type.googleapis.com/flare.capability.v1.PayloadJson";
 
 /// The response to one plugin call: the JSON result, a definite rejection with
@@ -121,6 +174,28 @@ pub fn encode<T: serde::Serialize>(value: &T) -> Result<Value, KitError> {
 /// `RejectionCode` (anything with `as_str()`), or a kit error.
 #[macro_export]
 macro_rules! plugin_error {
+    ($name:literal, $code:ty, http = $convert:path, kit = $convert_kit:path) => {
+        $crate::plugin_error!($name, $code);
+        impl From<Error> for $crate::PluginError {
+            fn from(error: Error) -> Self {
+                match error {
+                    Error::Rejected(code) => $convert(code),
+                    Error::Kit(error) => $convert_kit(error),
+                }
+            }
+        }
+    };
+    ($module:ident { $($name:ident = ($code:literal, $status:literal, $retryable:literal, { $($locale:literal => $message:literal),+ $(,)? });)+ }) => {
+        pub mod $module {
+            $(pub const $name: $crate::PluginError = $crate::PluginError::new($code, $status, $retryable);)+
+            pub fn declarations() -> Vec<$crate::protocol::manifest::PluginErrorDeclaration> {
+                vec![$($crate::protocol::manifest::PluginErrorDeclaration {
+                    code: $name.code.into(), status: $name.status, retryable: $name.retryable,
+                    messages: [$(($locale.into(), $message.into())),+].into(),
+                }),+]
+            }
+        }
+    };
     ($name:literal, $code:ty) => {
         #[derive(Debug)]
         pub enum Error {
@@ -185,6 +260,24 @@ mod tests {
             }
         }
         crate::plugin_error!("poll", Code);
+    }
+
+    crate::plugin_error! {
+        declared {
+            INVALID_TITLE = ("plugin.orders.invalid_title", 422, false, {
+                "en-US" => "Invalid title", "zh-CN" => "标题无效"
+            });
+        }
+    }
+
+    #[test]
+    fn manifest_and_handler_share_the_declared_error() {
+        let error = declared::INVALID_TITLE;
+        let declarations = declared::declarations();
+        assert_eq!(declarations[0].code, error.code);
+        assert_eq!(declarations[0].status, error.status);
+        assert_eq!(declarations[0].retryable, error.retryable);
+        assert_eq!(declarations[0].message("zh-CN"), Some("标题无效"));
     }
 
     #[test]

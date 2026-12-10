@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FlareEmptyState, FlareSkeleton, useFlareQuery } from "../../../../src/vue";
 
-const { data, loading } = useFlareQuery<{ open: number }>("acme.poll.dash");
+const { data, loading } = useFlareQuery<{ open: number }>("/dash");
 </script>
 
 <template>

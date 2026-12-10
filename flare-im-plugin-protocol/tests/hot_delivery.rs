@@ -82,7 +82,10 @@ fn the_engine_vocabulary_is_read_from_the_enums() {
             "bytes"
         ])
     );
-    assert_eq!(engine.actions, set(&["operation", "page", "native"]));
+    assert_eq!(
+        engine.actions,
+        set(&["operation", "page", "native", "flow", "complete"])
+    );
     assert_eq!(engine.native.len(), NativeCapability::ALL.len());
     assert!(engine.native.contains("documentCapture"));
     assert!(
@@ -654,7 +657,7 @@ fn manifest_value() -> Value {
         operations.push(json!({
             "id": id, "idempotent": true, "inputSchema": {"type": "object"},
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
-            "timeoutMs": 5000, "mode": "query"
+            "timeoutMs": 5000, "http":{"method":"GET","path":format!("/{id}")}
         }));
     }
     let page = serde_json::to_value(dashboard(None)).unwrap();
@@ -755,8 +758,8 @@ fn publication_refuses_a_variant_that_states_less_than_it_uses() {
 
 #[test]
 fn publication_refuses_bad_variants() {
-    // The last variant is declarative: a bundle never stands alone.
-    assert!(rejected(&|page| {
+    // A page may have only the web presentation.
+    assert!(!rejected(&|page| {
         let variants = page["variants"].as_array_mut().unwrap();
         variants.truncate(1);
     }));

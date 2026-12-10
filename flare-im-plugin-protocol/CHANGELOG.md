@@ -3,6 +3,19 @@
 `flare-im-plugin-protocol` 的变更。UI 词汇版本（`ui::UI_VOCABULARY_VERSION`）每加一批词汇加 1，
 新增的集合在这里登记；选择变体只看集合，不看版本号。
 
+## 未发布
+
+- 付款经 `@funds` 的 `flow.pay` 旅程。声明式密封命令由宿主面板收集机密，操作可续接旅程并在完成后打开页面。
+
+- Web 桥重认证使用与声明式动作相同的五个绑定值，只允许调用目录中本插件获准的瞬时操作，并返回完成操作的 `{data}`。证件拍摄使用页面的 `into` 输入并返回 `{fileId}`。
+
+- Web 包的旅程引用随 Manifest 签名，归档校验要求签名声明与 `bundle.json` 的列表完全一致。桥握手通过 `methods` 和 `sealedKinds` 报告会话方法和宿主密封面板支持。
+
+- 密封命令提供必填的宿主面板标题 `prompt` 与可选的 `promptI18n`。目录的 `dependencyAliases` 向桥授权提供本应用已解析的依赖别名。
+
+- UI 词汇 4 新增 `flow` 贡献类型和 `flow`、`complete` 动作。消息卡片的最后一个变体必须使用词汇 1。页面和“+”表单可只有 Web 包变体，卡片详情可独立使用 Web 包。
+- 桥版本 1 增加密封调用、旅程、受保护文件查看以及依赖页面导航。Manifest 与 Web 包校验旅程引用，声明了 `sealed` 的命令由宿主收集机密字段。
+
 ## 0.3.0（未发布）
 
 清单开着 `deny_unknown_fields`，旧读取方会拒收带新字段的清单，所以按 0.x 的规矩升 minor；依赖方的版本要求同步改为 `0.3.0`。
@@ -36,14 +49,13 @@
   ≤32 字节）；`admits` 取查看者的角色列表。删除 `UiGroupRole`。
 - `PluginManifest::kind`：除 `plugin.service.dispatch` 外的宿主能力都算会话内能力。
 
-### 插件体验交接（K1，都是可选字段，旧清单与旧订单解析不变）
+### 插件体验交接（K1，都是可选字段）
 
 - `UiDocument.errors`：文档按插件的拒绝码（`[A-Z][A-Z0-9_]*`，≤64 字节，≤32 个）声明给查看者的话，经 `texts`
   翻译；`UiDocument::refusal_text(code, locale)`；`is_refusal_code`。引擎把拒绝结果的 `errorCode` 换成这句话交给宿主。
 - `UiInput.help`：字段下方的说明（经 `texts` 翻译，同占位的长度限制），占位只写示例（R6）。
 - `UiPageTransition.run`：落地页加载后宿主执行一次的动作 id（只在该次导航的首次加载，且是无表单、无确认、未禁用的
   operation 动作）；与 `actionId` 互斥；导航结果顶层带 `run`。清单校验：目标页在本插件时必须声明该动作。
-- `PaymentConfirmationOrder.requestedBy`：付款所为的插件 id（如钱包订单替红包付款），宿主「由 X 发起」用它。
 - `UiMoneyFormat.currencyPath` → `ResolvedUiMoney.currency`：金额的币种代码（≤32 个字母数字或 `_.-`，不合格的不带）。
 - 金额（`money`）的最小单位值可带显式 `+`（记账行的收入，R10），解析后的文字与 `ResolvedUiMoney.minor` 保留它；只有
   符号没有数字的值照旧按原文显示。
@@ -85,9 +97,6 @@
 - 动作可选 `disabledWhen`（`0..=4` 个条件，读法同 `hiddenWhen`，`hiddenWhen` 先判）与 `disabledReason`
   （二者同有同无；原因按界面文字校验，经 `texts` 翻译）。解析后的动作只在条件成立时带 `disabledReason`，
   kit 见到它即画禁用键并在键下写原因（设计 R2.5）；只管呈现，插件仍自行拒绝调用。`rows` 块拥有的行动作不得声明。
-- 付款确认订单 `PaymentConfirmationOrder` 可选 `shortfall`（差额，十进制字符串，校验同 `amount`，须大于 0）与
-  `topUp`（`page` 目标，可带 `pluginId`）：宿主据此画余额不足态（确认键禁用、写差额、「去充值」打开 `topUp`，设计 4.3）。
-  引擎按记录的订单原样交给宿主的 `confirmPayment` 请求。只认旧字段的引擎（`deny_unknown_fields`）读不出带这两个字段的订单。
 - 页签：`page` 贡献可选 `tabs`（`manifest::UiContribution::tabs`，`2..=4` 个 `ui::UiPageTab {page, label}`），
   列出本插件的同级页面（本页在内，每页声明同一组页签，标签经 `texts` 翻译）；解析后的页面视图带
   `tabs: [{page, label, selected}]`（`ui::ResolvedUiPageTab`），kit 在页头下画分段控件，选中即以该页替换当前页
@@ -109,14 +118,14 @@
 - 格式：`percent`、`duration`、`count`、`bytes`。
 - 字段：`entries.timePath`（条目时间）、`rows.groupByDay`（按首个 `time` 列分日标题）、
   `hero.maskable`（查看者可隐藏数值）。
-- 原生能力：`paymentConfirmation`、`documentCapture`、`locationOnce`、`rtcSession`；
+- 原生能力：`documentCapture`、`locationOnce`、`rtcSession`；
   原生动作目标增加 `params`（每个能力固定结构）和 `into`（结果写入同文档的输入）。
   `documentCapture` 与 `locationOnce` 必须带 `into`：前者写同 `side` 的 `document` 输入，
   后者写同 `precision` 的 `location` 输入。
 
 ### 新增
 
-- 操作声明 `transient`（只用于 `command`）：只能在宿主向查看者确认后调用（支付确认订单的 `operation`），
+- 操作声明 `transient`（只用于 `command`）：只能经宿主重认证调用，
   声明的动作不能指向它；客户端目录 `ClientPlugin.transientOperations` 列出已授权的这类操作。
 - 客户端 UI 能力描述 `ui::ClientUiDescriptor` 与词汇 `ui::UiVocabulary`：`engine_vocabulary()`
   由枚举生成，`UiVocabulary::for_host` 取引擎与 Kit 词汇的交集，`native` 再与宿主允许名单取交集；
@@ -127,7 +136,6 @@
 - `UiUnavailableReason::UpgradeRequired` 与 `ResolvedPluginView.minBuild`。
 - 宽容解析入口 `ui::lenient::prepare_contribution`；每个块可带 `required`。
 - 操作描述 `ownerScoped`：用户页面上的 `protected-media` 只经本人范围的 `query` 读取。
-- `ui::PaymentConfirmationOrder`：操作结果 `data.confirmation` 的待确认订单。
 - 拒绝说明 `rejection`：明确拒绝的 `error_message` 可以是 JSON 对象，键是语言（`^[a-z]{2,3}(-[A-Z]{2})?$`，
   `1..=4` 个，`MAX_MESSAGE_LOCALES`），值是 `1..=300` 字（`MAX_MESSAGE_CHARS`）、没有控制字符、格式字符
   （bidi 嵌入/覆盖/隔离符、零宽字符、字节序标记、标签字符，与审计原因同一组）与行段分隔符的文字；整个对象至多

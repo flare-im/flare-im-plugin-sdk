@@ -7,10 +7,19 @@
 /** The bridge version this SDK speaks. */
 export const BRIDGE_VERSION = 1 as const;
 
+/** Maximum GETs in one batch. */
+export const MAX_PLUGIN_BATCH_REQUESTS = 8 as const;
+
 export interface BridgeConversation {
   id: string;
   /** `single`, `group`, ... as the host names conversation types. */
   type: string;
+}
+
+/** Capture uses the same slot plus an optional side for the host prompt. */
+export interface BridgeDocumentCaptureParams {
+  side?: UiDocumentSide | null;
+  upload: string;
 }
 
 /** The error of a failed response. */
@@ -26,10 +35,12 @@ export interface BridgeError {
 }
 
 /** The fixed error codes of the bridge. */
-export type BridgeErrorCode = "invalid_envelope" | "unsupported_bridge" | "not_ready" | "method_not_found" | "invalid_params" | "payload_too_large" | "permission_denied" | "rate_limited" | "cancelled" | "gesture_required" | "quota_exceeded" | "not_found" | "unavailable" | "timeout" | "operation_failed" | "revoked" | "internal";
+export type BridgeErrorCode = "invalid_envelope" | "unsupported_bridge" | "not_ready" | "method_not_found" | "invalid_params" | "payload_too_large" | "permission_denied" | "unauthenticated" | "rate_limited" | "cancelled" | "gesture_required" | "quota_exceeded" | "not_found" | "unavailable" | "timeout" | "operation_failed" | "revoked" | "internal" | "offline" | "outcome_unknown";
 
 /** Event topics. */
-export type BridgeEvent = "theme.changed" | "locale.changed" | "visibility.changed" | "catalog.changed" | "lifecycle.revoked" | "entity.state";
+export type BridgeEvent = "theme.changed" | "locale.changed" | "visibility.changed" | "catalog.changed" | "lifecycle.revoked" | "entity.state" | "flow.result";
+
+export type BridgeFailure = PluginHttpError | BridgeError;
 
 /**
  * What an open bundle may do: `bundle.json` intersected with what the
@@ -43,6 +54,18 @@ export interface BridgeGrant {
    * what the host offers.
    */
   capabilities: NativeCapability[];
+  /** Signed upload capabilities before intersecting with host availability. */
+  declaredUploadCapabilities?: NativeCapability[];
+  /** Dependency aliases resolved for the opening plugin in this application. */
+  dependencyAliases?: Record<string, string>;
+  /** Set by the engine only when opening this page as an active journey entry. */
+  flowEntry?: boolean;
+  /** `bundle.json` journeys authorized by the catalog. */
+  flows?: FlowRef[];
+  /** Unsealed HTTP routes for this opening, keyed by approved operation. */
+  httpRoutes?: Record<string, HttpBinding>;
+  /** Other plugins and aliases authorized for navigation, plus the opening plugin. */
+  navigationTargets?: string[];
   /**
    * `bundle.json` operations ∩ the catalog's `operations`, without the
    * catalog's `transientOperations`.
@@ -50,18 +73,24 @@ export interface BridgeGrant {
   operations: string[];
   /** `bundle.json` permissions ∩ the catalog entry's approved permissions. */
   permissions: BridgePermission[];
-  /**
-   * `Self::operations` ∩ the catalog's `queryOperations`: what
-   * `plugin.query` may call.
-   */
-  queryOperations: string[];
+  /** The opening plugin, used for targets that omit `pluginId`. */
+  pluginId?: string;
+  /** The opening plugin's granted transient commands, callable through reauthentication. */
+  reauthOperations?: string[];
+  /** Approved operations that require `sealed.run`. */
+  sealedOperations?: Record<string, SealedField>;
+  /** Signed upload slots matching the approved catalog entry. */
+  uploads?: BundleUploadSlot[];
 }
 
 /** `type` of an envelope. */
 export type BridgeMessageType = "request" | "response" | "event";
 
+/** The bridge methods and their wire names. */
+export type BridgeMethod = "host.hello" | "plugin.http" | "plugin.batch" | "ui.navigate" | "ui.close" | "ui.setTitle" | "ui.toast" | "ui.confirm" | "ui.resize" | "ui.openExternal" | "ui.saveState" | "host.capability" | "people.resolve" | "media.read" | "storage.get" | "storage.set" | "storage.remove" | "storage.keys" | "clipboard.write" | "events.subscribe" | "diag.log" | "sealed.run" | "flow.start" | "flow.complete" | "ui.viewProtected";
+
 /** Permissions a `bundle.json` asks for and an application approves. */
-export type BridgePermission = "plugin.query" | "plugin.command" | "ui.navigate" | "ui.openExternal" | "people.resolve" | "media.read" | "storage" | "clipboard";
+export type BridgePermission = "plugin.http" | "ui.navigate" | "ui.openExternal" | "people.resolve" | "media.read" | "storage" | "clipboard" | "flow";
 
 export interface BridgePerson {
   /** A `blob:` address. */
@@ -92,6 +121,31 @@ export interface BridgeTheme {
 
 export type BridgeThemeMode = "light" | "dark";
 
+/** The signed upload slot used by a picker or capture capability. */
+export interface BridgeUploadParams {
+  upload: string;
+}
+
+/** A completed slot upload. File bytes and URLs never reach the bundle here. */
+export interface BridgeUploadResult {
+  contentType: string;
+  fileId: string;
+  size: number;
+}
+
+/** A bundle's private file input and its host-only storage routes. */
+export interface BundleUploadSlot {
+  /** Exact MIME types, lowercase and without wildcards or parameters. */
+  accept: string[];
+  id: string;
+  maxBytes: number;
+  protected: boolean;
+  /** Owner-scoped query taking `{fileId}` and returning a short-lived `readUrl`. */
+  readOperation: string;
+  /** The same prepare, complete and purpose contract as a declarative file input. */
+  upload: UiFileUpload;
+}
+
 export interface ClipboardWriteParams {
   text: string;
 }
@@ -117,6 +171,32 @@ export interface EventsSubscribeParams {
   topics: BridgeEvent[];
 }
 
+export interface FlowCompleteParams {
+  output?: unknown;
+}
+
+export interface FlowRef {
+  /** A relative journey id, `flow.<name>`. */
+  flow: string;
+  /** Omit for this plugin, or name a declared dependency or an `@alias`. */
+  pluginId?: string | null;
+}
+
+/** A journey's conclusion, delivered by `flow.start` or `flow.result`. */
+export interface FlowResult {
+  output?: unknown;
+  status: FlowStatus;
+}
+
+/** `flow.start` parameters. */
+export interface FlowStartParams {
+  flow: string;
+  input?: unknown;
+  pluginId?: string | null;
+}
+
+export type FlowStatus = "completed" | "cancelled" | "failed";
+
 /** `host.hello` parameters. */
 export interface HelloParams {
   /** The SDK and its version (`plugin-web-sdk/1.0.0`), for diagnostics. */
@@ -134,6 +214,8 @@ export interface HelloResult {
   contributionId: string;
   conversation?: BridgeConversation | null;
   locale: string;
+  /** The bridge methods authorized for this opening and supported by the host. */
+  methods: BridgeMethod[];
   /** The granted permissions (`BridgeGrant::permissions`). */
   permissions: BridgePermission[];
   pluginId: string;
@@ -145,25 +227,50 @@ export interface HelloResult {
    * it in the background.
    */
   savedState?: unknown;
+  /** Secret input kinds the host's sealed panel supports. */
+  sealedKinds: SealedKind[];
   theme: BridgeTheme;
   version: string;
 }
 
-/**
- * `host.capability` parameters: the capability and its parameters as a
- * declarative action gives them (`crate::ui::NativeParams`).
- */
-export interface HostCapabilityParams {
-  name: NativeCapability;
-  params?: unknown;
-}
+/** Host capability parameters, selected by name. */
+export type HostCapabilityParams = {
+  name: "reauthenticate";
+  params: ReauthenticateParams;
+} | {
+  name: "documentCapture";
+  params: BridgeDocumentCaptureParams;
+} | {
+  name: "camera";
+  params: BridgeUploadParams;
+} | {
+  name: "selectImage";
+  params: BridgeUploadParams;
+} | {
+  name: "selectFile";
+  params: BridgeUploadParams;
+} | {
+  name: "scanCode" | "microphone" | "clipboardWrite" | "locationOnce" | "rtcSession";
+  params?: Record<string, unknown> | null;
+};
 
 /** The value returned by `host.capability`; the requested capability determines its shape. */
-export type HostCapabilityResult = UiFileReference | BridgeScanResult | {
+export type HostCapabilityResult = BridgeUploadResult | BridgeScanResult | {
   location: UiLocationValue;
 } | {
   data: unknown;
 };
+
+export type HttpAudience = "user" | "staff";
+
+export interface HttpBinding {
+  audience?: HttpAudience;
+  maxBodyBytes?: number | null;
+  method: HttpMethod;
+  path: string;
+}
+
+export type HttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface LifecycleRevokedPayload {
   reason: RevokeReason;
@@ -192,9 +299,9 @@ export interface MediaReadResult {
 /**
  * A capability the host provides to every plugin, named for what it does,
  * never for who uses it. Secrets stay in the host: a plugin gets a result
- * its server can verify (a `fileId`, a signed ticket, a session handle).
+ * its server can verify (a `fileId` or a completed operation result).
  */
-export type NativeCapability = "selectImage" | "selectFile" | "camera" | "microphone" | "clipboardWrite" | "scanCode" | "reauthenticate" | "paymentConfirmation" | "documentCapture" | "locationOnce" | "rtcSession";
+export type NativeCapability = "selectImage" | "selectFile" | "camera" | "microphone" | "clipboardWrite" | "scanCode" | "reauthenticate" | "documentCapture" | "locationOnce" | "rtcSession";
 
 export interface PeopleResolveParams {
   /** At most `MAX_BRIDGE_PEOPLE`. */
@@ -206,20 +313,87 @@ export interface PeopleResolveResult {
   people: BridgePerson[];
 }
 
-/** `plugin.command` parameters. */
-export interface PluginCommandParams {
-  /**
-   * The id of an earlier attempt whose result is unknown, to recover it
-   * from the host's command log; new commands leave it out and the host
-   * generates one.
-   */
-  commandId?: string | null;
-  input?: unknown;
+export interface PluginBatchGet {
+  path: string;
+  query?: Record<string, unknown> | null;
+}
+
+export type PluginBatchItem = {
+  result: PluginHttpResult;
+} | {
+  error: PluginHttpError;
+};
+
+export interface PluginBatchParams {
+  requests: PluginBatchGet[];
+}
+
+export interface PluginBatchResult {
+  results: PluginBatchItem[];
+}
+
+export interface PluginHttpError {
+  code: string;
+  message: string;
+  retryable: boolean;
+  status: number;
+}
+
+/** An HTTP-shaped request to a signed route of the opening plugin. */
+export interface PluginHttpParams {
+  body?: Record<string, unknown> | null;
+  idempotencyKey?: string | null;
+  method: HttpMethod;
+  path: string;
+  query?: Record<string, unknown> | null;
+}
+
+export interface PluginHttpResult {
+  /** HEAD and successful responses without a body return null. */
+  body: unknown;
+  status: number;
+}
+
+/** The bound input of a declarative reauthenticate action, sent by a web bundle. */
+export interface ReauthenticateParams {
+  action: string;
+  challengeOperation: string;
+  completeOperation: string;
+  /** An unsigned revision in decimal, as the declarative action receives it. */
+  expectedRevision: string;
+  purpose: string;
+}
+
+export type RevokeReason = "withdrawn" | "suspended" | "disabled" | "replaced";
+
+export interface SealedConfirmation {
+  field: string;
+  prompt: string;
+  promptI18n?: Record<string, string>;
+}
+
+export interface SealedField {
+  /** An independently entered confirmation for a reauthentication completion. */
+  confirmation?: SealedConfirmation | null;
+  field: string;
+  kind: SealedKind;
+  /** The title shown by the host's sealed input panel. */
+  prompt: string;
+  /** Publisher-owned overrides by locale. */
+  promptI18n?: Record<string, string>;
+}
+
+export type SealedKind = "pin" | "password";
+
+/** `sealed.run` parameters. The host supplies the sealed field itself. */
+export interface SealedRunParams {
+  commandId: string;
+  input: Record<string, unknown>;
   operation: string;
 }
 
-/** `plugin.query` and `plugin.command` result. */
-export interface PluginOperationResult {
+/** `sealed.run` result. */
+export interface SealedRunResult {
   /** Commands: the id the host logged the command under. */
   commandId?: string | null;
   /**
@@ -228,16 +402,6 @@ export interface PluginOperationResult {
    */
   data: unknown;
 }
-
-/** `plugin.query` parameters. */
-export interface PluginQueryParams {
-  /** An object, at most `MAX_UI_ACTION_INPUT_BYTES` serialized. */
-  input?: unknown;
-  /** Wire id of a query operation of the plugin. */
-  operation: string;
-}
-
-export type RevokeReason = "withdrawn" | "suspended" | "disabled" | "replaced";
 
 export interface StorageGetResult {
   /** `null` when the key is not set. */
@@ -283,11 +447,16 @@ export interface UiConfirmResult {
 }
 
 /**
- * A durable reference to a completed upload. URLs, grants and local paths are
- * transport state and never form values or journal payloads.
+ * Which side of an identity document a `document` input or a
+ * `documentCapture` takes.
  */
-export interface UiFileReference {
-  fileId: string;
+export type UiDocumentSide = "front" | "back" | "holding";
+
+export interface UiFileUpload {
+  completeOperation: string;
+  prepareOperation: string;
+  /** Plugin-owned purpose, pinned by the declaration, never by the form. */
+  purpose: string;
 }
 
 export type UiLocationPrecision = "coarse" | "fine";
@@ -311,8 +480,10 @@ export interface UiNavigateParams {
   arguments?: Record<string, unknown> | null;
   /** A route of this bundle. */
   bundleRoute?: string | null;
-  /** A page contribution id of this plugin. */
+  /** A page contribution id, or a relative page name for an alias target. */
   page?: string | null;
+  /** Omit for this plugin, or name a declared dependency or an `@alias`. */
+  pluginId?: string | null;
 }
 
 export interface UiOpenExternalParams {
@@ -347,6 +518,17 @@ export interface UiToastParams {
   message: string;
 }
 
+/**
+ * Open an owner-authorized image in the host using the bundle's protected slot.
+ * Historical images can be opened after a restart or on another device.
+ * PDFs and other non-image content cannot be previewed and return `unavailable`.
+ */
+export interface UiViewProtectedParams {
+  fileId: string;
+  /** The protected slot whose owner-scoped query authorizes this image. */
+  upload: string;
+}
+
 export interface VisibilityChangedPayload {
   visible: boolean;
 }
@@ -358,8 +540,10 @@ export interface VisibilityChangedPayload {
  */
 export interface BridgeEnvelope {
   bridge: number;
+  /** SDK-generated command identity. Required only for an HTTP command. */
+  commandId?: string | null;
   /** Failed response. */
-  error?: BridgeError | null;
+  error?: BridgeFailure | null;
   /** Event: the topic's wire name (`BridgeEvent`). */
   event?: string | null;
   /** Request and response: `[A-Za-z0-9_.:-]{1,64}`, chosen by the bundle. */
@@ -389,6 +573,8 @@ export interface BundleManifest {
   capabilities?: NativeCapability[];
   /** The entry document, the only HTML file (default `index.html`). */
   entry?: string;
+  /** Journeys the bundle starts, from this plugin or its declared dependencies. */
+  flows?: FlowRef[];
   /** The declaration's id. */
   id: string;
   /** Locales it ships texts for (`zh-CN`, `en`). */
@@ -400,6 +586,8 @@ export interface BundleManifest {
   operations?: string[];
   /** Bridge permissions it asks for; the application approves them. */
   permissions?: BridgePermission[];
+  /** Signed upload slots, in the same order as the other bundle declaration. */
+  uploads?: BundleUploadSlot[];
 }
 
 /** Every bridge method: its parameters and its result. */
@@ -407,12 +595,15 @@ export interface BridgeMethodMap {
   "clipboard.write": { params: ClipboardWriteParams; result: null };
   "diag.log": { params: DiagLogParams; result: null };
   "events.subscribe": { params: EventsSubscribeParams; result: null };
+  "flow.complete": { params: FlowCompleteParams; result: null };
+  "flow.start": { params: FlowStartParams; result: FlowResult };
   "host.capability": { params: HostCapabilityParams; result: HostCapabilityResult };
   "host.hello": { params: HelloParams; result: HelloResult };
   "media.read": { params: MediaReadParams; result: MediaReadResult };
   "people.resolve": { params: PeopleResolveParams; result: PeopleResolveResult };
-  "plugin.command": { params: PluginCommandParams; result: PluginOperationResult };
-  "plugin.query": { params: PluginQueryParams; result: PluginOperationResult };
+  "plugin.batch": { params: PluginBatchParams; result: PluginBatchResult };
+  "plugin.http": { params: PluginHttpParams; result: PluginHttpResult };
+  "sealed.run": { params: SealedRunParams; result: SealedRunResult };
   "storage.get": { params: StorageKeyParams; result: StorageGetResult };
   "storage.keys": { params: StorageKeysParams; result: StorageKeysResult };
   "storage.remove": { params: StorageKeyParams; result: null };
@@ -425,6 +616,7 @@ export interface BridgeMethodMap {
   "ui.saveState": { params: UiSaveStateParams; result: null };
   "ui.setTitle": { params: UiSetTitleParams; result: null };
   "ui.toast": { params: UiToastParams; result: null };
+  "ui.viewProtected": { params: UiViewProtectedParams; result: null };
 }
 
 export type BridgeMethodName = keyof BridgeMethodMap;
@@ -444,12 +636,15 @@ export const BRIDGE_METHODS: { readonly [M in BridgeMethodName]: BridgeMethodInf
   "clipboard.write": { need: "clipboard", operation: false, since: 1 },
   "diag.log": { need: null, operation: false, since: 1 },
   "events.subscribe": { need: null, operation: false, since: 1 },
+  "flow.complete": { need: null, operation: false, since: 1 },
+  "flow.start": { need: "flow", operation: true, since: 1 },
   "host.capability": { need: "capability", operation: true, since: 1 },
   "host.hello": { need: null, operation: false, since: 1 },
   "media.read": { need: "media.read", operation: false, since: 1 },
   "people.resolve": { need: "people.resolve", operation: false, since: 1 },
-  "plugin.command": { need: "plugin.command", operation: true, since: 1 },
-  "plugin.query": { need: "plugin.query", operation: true, since: 1 },
+  "plugin.batch": { need: "plugin.http", operation: true, since: 1 },
+  "plugin.http": { need: "plugin.http", operation: true, since: 1 },
+  "sealed.run": { need: "plugin.http", operation: true, since: 1 },
   "storage.get": { need: "storage", operation: false, since: 1 },
   "storage.keys": { need: "storage", operation: false, since: 1 },
   "storage.remove": { need: "storage", operation: false, since: 1 },
@@ -462,19 +657,21 @@ export const BRIDGE_METHODS: { readonly [M in BridgeMethodName]: BridgeMethodInf
   "ui.saveState": { need: null, operation: false, since: 1 },
   "ui.setTitle": { need: null, operation: false, since: 1 },
   "ui.toast": { need: null, operation: false, since: 1 },
+  "ui.viewProtected": { need: "media.read", operation: true, since: 1 },
 };
 
 /** Every event topic and its payload. */
 export interface BridgeEventMap {
   "catalog.changed": Record<string, never>;
   "entity.state": EntityStatePayload;
+  "flow.result": FlowResult;
   "lifecycle.revoked": LifecycleRevokedPayload;
   "locale.changed": LocaleChangedPayload;
   "theme.changed": BridgeTheme;
   "visibility.changed": VisibilityChangedPayload;
 }
 
-export const BRIDGE_EVENTS = ["catalog.changed","entity.state","lifecycle.revoked","locale.changed","theme.changed","visibility.changed"] as const;
+export const BRIDGE_EVENTS = ["catalog.changed","entity.state","flow.result","lifecycle.revoked","locale.changed","theme.changed","visibility.changed"] as const;
 
 /** The kit string key of each error code. */
 export const BRIDGE_ERROR_KEYS: { readonly [C in BridgeErrorCode]: string } = {
@@ -486,13 +683,16 @@ export const BRIDGE_ERROR_KEYS: { readonly [C in BridgeErrorCode]: string } = {
   method_not_found: "plugin.bridge.methodNotFound",
   not_found: "plugin.bridge.notFound",
   not_ready: "plugin.bridge.notReady",
+  offline: "plugin.bridge.offline",
   operation_failed: "plugin.bridge.operationFailed",
+  outcome_unknown: "plugin.bridge.outcomeUnknown",
   payload_too_large: "plugin.bridge.payloadTooLarge",
   permission_denied: "plugin.bridge.permissionDenied",
   quota_exceeded: "plugin.bridge.quotaExceeded",
   rate_limited: "plugin.bridge.rateLimited",
   revoked: "plugin.bridge.revoked",
   timeout: "plugin.bridge.timeout",
+  unauthenticated: "plugin.bridge.unauthenticated",
   unavailable: "plugin.bridge.unavailable",
   unsupported_bridge: "plugin.bridge.unsupportedBridge",
 };

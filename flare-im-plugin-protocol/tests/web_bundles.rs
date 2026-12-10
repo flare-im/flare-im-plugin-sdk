@@ -33,12 +33,12 @@ fn manifest_value() -> Value {
     operations.push(json!({
         "id": "dash", "idempotent": true, "inputSchema": {"type": "object"},
         "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
-        "timeoutMs": 5000, "mode": "query"
+        "timeoutMs": 5000, "http":{"method":"GET","path":"/dash"}
     }));
     operations.push(json!({
         "id": "pay", "idempotent": true, "inputSchema": {"type": "object"},
         "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
-        "timeoutMs": 5000, "transient": true
+        "timeoutMs": 5000, "transient": true, "http":{"method":"POST","path":"/pay"}
     }));
     manifest["clientExtensions"]["contributions"]
         .as_array_mut()
@@ -71,7 +71,7 @@ fn manifest() -> PluginManifest {
 fn bundle_json() -> Value {
     json!({
         "id": "dashboard", "entry": "index.html", "bridge": 1,
-        "permissions": ["plugin.query", "plugin.command", "ui.navigate", "storage"],
+        "permissions": ["plugin.http", "ui.navigate", "storage"],
         "operations": ["example.poll.dash", "example.poll.vote"],
         "capabilities": ["selectImage"],
         "locales": ["zh-CN", "en"]
@@ -193,7 +193,7 @@ fn a_catalog_entry_has_https_mirrors_and_an_https_files_base() {
         "https://m2.example/plugins/example.poll/x.fwb".into(),
     ];
     entry.files = Some(format!("https://m1.example/plugins/example.poll/{DIGEST}/"));
-    entry.permissions = BTreeSet::from([BridgePermission::PluginQuery]);
+    entry.permissions = BTreeSet::from([BridgePermission::PluginHttp]);
     assert_eq!(entry.validate_catalog(), Ok(()));
     assert_eq!(entry.declared(), decl());
     let refused = |edit: &dyn Fn(&mut WebBundleDecl)| {
@@ -247,6 +247,17 @@ fn staff_pages_admit_only_separate_presentation_bundles() {
         );
         payload[field] = json!([]);
     }
+    let mut with_flow = raw.clone();
+    with_flow["dependencies"] = json!([{"pluginId":"plugin.identity","versionRange":"^1"}]);
+    with_flow["clientExtensions"]["webBundles"][1]["flows"] =
+        json!([{"pluginId":"plugin.identity","flow":"flow.check"}]);
+    assert!(
+        parse(&with_flow)
+            .unwrap_err()
+            .to_string()
+            .contains("cannot request app journeys")
+    );
+
     for binding in [
         json!({"polls":"dashboard"}),
         json!({"unknown":"staff"}),
@@ -684,12 +695,12 @@ fn names_are_the_wire_names() {
 #[test]
 fn envelopes_are_bounded_strict_requests() {
     let good = request(json!({"bridge": 1, "id": "r-17", "type": "request",
-        "method": "plugin.query", "params": {"operation": "example.poll.dash", "input": {}}}));
+        "method": "plugin.http", "params": {"method":"GET","path":"/dash","query": {}}}));
     let envelope = BridgeEnvelope::parse(&good, BRIDGE_VERSION).unwrap();
     assert_eq!(envelope.id.as_deref(), Some("r-17"));
     assert!(matches!(
         envelope.request_body(),
-        Ok(BridgeRequest::PluginQuery(PluginQueryParams { .. }))
+        Ok(BridgeRequest::PluginHttp(PluginHttpParams { .. }))
     ));
 
     let failed = |raw: Value| BridgeEnvelope::parse(&request(raw), BRIDGE_VERSION).unwrap_err();
@@ -782,8 +793,12 @@ fn envelopes_are_bounded_strict_requests() {
 }
 
 fn body(method: &str, params: Value) -> Result<BridgeRequest, BridgeErrorCode> {
-    let raw = request(json!({"bridge": 1, "id": "r-1", "type": "request",
-        "method": method, "params": params}));
+    let mut envelope = json!({"bridge": 1, "id": "r-1", "type": "request",
+        "method": method, "params": params});
+    if method == "plugin.http" && matches!(params["method"].as_str(), Some("POST" | "PUT" | "PATCH" | "DELETE")) {
+        envelope["commandId"] = json!("cmd-1");
+    }
+    let raw = request(envelope);
     BridgeEnvelope::parse(&raw, BRIDGE_VERSION)
         .map_err(|(_, code)| code)?
         .request_body()
@@ -795,41 +810,40 @@ fn parameters_are_read_strictly_and_bounded() {
         body("plugin.delete", json!({})),
         Err(BridgeErrorCode::MethodNotFound)
     );
-    let big = "x".repeat(16 * 1024);
+    let big = "x".repeat(64 * 1024);
     assert_eq!(
         body(
-            "plugin.query",
-            json!({"operation": "example.poll.dash", "input": {"q": big}})
+            "plugin.http",
+            json!({"method":"GET","path":"/dash","query":{"q": big}})
         ),
         Err(BridgeErrorCode::PayloadTooLarge)
     );
     assert_eq!(
         body(
-            "plugin.query",
-            json!({"operation": "example.poll.dash", "input": []})
+            "plugin.http",
+            json!({"method":"GET","path":"/dash","query":[]})
         ),
         Err(BridgeErrorCode::InvalidParams)
     );
     assert_eq!(
         body(
-            "plugin.query",
-            json!({"operation": "example.poll.dash", "token": "x"})
+            "plugin.http",
+            json!({"method":"GET","path":"/dash","token":"x"})
         ),
         Err(BridgeErrorCode::InvalidParams)
     );
-    assert!(body("plugin.query", json!({"operation": "example.poll.dash"})).is_ok());
+    assert!(body("plugin.http", json!({"method":"GET","path":"/dash"})).is_ok());
     assert!(
         body(
-            "plugin.command",
-            json!({"operation": "example.poll.vote",
-        "commandId": "c-1"})
+            "plugin.http",
+            json!({"method":"POST","path":"/vote","idempotencyKey":"c-1"})
         )
         .is_ok()
     );
     assert_eq!(
         body(
-            "plugin.command",
-            json!({"operation": "example.poll.vote", "commandId": "c 1"})
+            "plugin.http",
+            json!({"method":"POST","path":"/vote","idempotencyKey":"c 1"})
         ),
         Err(BridgeErrorCode::InvalidParams)
     );
@@ -884,7 +898,8 @@ fn parameters_are_read_strictly_and_bounded() {
     assert!(body("storage.get", json!({"key": "draft"})).is_ok());
     assert!(body("events.subscribe", json!({"topics": ["theme.changed"]})).is_ok());
     assert!(body("events.subscribe", json!({"topics": ["network.changed"]})).is_err());
-    assert!(body("host.capability", json!({"name": "selectImage"})).is_ok());
+    assert!(body("host.capability", json!({"name": "selectImage"})).is_err());
+    assert!(body("host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})).is_ok());
     assert!(body("host.capability", json!({"name": "shell"})).is_err());
     assert!(
         body(
@@ -908,6 +923,11 @@ fn catalog_plugin(approved: &[&str]) -> ClientPlugin {
         },
         "operations": ["example.poll.dash", "example.poll.vote", "example.poll.pay"],
         "queryOperations": ["example.poll.dash"],
+        "httpRoutes": {
+            "example.poll.dash":{"method":"GET","path":"/dash"},
+            "example.poll.vote":{"method":"POST","path":"/vote"},
+            "example.poll.pay":{"method":"POST","path":"/pay"}
+        },
         "transientOperations": ["example.poll.pay"]
     }))
     .unwrap()
@@ -940,14 +960,13 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     raw["capabilities"] = json!(["selectImage"]);
     let full = grant(
         raw.clone(),
-        &["plugin.query", "plugin.command", "storage", "clipboard"],
+        &["plugin.http", "storage", "clipboard"],
         &["selectImage", "camera"],
     );
     assert_eq!(
         full.permissions,
         BTreeSet::from([
-            BridgePermission::PluginQuery,
-            BridgePermission::PluginCommand,
+            BridgePermission::PluginHttp,
             BridgePermission::Storage
         ]),
         "clipboard is approved but not asked for; ui.navigate asked but not approved"
@@ -958,8 +977,8 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
         BTreeSet::from(["example.poll.dash", "example.poll.vote"].map(String::from))
     );
     assert_eq!(
-        full.query_operations,
-        BTreeSet::from(["example.poll.dash".to_string()])
+        full.http_routes.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from(["example.poll.dash", "example.poll.vote"])
     );
 
     let ok = Ok(());
@@ -967,51 +986,46 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     assert_eq!(
         allowed(
             &full,
-            "plugin.query",
-            json!({"operation": "example.poll.dash"})
+            "plugin.http", json!({"method":"GET","path":"/dash"})
         ),
         ok
     );
     assert_eq!(
         allowed(
             &full,
-            "plugin.command",
-            json!({"operation": "example.poll.vote"})
+            "plugin.http", json!({"method":"POST","path":"/vote"})
         ),
         ok
     );
     assert_eq!(allowed(&full, "storage.get", json!({"key": "k"})), ok);
     assert_eq!(allowed(&full, "ui.toast", json!({"message": "hi"})), ok);
     assert_eq!(
-        allowed(&full, "host.capability", json!({"name": "selectImage"})),
+        allowed(&full, "host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})),
         ok
     );
     // Not in bundle.json.
     assert_eq!(
         allowed(
             &full,
-            "plugin.command",
-            json!({"operation": "example.poll.create"})
+            "plugin.http", json!({"method":"POST","path":"/create"})
         ),
-        denied
+        Err(BridgeErrorCode::NotFound)
     );
     // In bundle.json, not authorized by the catalog.
     assert_eq!(
         allowed(
             &full,
-            "plugin.command",
-            json!({"operation": "example.poll.close"})
+            "plugin.http", json!({"method":"POST","path":"/close"})
         ),
-        denied
+        Err(BridgeErrorCode::NotFound)
     );
-    // A command through plugin.query.
+    // The wrong HTTP method cannot reach the command.
     assert_eq!(
         allowed(
             &full,
-            "plugin.query",
-            json!({"operation": "example.poll.vote"})
+            "plugin.http", json!({"method":"GET","path":"/vote"})
         ),
-        denied
+        Err(BridgeErrorCode::NotFound)
     );
     // Asked for, not approved by the app.
     assert_eq!(allowed(&full, "ui.navigate", json!({"page": "p"})), denied);
@@ -1039,31 +1053,30 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     );
     // A capability the plugin allows but the bundle did not list.
     assert_eq!(
-        allowed(&full, "host.capability", json!({"name": "camera"})),
+        allowed(&full, "host.capability", json!({"name": "camera", "params": {"upload": "photo"}})),
         denied
     );
 
-    // A transient operation never reaches plugin.command, even when the
+    // A transient operation never reaches plugin.http, even when the
     // bundle lists it (the platform refuses such a bundle; the grant does
     // not rely on that).
     let mut transient = raw.clone();
     transient["operations"] = json!(["example.poll.pay"]);
-    let paid = grant(transient, &["plugin.command"], &[]);
+    let paid = grant(transient, &["plugin.http"], &[]);
     assert!(paid.operations.is_empty());
     assert_eq!(
         allowed(
             &paid,
-            "plugin.command",
-            json!({"operation": "example.poll.pay"})
+            "plugin.http", json!({"method":"POST","path":"/pay"})
         ),
-        denied
+        Err(BridgeErrorCode::NotFound)
     );
-    // A capability the host does not offer.
-    let bare = grant(raw.clone(), &["plugin.query"], &[]);
+    // A declared capability may report unavailable at runtime but is not advertised.
+    let bare = grant(raw.clone(), &["plugin.http"], &[]);
     assert!(bare.capabilities.is_empty());
     assert_eq!(
-        allowed(&bare, "host.capability", json!({"name": "selectImage"})),
-        denied
+        allowed(&bare, "host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})),
+        ok
     );
     // Nothing approved: nothing but the permission-free methods.
     let none = grant(raw, &[], &["selectImage"]);
@@ -1071,8 +1084,7 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     assert_eq!(
         allowed(
             &none,
-            "plugin.query",
-            json!({"operation": "example.poll.dash"})
+            "plugin.http", json!({"method":"GET","path":"/dash"})
         ),
         denied
     );
@@ -1089,12 +1101,12 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
 
 #[test]
 fn a_catalog_plugin_reads_its_bundle_entry() {
-    let plugin = catalog_plugin(&["plugin.query"]);
+    let plugin = catalog_plugin(&["plugin.http"]);
     let entry = plugin.web_bundle("dashboard").unwrap();
     assert_eq!(entry.validate_catalog(), Ok(()));
     assert_eq!(
         entry.permissions,
-        BTreeSet::from([BridgePermission::PluginQuery])
+        BTreeSet::from([BridgePermission::PluginHttp])
     );
     assert!(plugin.web_bundle("other").is_none());
     assert_eq!(NativeCapability::SelectImage.name(), "selectImage");

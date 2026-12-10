@@ -1,6 +1,7 @@
 //! Fields, actions, page commands and transitions, conditions, and the shared validators.
 use super::*;
-use crate::manifest::{TargetRef, valid_relative_suffix};
+use crate::bridge::{FlowResult, FlowStatus};
+use crate::manifest::{FlowRef, TargetRef, valid_flow_reference, valid_relative_suffix};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -91,9 +92,9 @@ pub struct UiAction {
     /// authenticated journal record; a host cannot replace an unknown result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<UiPageCommand>,
-    /// Navigate only after a verified successful operation response.
+    /// Continue only after a verified successful operation or journey response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub continuation: Option<UiPageTransition>,
+    pub continuation: Option<UiActionContinuation>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -114,6 +115,76 @@ pub enum UiPageCommandMode {
     /// Query the immutable authenticated intent; never replay its write.
     Observe,
 }
+/// A page transition, or a journey followed by a page transition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum UiActionContinuation {
+    Page(UiPageTransition),
+    Flow(UiFlowTransition),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiFlowTransition {
+    /// Omit for this plugin, or name a declared dependency or `@alias`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    /// Relative journey id, `flow.<name>`.
+    pub flow: String,
+    /// Input names and paths into the initiating operation's result data.
+    #[serde(default)]
+    pub input: BTreeMap<String, String>,
+    /// Open this page after completion. Paths start in `/operation` (the
+    /// initiating operation's result data) or `/output` (the journey output).
+    /// The target is relative to the initiating plugin. No automatic action.
+    pub next: UiPageTransition,
+}
+impl UiFlowTransition {
+    pub fn flow_ref(&self) -> FlowRef {
+        FlowRef {
+            plugin_id: self.plugin_id.clone(),
+            flow: self.flow.clone(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        self.next.validate()?;
+        if !valid_flow_reference(self.plugin_id.as_deref(), &self.flow)
+            || !valid_bindings(&self.input)
+            || !self
+                .next
+                .input
+                .values()
+                .all(|path| path.starts_with("/operation/") || path.starts_with("/output/"))
+            || self.next.run.is_some()
+            || self.next.action_id.is_some()
+        {
+            return Err(ProtocolError::Denied("invalid flow transition"));
+        }
+        Ok(())
+    }
+
+    pub fn bind_input(&self, operation_data: &Value) -> Result<Value> {
+        self.validate()?;
+        bind_inputs(&self.input, operation_data)
+    }
+
+    pub fn resolve_next(
+        &self,
+        operation_data: &Value,
+        result: &FlowResult,
+    ) -> Result<Option<Value>> {
+        self.validate()?;
+        if result.status != FlowStatus::Completed {
+            return Ok(None);
+        }
+        self.next.resolve(&serde_json::json!({
+            "operation": operation_data,
+            "output": result.output,
+        }))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiPageTransition {
@@ -129,12 +200,10 @@ pub struct UiPageTransition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<UiCondition>,
     /// An action of the opened page the host runs once that page has loaded
-    /// for this navigation, as if the viewer chose it (the next step of what
-    /// they just did, such as paying for what they sent): only when the
+    /// for this navigation, as if the viewer chose it: only when the
     /// resolved page lists it as a shown, enabled operation without a form
-    /// or confirmation, and never on a refresh, a return or a later open. It
-    /// asks for no consent of its own, so a payment still waits for the
-    /// host's confirmation. Not with `actionId`.
+    /// or confirmation, and never on a refresh, a return or a later open.
+    /// Not with `actionId`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
 }
@@ -184,7 +253,7 @@ impl UiPageTransition {
     }
 }
 
-pub(super) fn valid_page_reference(plugin_id: Option<&str>, page: &str) -> bool {
+pub(crate) fn valid_page_reference(plugin_id: Option<&str>, page: &str) -> bool {
     plugin_id.is_none_or(|id| match TargetRef::parse(id) {
         Some(TargetRef::Plugin(_)) => true,
         Some(TargetRef::Dependency(_)) => page.len() <= 160 && valid_relative_suffix(page),
@@ -382,6 +451,19 @@ pub enum UiActionTarget {
         #[serde(rename = "pluginId", default, skip_serializing_if = "Option::is_none")]
         plugin_id: Option<String>,
     },
+    /// Start a journey, optionally in a dependency.
+    Flow {
+        #[serde(rename = "pluginId", default, skip_serializing_if = "Option::is_none")]
+        plugin_id: Option<String>,
+        flow: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        input: Option<Value>,
+    },
+    /// Finish the journey opened at this page.
+    Complete {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<Value>,
+    },
     /// A host capability. `params` has the fixed shape of the capability
     /// ([`NativeCapability::accepts`]); `into` names an input of the same
     /// document the result is written to ([`NativeCapability::into_kinds`]).
@@ -400,6 +482,17 @@ kind_tagged! {
             page: String,
             #[serde(rename = "pluginId", default)]
             plugin_id: Option<String>,
+        },
+        "flow" => Flow {
+            #[serde(rename = "pluginId", default)]
+            plugin_id: Option<String>,
+            flow: String,
+            #[serde(default)]
+            input: Option<Value>,
+        },
+        "complete" => Complete {
+            #[serde(default)]
+            output: Option<Value>,
         },
         "native" => Native {
             capability: NativeCapability,

@@ -1298,6 +1298,7 @@ dependencies = [
  "flare-im-plugin-sdk-protocol",
  "flare-im-server-runtime",
  "prost-types",
+ "rustls",
  "serde",
  "serde_json",
  "sqlx",
@@ -1315,9 +1316,11 @@ dependencies = [
  "aws-sdk-s3",
  "flare-im-core-protocol-grpc",
  "flare-im-plugin-runtime",
+ "flare-im-plugin-sdk-macros",
  "flare-im-plugin-sdk-protocol",
  "flare-im-server-runtime",
  "prost-types",
+ "schemars",
  "serde",
  "serde_json",
  "sqlx",
@@ -1342,6 +1345,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+]
+
+[[package]]
+name = "flare-im-plugin-sdk-macros"
+version = "1.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3204,6 +3216,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -4178,6 +4191,7 @@ dependencies = [
  "socket2",
  "sync_wrapper",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "tower",
  "tower-layer",

@@ -26,6 +26,7 @@
       "operations": [
         {
           "id": "publish",
+          "http": { "method": "POST", "path": "/notices" },
           "inputSchema": {
             "type": "object",
             "required": ["title", "body"],
@@ -40,6 +41,32 @@
             "required": ["noticeId"],
             "properties": { "noticeId": { "type": "string", "minLength": 1 } },
             "additionalProperties": false
+          },
+          "permissionIds": ["example.notice.publish"],
+          "idempotent": true,
+          "timeoutMs": 5000
+        },
+        {
+          "id": "list",
+          "http": { "method": "GET", "path": "/notices" },
+          "inputSchema": { "type": "object", "additionalProperties": false },
+          "outputSchema": {
+            "type": "object",
+            "required": ["notices"],
+            "properties": {
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["noticeId", "title", "publishedAt"],
+                  "properties": {
+                    "noticeId": { "type": "string" },
+                    "title": { "type": "string" },
+                    "publishedAt": { "type": "string" }
+                  }
+                }
+              }
+            }
           },
           "permissionIds": ["example.notice.publish"],
           "idempotent": true,
@@ -67,7 +94,7 @@
       },
       "risk": "low",
       "defaultEnabled": true,
-      "gates": { "operations": ["example.notice.publish"] }
+      "gates": { "operations": ["example.notice.publish", "example.notice.list"] }
     }
   ],
   "clientExtensions": {

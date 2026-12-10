@@ -84,6 +84,12 @@ impl PluginManifest {
                 ));
             }
         }
+        let mut internal: BTreeSet<_> = service_ops.into_iter().cloned()
+            .chain(self.event_subscriptions.iter().map(|subscription| subscription.operation.clone()))
+            .chain(self.client_extensions.contributions.iter()
+                .filter_map(|contribution| contribution.entity_lifecycle.as_ref().map(|lifecycle| lifecycle.unbound.clone())))
+            .collect();
+        self.validate_workload_operations(&client_ops, &mut internal)?;
         let mut permissions = BTreeSet::new();
         for permission in &self.permissions {
             identifier(&permission.id, "permissions.id")?;
@@ -128,6 +134,7 @@ impl PluginManifest {
                 )?;
                 schema(&op.input_schema, "operations.inputSchema")?;
                 schema(&op.output_schema, "operations.outputSchema")?;
+                op.validate_sealed()?;
                 permission_refs(&op.permission_ids, &permissions, "operations.permissionIds")?;
                 let mut host_capabilities = BTreeSet::new();
                 for capability in &op.host_capabilities {
@@ -154,17 +161,18 @@ impl PluginManifest {
                     "out of range",
                 )?;
                 ensure(
-                    !op.owner_scoped || op.mode == OperationMode::Query,
+                    !op.owner_scoped || op.is_query(),
                     "operations.ownerScoped",
                     "query operations only",
                 )?;
                 ensure(
-                    !op.transient || op.mode == OperationMode::Command,
+                    !op.transient || op.is_command(),
                     "operations.transient",
                     "command operations only",
                 )?;
             }
         }
+        self.validate_http(&internal)?;
         ensure(
             operation_ids.len() <= 256,
             "capabilities.operations",
@@ -270,11 +278,16 @@ impl PluginManifest {
                 "duplicate contribution",
             )?;
             ensure(
-                contribution.schema_version == 1,
+                contribution.schema_version == 1
+                    || (contribution.kind == UiContributionKind::Flow
+                        && contribution.schema_version == 0),
                 "clientExtensions.schemaVersion",
                 "must be positive",
             )?;
-            contribution.schema.validate()?;
+            self.validate_flow_contribution(contribution)?;
+            if contribution.kind != UiContributionKind::Flow {
+                contribution.schema.validate()?;
+            }
             contribution.validate_variants()?;
             ensure(
                 contribution
@@ -323,8 +336,10 @@ impl PluginManifest {
                 "clientExtensions.contributions.tabs",
                 "page only: 2..=4 sibling pages of this plugin, this one among them, each declaring the same tabs",
             )?;
-            for (expanded, _) in contribution.expansions() {
-                self.validate_presentation(&expanded)?;
+            if contribution.kind != UiContributionKind::Flow {
+                for (expanded, _) in contribution.expansions() {
+                    self.validate_presentation(&expanded)?;
+                }
             }
             permission_refs(
                 &contribution.required_permissions,
@@ -406,9 +421,9 @@ impl PluginManifest {
                 "invalid or duplicate dependency alias",
             )?;
             ensure(
-                (2..=8).contains(&choice.one_of.len()),
+                (1..=8).contains(&choice.one_of.len()),
                 "dependencyChoices.oneOf",
-                "expected 2..=8 members",
+                "expected 1..=8 members",
             )?;
             let mut members = BTreeSet::new();
             for member in &choice.one_of {
@@ -439,5 +454,32 @@ impl PluginManifest {
             "conflicts",
             "invalid plugin id, self conflict or overlap with a dependency",
         )
+    }
+}
+
+impl PluginManifest {
+    fn validate_workload_operations(
+        &self,
+        client_ops: &BTreeSet<String>,
+        internal: &mut BTreeSet<String>,
+    ) -> Result<()> {
+        ensure(
+            self.workload_operations.len() <= 256,
+            "workloadOperations",
+            "too many workload operations",
+        )?;
+        let staff = self.admin_operations();
+        for operation in &self.workload_operations {
+            ensure(
+                matches!(&self.runtime, PluginRuntime::Grpc { .. })
+                    && self.operation(operation).is_some()
+                    && !staff.contains(operation)
+                    && !client_ops.contains(operation)
+                    && internal.insert(operation.clone()),
+                "workloadOperations",
+                "expected a distinct declared gRPC operation reserved for workloads",
+            )?;
+        }
+        Ok(())
     }
 }

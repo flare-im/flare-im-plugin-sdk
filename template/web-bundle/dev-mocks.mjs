@@ -3,10 +3,8 @@
 const notices = [{ noticeId: "n1", title: "Welcome", publishedAt: "2026-11-01T08:00:00Z" }];
 
 export default {
-  query: {
+  http: {
     "example.notice.list": async () => ({ notices }),
-  },
-  command: {
     "example.notice.publish": async ({ title }) => {
       const notice = { noticeId: `n${notices.length + 1}`, title, publishedAt: new Date().toISOString() };
       notices.unshift(notice);

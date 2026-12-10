@@ -18,8 +18,13 @@
     ".": "./src/index.ts",
     "./components": "./src/components/index.ts",
     "./vue": "./src/vue/index.ts",
+    "./vue/runtime": "./src/vue/runtime.ts",
     "./theme.css": "./src/theme.gen.css",
     "./components.css": "./src/components/components.css",
+    "./host-http": {
+      "types": "./dev-host/http.d.mts",
+      "default": "./dev-host/http.mjs"
+    },
     "./vite": {
       "types": "./vite-preset/index.d.mts",
       "default": "./vite-preset/index.mjs"

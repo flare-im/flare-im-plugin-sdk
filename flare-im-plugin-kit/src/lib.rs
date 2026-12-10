@@ -41,16 +41,26 @@ pub mod dispatch;
 pub mod entity_state;
 pub mod error;
 pub mod events;
+pub mod http;
 pub mod membership;
 pub mod migration;
 #[cfg(feature = "object-staging")]
 pub mod object_staging;
 pub mod outbox;
 pub mod process;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use caller::{PluginAdminScope, StaffCaller, UserCaller};
-pub use error::{KitError, Rejection};
+pub use error::{KitError, PluginError, Rejection};
 pub use flare_im_core_protocol_grpc as grpc;
 pub use flare_im_plugin_runtime as host;
+pub use flare_im_plugin_sdk_macros::{PathParams, api};
 pub use flare_im_plugin_sdk_protocol as protocol;
 pub use flare_im_server_runtime as runtime;
+pub use http::{Json, Path, Query, Staff, System, User};
+
+#[doc(hidden)]
+pub mod __private {
+    pub use {schemars, serde_json, tonic};
+}

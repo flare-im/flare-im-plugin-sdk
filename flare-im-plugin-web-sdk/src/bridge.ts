@@ -1,11 +1,12 @@
 // The bridge client: request ids, timeouts, typed errors, the handshake and events.
 //
 //   const flare = await connect();
-//   const board = await flare.plugin.query<Board>("task.dashboard.get", {});
+//   const board = await flare.api.get<Board>("/boards");
 //
 // The host (the engine behind it) checks every request: the permission, the operation, the rate
 // limit. This client only shapes envelopes, waits for answers and refuses what can never pass,
 // so a bundle sees the same error codes either way.
+import { createPluginApi, PluginHttpError } from "./api";
 import { applyLocale, applyTheme } from "./theme";
 import { type BridgeTransport, detectTransport } from "./transport";
 import {
@@ -22,21 +23,23 @@ import {
   type DiagLevel,
   type HelloResult,
   type HostCapabilityParams,
+  type HostCapabilityResult,
   type MediaReadResult,
   type BridgePerson,
   type BridgeScanResult,
-  type PluginOperationResult,
   type UiConfirmParams,
-  type UiFileReference,
+  type BridgeUploadResult,
   type UiLocationValue,
   type UiNavigateParams,
   type UiToastKind,
+  type UiViewProtectedParams,
 } from "./types.gen";
 
 export const SDK_VERSION = "0.1.0";
 
 // Mirrors of the protocol's limits (flare_im_plugin_sdk_protocol::bridge), checked before sending.
 export const MAX_BRIDGE_ENVELOPE_BYTES = 64 * 1024;
+const MAX_HTTP_ENVELOPE_BYTES = 1024 * 1024 + 2 * MAX_BRIDGE_ENVELOPE_BYTES;
 export const BRIDGE_CONCURRENT_OPERATIONS = 4;
 export const MAX_BRIDGE_PEOPLE = 50;
 export const MAX_BRIDGE_STORAGE_VALUE_BYTES = 64 * 1024;
@@ -56,9 +59,18 @@ const METHOD_TIMEOUTS: Partial<Record<BridgeMethodName, number>> = {
   "ui.confirm": 0,
   "ui.openExternal": 0,
   "host.capability": 0,
-  "plugin.command": 30_000,
+  "plugin.http": 0, // The host bounds execution and may suspend for session recovery.
+  "plugin.batch": 0,
+  "sealed.run": 0,
+  "flow.start": 0,
+  "ui.viewProtected": 0,
 };
 const RETRYABLE: ReadonlySet<BridgeErrorCode> = new Set<BridgeErrorCode>(["rate_limited", "unavailable", "timeout"]);
+const HTTP_BRIDGE_STATUS: Partial<Record<BridgeErrorCode, number>> = {
+  invalid_envelope: 400, invalid_params: 400, unauthenticated: 401,
+  permission_denied: 403, revoked: 403, not_found: 404, method_not_found: 404,
+  payload_too_large: 413, rate_limited: 429, unavailable: 503, offline: 503, timeout: 504,
+};
 const KNOWN_CODES: ReadonlySet<string> = new Set(Object.keys(BRIDGE_ERROR_KEYS));
 const PLUGIN_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 
@@ -68,14 +80,16 @@ export class FlareBridgeError extends Error {
   readonly messageKey: string;
   readonly pluginCode?: string;
   readonly method?: string;
+  readonly commandId?: string;
 
-  constructor(code: BridgeErrorCode, options: { method?: string; pluginCode?: string | null; messageKey?: string } = {}) {
+  constructor(code: BridgeErrorCode, options: { method?: string; pluginCode?: string | null; messageKey?: string; commandId?: string } = {}) {
     super(options.method ? `${options.method}: ${code}` : code);
     this.name = "FlareBridgeError";
     this.code = code;
     this.messageKey = options.messageKey ?? BRIDGE_ERROR_KEYS[code];
     if (options.pluginCode) this.pluginCode = options.pluginCode;
     if (options.method) this.method = options.method;
+    if (options.commandId) this.commandId = options.commandId;
   }
 
   /** Worth trying again later: rate limited, unavailable, timed out. */
@@ -105,6 +119,15 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+type HostCapabilityArgs<Request> =
+  Request extends { name: infer Name; params: infer Params }
+    ? [name: Name, params: Params, options?: RequestOptions]
+    : Request extends { name: infer Name; params?: infer Params }
+      ? [name: Name, params?: Params, options?: RequestOptions]
+      : never;
+
+type UploadCapabilityName = "camera" | "selectImage" | "selectFile" | "documentCapture";
+
 export interface ConnectOptions {
   /** Defaults to the host channel of this page ([`detectTransport`]). */
   transport?: BridgeTransport;
@@ -120,7 +143,7 @@ type Handler<E extends BridgeEvent> = (payload: BridgeEventMap[E]) => void;
 interface Pending {
   method: string;
   resolve(value: unknown): void;
-  reject(error: FlareBridgeError): void;
+  reject(error: Error): void;
   timer?: ReturnType<typeof setTimeout>;
   abort?: () => void;
   operation: boolean;
@@ -130,8 +153,9 @@ const encoder = new TextEncoder();
 const byteLength = (value: unknown) => encoder.encode(JSON.stringify(value) ?? "").length;
 
 function nonceText(): string {
-  const random = globalThis.crypto?.getRandomValues?.(new Uint32Array(1))[0] ?? Math.floor(Math.random() * 2 ** 32);
-  return random.toString(36);
+  const words = globalThis.crypto?.getRandomValues?.(new Uint32Array(4))
+    ?? Uint32Array.from({ length: 4 }, () => Math.random() * 2 ** 32);
+  return Array.from(words, (word) => word.toString(16).padStart(8, "0")).join("");
 }
 
 /** One open bundle's connection to its host. Made by [`connect`]. */
@@ -198,8 +222,38 @@ export class FlareBridgeClient {
     options: RequestOptions = {},
   ): Promise<BridgeMethodMap[M]["result"]> {
     if (method === "host.hello") return Promise.reject(new FlareBridgeError("invalid_params", { method }));
-    if (!this.hello) return Promise.reject(new FlareBridgeError("not_ready", { method }));
-    return this.send(method, params, options, false);
+    if (method !== "plugin.http" && method !== "plugin.batch") {
+      return this.hello
+        ? this.send(method, params, options, false)
+        : Promise.reject(new FlareBridgeError("not_ready", { method }));
+    }
+    return this.requestHttp(method, params, options);
+  }
+
+  private async requestHttp<M extends BridgeMethodName>(
+    method: M,
+    params: BridgeMethodMap[M]["params"],
+    options: RequestOptions,
+  ): Promise<BridgeMethodMap[M]["result"]> {
+    try {
+      if (!this.hello) throw new FlareBridgeError("not_ready", { method });
+      const input = JSON.parse(JSON.stringify(params)) as BridgeMethodMap[M]["params"];
+      const http = input as BridgeMethodMap["plugin.http"]["params"];
+      const commandId = method === "plugin.http" && http.method !== "GET" && http.method !== "HEAD"
+        ? nonceText() : undefined;
+      try {
+        return await this.send(method, input, options, false, commandId);
+      } catch (error) {
+        if (!(error instanceof FlareBridgeError) || !["timeout", "unavailable"].includes(error.code)) throw error;
+        return await this.send(method, input, options, false, commandId);
+      }
+    } catch (error) {
+      if (error instanceof PluginHttpError) throw error;
+      if (error instanceof FlareBridgeError) {
+        throw new PluginHttpError(HTTP_BRIDGE_STATUS[error.code] ?? 500, error.code, error.message, error.retryable);
+      }
+      throw new PluginHttpError(400, "invalid_params", "Plugin input must be JSON serializable", false);
+    }
   }
 
   private send<M extends BridgeMethodName>(
@@ -207,6 +261,7 @@ export class FlareBridgeClient {
     params: BridgeMethodMap[M]["params"],
     options: RequestOptions,
     hello: boolean,
+    commandId?: string,
   ): Promise<BridgeMethodMap[M]["result"]> {
     if (this.closed) return Promise.reject(new FlareBridgeError("cancelled", { method }));
     const info = BRIDGE_METHODS[method];
@@ -214,7 +269,15 @@ export class FlareBridgeClient {
     if (options.signal?.aborted) return Promise.reject(new FlareBridgeError("cancelled", { method }));
     const id = `${this.prefix}-${++this.counter}`;
     const envelope: BridgeEnvelope = { bridge: hello ? BRIDGE_VERSION : this.hostBridge, id, type: "request", method, params };
-    if (byteLength(envelope) > MAX_BRIDGE_ENVELOPE_BYTES) {
+    if (method === "plugin.http") {
+      const http = params as BridgeMethodMap["plugin.http"]["params"];
+      if (commandId !== undefined) envelope.commandId = commandId;
+      if (byteLength(http.body) > 1024 * 1024 || byteLength(http.query) > MAX_BRIDGE_ENVELOPE_BYTES) {
+        return Promise.reject(new FlareBridgeError("payload_too_large", { method }));
+      }
+    }
+    const limit = method === "plugin.http" ? MAX_HTTP_ENVELOPE_BYTES : MAX_BRIDGE_ENVELOPE_BYTES;
+    if (byteLength(envelope) > limit) {
       return Promise.reject(new FlareBridgeError("payload_too_large", { method }));
     }
     const timeout = options.timeoutMs ?? METHOD_TIMEOUTS[method] ?? this.defaultTimeout;
@@ -261,7 +324,7 @@ export class FlareBridgeClient {
     else this.running = Math.max(0, this.running - 1);
   }
 
-  private settle(id: string, error: FlareBridgeError | undefined, result?: unknown) {
+  private settle(id: string, error: Error | undefined, result?: unknown) {
     const entry = this.pending.get(id);
     if (!entry) return; // late or unknown: dropped
     this.pending.delete(id);
@@ -278,7 +341,16 @@ export class FlareBridgeClient {
     if (typeof envelope.bridge !== "number") return;
     if (envelope.type === "response" && typeof envelope.id === "string") {
       const method = this.pending.get(envelope.id)?.method;
-      if (envelope.error) this.settle(envelope.id, errorFromWire(envelope.error, method));
+      if (envelope.error && typeof envelope.error === "object") {
+        const error = envelope.error;
+        if ((method === "plugin.http" || method === "plugin.batch") && "status" in error && Number.isInteger(error.status)
+            && error.status >= 400 && error.status <= 599 && typeof error.code === "string"
+            && typeof error.message === "string" && typeof error.retryable === "boolean") {
+          this.settle(envelope.id, new PluginHttpError(error.status, error.code, error.message, error.retryable));
+        } else {
+          this.settle(envelope.id, errorFromWire(error, method));
+        }
+      }
       else this.settle(envelope.id, undefined, envelope.result);
       return;
     }
@@ -342,32 +414,45 @@ export class FlareBridgeClient {
     this.stop = undefined;
   }
 
-  readonly plugin = {
-    /** A query operation of this plugin; resolves with the operation's `data`. */
-    query: async <T = unknown>(operation: string, input: Record<string, unknown> = {}, options?: RequestOptions): Promise<T> => {
-      const result = (await this.request("plugin.query", { operation, input }, options)) as PluginOperationResult;
-      return result.data as T;
-    },
-    /**
-     * A command operation. The host logs it under a `commandId` it returns; pass that id back to
-     * recover the result of an attempt that ended without one.
-     */
-    command: async <T = unknown>(
-      operation: string,
-      input: Record<string, unknown> = {},
-      options: RequestOptions & { commandId?: string } = {},
+  readonly api = createPluginApi(
+    (params, options) => this.request("plugin.http", params, options),
+    (params, options) => this.request("plugin.batch", params, options),
+  );
+
+  readonly sealed = {
+    /** The host collects the confidential field. Use commandId to check an unknown outcome. */
+    run: async <T = unknown>(
+      params: Omit<BridgeMethodMap["sealed.run"]["params"], "commandId"> & { commandId?: string },
+      options?: RequestOptions,
     ): Promise<{ data: T; commandId?: string }> => {
-      const { commandId, ...rest } = options;
-      const result = (await this.request("plugin.command", commandId ? { operation, input, commandId } : { operation, input }, rest)) as PluginOperationResult;
-      return { data: result.data as T, commandId: result.commandId ?? undefined };
+      const commandId = params.commandId ?? nonceText();
+      try {
+        const result = await this.request("sealed.run", { ...params, commandId }, options);
+        return { data: result.data as T, commandId: result.commandId ?? undefined };
+      } catch (error) {
+        if (isBridgeError(error, "outcome_unknown") || isBridgeError(error, "timeout")) {
+          throw new FlareBridgeError(error.code, { method: error.method, commandId });
+        }
+        throw error;
+      }
     },
+  };
+
+  readonly flow = {
+    start: (params: BridgeMethodMap["flow.start"]["params"], options?: RequestOptions) =>
+      this.request("flow.start", params, options),
+    complete: (output?: unknown) =>
+      this.request("flow.complete", output === undefined ? {} : { output }).then(() => undefined),
   };
 
   readonly ui = {
     navigate: (target: UiNavigateParams) => {
-      if (!target.page === !target.bundleRoute) return Promise.reject(new FlareBridgeError("invalid_params", { method: "ui.navigate" }));
+      if (!target.page === !target.bundleRoute || (target.bundleRoute && target.pluginId != null)) return Promise.reject(new FlareBridgeError("invalid_params", { method: "ui.navigate" }));
       return this.request("ui.navigate", target).then(() => undefined);
     },
+    /** Shows protected material in the host viewer. */
+    /** Open an owner-authorized image through its protected slot. PDFs cannot be previewed. */
+    viewProtected: (params: UiViewProtectedParams) => this.request("ui.viewProtected", params).then(() => undefined),
     close: (result?: unknown) => this.request("ui.close", result === undefined ? {} : { result }).then(() => undefined),
     setTitle: (title: string) => this.request("ui.setTitle", { title }).then(() => undefined),
     toast: (message: string, kind: UiToastKind = "info") => {
@@ -393,17 +478,20 @@ export class FlareBridgeClient {
   };
 
   readonly host = {
-    capability: (name: HostCapabilityParams["name"], params?: Record<string, unknown>, options?: RequestOptions) =>
-      this.request("host.capability", params === undefined ? { name } : { name, params }, options),
+    capability: <Args extends HostCapabilityArgs<HostCapabilityParams>>(...[name, params, options]: Args) => {
+      const request = (params === undefined ? { name } : { name, params }) as HostCapabilityParams;
+      return this.request("host.capability", request, options) as Promise<
+        Args[0] extends UploadCapabilityName ? BridgeUploadResult : HostCapabilityResult
+      >;
+    },
   };
 
   readonly device = {
-    supports: (name: "camera" | "microphone" | "scanCode" | "selectImage" | "selectFile" | "locationOnce"): boolean =>
+    supports: (name: "camera" | "documentCapture" | "scanCode" | "selectImage" | "selectFile" | "locationOnce"): boolean =>
       this.hello?.capabilities?.includes(name) ?? false,
-    takePhoto: (into: string, options?: RequestOptions) => this.pickDeviceFile("camera", into, options),
-    recordAudio: (into: string, options?: RequestOptions) => this.pickDeviceFile("microphone", into, options),
-    pickImage: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectImage", into, options),
-    pickFile: (into: string, options?: RequestOptions) => this.pickDeviceFile("selectFile", into, options),
+    takePhoto: (upload: string, options?: RequestOptions) => this.pickDeviceFile("camera", upload, options),
+    pickImage: (upload: string, options?: RequestOptions) => this.pickDeviceFile("selectImage", upload, options),
+    pickFile: (upload: string, options?: RequestOptions) => this.pickDeviceFile("selectFile", upload, options),
     scanCode: async (options?: RequestOptions): Promise<BridgeScanResult> => {
       const result = await this.host.capability("scanCode", undefined, options);
       if (result && typeof result === "object" && "format" in result && result.format === "qr" && typeof result.text === "string") return result;
@@ -420,12 +508,13 @@ export class FlareBridgeClient {
   };
 
   private async pickDeviceFile(
-    name: "camera" | "microphone" | "selectImage" | "selectFile",
-    into: string,
+    name: "camera" | "selectImage" | "selectFile",
+    upload: string,
     options?: RequestOptions,
-  ): Promise<UiFileReference> {
-    const result = await this.host.capability(name, { into }, options);
-    if (result && typeof result === "object" && "fileId" in result && typeof result.fileId === "string" && result.fileId) return result;
+  ): Promise<BridgeUploadResult> {
+    const result = await this.host.capability(name, { upload }, options);
+    if (result && "fileId" in result && typeof result.fileId === "string" && result.fileId &&
+        typeof result.contentType === "string" && Number.isSafeInteger(result.size) && result.size > 0) return result;
     throw new FlareBridgeError("invalid_envelope", { method: "host.capability" });
   }
 
@@ -534,3 +623,21 @@ export async function connect(options: ConnectOptions = {}): Promise<FlareBridge
   }
   return client;
 }
+
+let defaultClient: Promise<FlareBridgeClient> | undefined;
+
+/** The default plugin API; connects to the current host on the first request. */
+async function getDefaultClient() {
+  defaultClient ??= connect().catch((error: unknown) => {
+    defaultClient = undefined;
+    if (error instanceof FlareBridgeError) {
+      throw new PluginHttpError(HTTP_BRIDGE_STATUS[error.code] ?? 500, error.code, error.message, error.retryable);
+    }
+    throw error;
+  });
+  return defaultClient;
+}
+export const api = createPluginApi(
+  async (params, options) => (await getDefaultClient()).request("plugin.http", params, options),
+  async (params, options) => (await getDefaultClient()).request("plugin.batch", params, options),
+);

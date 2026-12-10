@@ -6,10 +6,10 @@
       { "id": "manage", "label": { "zh-CN": "管理投票", "en-US": "Manage polls" }, "risk": "high", "defaultRoles": ["tenant_owner", "tenant_admin"] }
     ],
     "operations": [
-      { "id": "example.poll.list", "mode": "query", "permission": "read" },
-      { "id": "example.poll.inspect", "mode": "query", "permission": "read" },
-      { "id": "example.poll.end", "mode": "command", "permission": "manage", "requiresReason": true, "auditTarget": "/pollId" },
-      { "id": "example.poll.remove", "mode": "command", "permission": "manage", "requiresReason": true, "auditTarget": "/pollId" }
+      { "id": "example.poll.list", "permission": "read" },
+      { "id": "example.poll.inspect", "permission": "read" },
+      { "id": "example.poll.end", "permission": "manage", "requiresReason": true, "auditTarget": "/pollId" },
+      { "id": "example.poll.remove", "permission": "manage", "requiresReason": true, "auditTarget": "/pollId" }
     ],
     "navigation": [{ "id": "polls", "section": "plugins", "label": { "zh-CN": "投票", "en-US": "Polls" }, "icon": "poll", "order": 110, "page": "polls" }],
     "pages": [
@@ -83,6 +83,7 @@
       "operations": [
         {
           "id": "create",
+          "http": {"method": "POST", "path": "/create"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },
@@ -91,6 +92,7 @@
         },
         {
           "id": "vote",
+          "http": {"method": "POST", "path": "/vote"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },
@@ -100,6 +102,7 @@
         },
         {
           "id": "close",
+          "http": {"method": "POST", "path": "/close"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },
@@ -109,6 +112,7 @@
         },
         {
           "id": "details",
+          "http": {"method": "POST", "path": "/details"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },
@@ -117,24 +121,25 @@
         },
         {
           "id": "list",
+          "http": {"method": "GET", "path": "/list", "audience": "staff"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
-          "mode": "query",
           "outputSchema": { "type": "object" },
           "permissionIds": ["example.poll.admin"],
           "timeoutMs": 10000
         },
         {
           "id": "inspect",
+          "http": {"method": "GET", "path": "/inspect", "audience": "staff"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
-          "mode": "query",
           "outputSchema": { "type": "object" },
           "permissionIds": ["example.poll.admin"],
           "timeoutMs": 10000
         },
         {
           "id": "end",
+          "http": {"method": "POST", "path": "/end", "audience": "staff"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },
@@ -144,6 +149,7 @@
         },
         {
           "id": "remove",
+          "http": {"method": "POST", "path": "/remove", "audience": "staff"},
           "idempotent": true,
           "inputSchema": { "type": "object" },
           "outputSchema": { "type": "object" },

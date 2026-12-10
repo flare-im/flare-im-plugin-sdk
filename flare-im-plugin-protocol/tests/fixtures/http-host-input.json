@@ -1,0 +1,25 @@
+{
+  "binding": { "method": "PATCH", "path": "/tasks/{taskId}", "maxBodyBytes": 96 },
+  "cases": [
+    {
+      "params": { "method": "PATCH", "path": "/tasks/%E4%B8%AD", "body": { "page": 2, "title": "update" } },
+      "input": { "taskId": "中", "page": 2, "title": "update" }
+    },
+    {
+      "params": { "method": "PATCH", "path": "/tasks/id", "body": { "taskId": "other" } },
+      "error": "invalid_params"
+    },
+    {
+      "params": { "method": "PATCH", "path": "/tasks/id", "query": { "page": 2 } },
+      "error": "invalid_params"
+    },
+    {
+      "params": { "method": "PATCH", "path": "/tasks/%2F" },
+      "error": "invalid_params"
+    },
+    {
+      "params": { "method": "PATCH", "path": "/tasks/id", "body": { "title": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789" } },
+      "error": "payload_too_large"
+    }
+  ]
+}

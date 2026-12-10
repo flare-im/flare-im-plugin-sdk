@@ -1,7 +1,7 @@
 //! Nested admin list presentation built on authorized same-plugin row links.
 use super::{AdminLabel, AdminPage, AdminPageKind, PluginAdmin, label, unique};
 use crate::{
-    manifest::OperationMode,
+    manifest::PluginManifest,
     ui::{UiAction, UiActionTarget},
 };
 use schemars::JsonSchema;
@@ -42,7 +42,7 @@ impl AdminRowNavigation {
         self.expansion.is_none() && self.picker.is_none()
     }
 
-    pub(super) fn valid_for(&self, parent: &AdminPage, admin: &PluginAdmin) -> bool {
+    pub(super) fn valid_for(&self, parent: &AdminPage, admin: &PluginAdmin, manifest: &PluginManifest) -> bool {
         if self.is_empty() {
             return true;
         }
@@ -69,7 +69,7 @@ impl AdminRowNavigation {
                             .is_some_and(|action| {
                                 !action.form.is_empty()
                                     && matches!(&action.target, UiActionTarget::Operation { operation }
-                                        if admin.operation(operation).is_some_and(|op| op.mode == OperationMode::Command))
+                                        if admin.operation(operation).is_some() && manifest.operation(operation).is_some_and(|op| op.is_command()))
                             })
                 })
         })

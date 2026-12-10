@@ -17,10 +17,16 @@ fn samples() -> Vec<Option<Value>> {
         json!("page"),
         json!("composerForm"),
         json!("selectImage"),
-        json!("paymentConfirmation"),
+        json!("documentCapture"),
+        json!("reauthenticate"),
+        json!({"into":"front"}),
+        json!({"action":"reset","challengeOperation":"plugin.example.code.challenge",
+            "completeOperation":"plugin.example.code.complete","expectedRevision":"1","purpose":"securityCode"}),
         json!("https://example.com/a"),
         json!("theme.changed"),
         json!("op.list"),
+        json!("flow.pay"),
+        json!("@funds"),
         json!(0),
         json!(5),
         json!(4096),
@@ -63,8 +69,12 @@ fn decode_with_serde(
     use BridgeRequest as R;
     let request = match method {
         M::HostHello => typed(params, R::Hello),
-        M::PluginQuery => typed(params, R::PluginQuery),
-        M::PluginCommand => typed(params, R::PluginCommand),
+        M::PluginHttp => typed(params, R::PluginHttp),
+        M::PluginBatch => typed(params, R::PluginBatch),
+        M::SealedRun => typed(params, R::SealedRun),
+        M::FlowStart => typed(params, R::FlowStart),
+        M::FlowComplete => typed(params, R::FlowComplete),
+        M::UiViewProtected => typed(params, R::UiViewProtected),
         M::UiNavigate => typed(params, R::UiNavigate),
         M::UiClose => typed(params, R::UiClose),
         M::UiSetTitle => typed(params, R::UiSetTitle),
@@ -92,9 +102,12 @@ fn fields_of(method: BridgeMethod) -> &'static [&'static str] {
     use BridgeMethod as M;
     match method {
         M::HostHello => &["sdk"],
-        M::PluginQuery => &["operation", "input"],
-        M::PluginCommand => &["operation", "input", "commandId"],
-        M::UiNavigate => &["page", "arguments", "bundleRoute"],
+        M::PluginHttp => &["method", "path", "query", "body", "idempotencyKey"],
+        M::PluginBatch => &["requests"],
+        M::SealedRun => &["operation", "input", "commandId"],
+        M::FlowStart => &["pluginId", "flow", "input"],
+        M::FlowComplete => &["output"],
+        M::UiNavigate => &["page", "arguments", "bundleRoute", "pluginId"],
         M::UiClose => &["result"],
         M::UiSetTitle => &["title"],
         M::UiToast => &["message", "kind"],
@@ -105,6 +118,7 @@ fn fields_of(method: BridgeMethod) -> &'static [&'static str] {
         M::HostCapability => &["name", "params"],
         M::PeopleResolve => &["userIds"],
         M::MediaRead => &["fileId"],
+        M::UiViewProtected => &["fileId", "upload"],
         M::StorageGet | M::StorageRemove => &["key"],
         M::StorageSet => &["key", "value"],
         M::StorageKeys => &["prefix"],
@@ -213,7 +227,7 @@ fn envelopes_read_exactly_as_serde_reads_them() {
         Some(json!({"code": "internal", "messageKey": "plugin.bridge.internal"})),
     ]);
     let keys = [
-        "bridge", "id", "type", "method", "params", "result", "error", "event", "payload",
+        "bridge", "id", "type", "method", "params", "commandId", "result", "error", "event", "payload",
     ];
     let mut checked = 0;
     let mut check = |value: &Value| {

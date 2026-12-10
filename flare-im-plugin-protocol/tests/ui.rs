@@ -9,7 +9,13 @@ fn catalog() -> UiCatalog {
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
             query_operations: Default::default(),
+            http_routes: Default::default(),
+            errors: Vec::new(),
             transient_operations: Default::default(),
+            sealed_operations: Default::default(),
+            flow_targets: Default::default(),
+            navigation_targets: Default::default(),
+            dependency_aliases: Default::default(),
             plugin_id: manifest.plugin_id,
             version: manifest.version,
             manifest_digest: format!("sha256:{}", "a".repeat(64)),
@@ -23,7 +29,6 @@ fn catalog() -> UiCatalog {
             configuration: Default::default(),
         }],
         unavailable: vec![],
-        payment_provider: None,
     }
 }
 #[test]

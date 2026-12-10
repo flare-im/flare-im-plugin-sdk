@@ -94,6 +94,8 @@ fn invocation_ticket_has_independent_signatures_target_fields_and_bounded_lifeti
         actor_id: "user-1".into(),
         operation: "example.notice.run".into(),
         request_id: "req-1".into(),
+        jti: "ticket-id".into(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
         conversation_id: Some("conversation-1".into()),
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -148,7 +150,7 @@ fn manifest(id: &str, version: &str) -> PluginManifest {
         "displayName": "Test plugin", "publisher": { "publisherId": "test", "displayName": "Test" },
         "runtime": { "kind": "client" },
         "capabilities": [{ "id": id, "operations": [{
-            "id": "run", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
+            "id": "run", "http": {"method":"POST","path":"/run"}, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
             "permissionIds": ["test.run"], "idempotent": true, "timeoutMs": 1000
         }] }],
         "permissions": [{ "id": "test.run", "description": "Execute the test operation", "dataScopes": ["test.data"], "riskLevel": "low" }],

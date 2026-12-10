@@ -55,10 +55,16 @@ pub struct PluginManifest {
     pub conflicts: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub service_operations: Vec<crate::service::ServiceOperation>,
+    /// Declared operations reached through independently authenticated workload gRPC endpoints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 256))]
+    pub workload_operations: Vec<String>,
     pub capabilities: Vec<Capability>,
     pub permissions: Vec<PluginPermission>,
     #[serde(default)]
     pub events: Vec<PluginEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<PluginErrorDeclaration>,
     /// Core observations delivered asynchronously, after approval of their permissions/scopes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = MAX_EVENT_SUBSCRIPTIONS))]
@@ -143,40 +149,23 @@ pub struct PluginOperation {
     pub timeout_ms: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub host_capabilities: Vec<crate::resource::HostCapability>,
-    /// `query` declares that the operation only reads: hosts may call it in
-    /// the background without a user gesture (a card's `viewerState`, an
-    /// account entry's `summary`). Default `command`. The plugin still
-    /// authorizes every call; the mode only says what a host may schedule.
-    #[serde(default, skip_serializing_if = "OperationMode::is_command")]
-    pub mode: OperationMode,
+    /// Required for user and staff operations. Internal callbacks have no route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http: Option<HttpBinding>,
     /// `query` only: the plugin answers with the caller's own data only (a
     /// user reading their own identity documents), checked by the plugin
     /// service per call. What lets a user page read through protected
     /// media.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owner_scoped: bool,
-    /// `command` only: the operation runs only once the host confirmed it
-    /// with the viewer through a host capability (the `operation` of a
-    /// `paymentConfirmation` order). No declared action, bundle command or
+    /// `command` only: a step invoked by host reauthentication. No direct action, bundle command or
     /// background call reaches it; clients read the set as the catalog's
     /// `transientOperations`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub transient: bool,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum OperationMode {
-    /// May change state; invoked on a user gesture or by the plugin's own flow.
-    #[default]
-    Command,
-    /// Reads only; safe for hosts to call in the background.
-    Query,
-}
-impl OperationMode {
-    pub fn is_command(&self) -> bool {
-        *self == Self::Command
-    }
+    /// The host alone collects this command's confidential input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<SealedField>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -348,7 +337,17 @@ mod contributions;
 pub use contributions::*;
 mod checks;
 mod dependencies;
+mod flows;
 pub use dependencies::*;
+pub use flows::{FlowRef, MAX_FLOW_REF_BYTES};
+pub(crate) use flows::{valid_flow_reference, valid_plugin_target};
+mod http;
+pub use http::{HttpAudience, HttpBinding, HttpMethod, PluginErrorDeclaration, DEFAULT_HTTP_BODY_BYTES, MAX_HTTP_BODY_BYTES, MAX_HTTP_PATH_BYTES, MAX_HTTP_RESPONSE_BYTES};
+pub(crate) use http::concrete_segments;
+mod schema;
+use schema::{schema, schema_local_refs};
+mod sealed;
+pub use sealed::{SealedConfirmation, SealedField, SealedKind};
 mod surfaces;
 mod validation;
 impl PluginManifest {
@@ -356,25 +355,13 @@ impl PluginManifest {
     /// Resolve an exact locale (case insensitive), then its language, then the
     /// publisher's default. The final ID fallback also handles unvalidated values.
     pub fn localized_display_name(&self, locale: &str) -> &str {
-        let language = |tag: &str| tag.split('-').next().unwrap_or(tag).to_ascii_lowercase();
-        self.display_name_i18n
-            .iter()
-            .find(|(tag, text)| tag.eq_ignore_ascii_case(locale) && !text.trim().is_empty())
-            .or_else(|| {
-                self.display_name_i18n.iter().find(|(tag, text)| {
-                    !locale.is_empty()
-                        && language(tag) == language(locale)
-                        && !text.trim().is_empty()
-                })
-            })
-            .map(|(_, text)| text.as_str())
-            .unwrap_or_else(|| {
-                if self.display_name.trim().is_empty() {
-                    &self.plugin_id
-                } else {
-                    &self.display_name
-                }
-            })
+        localized_text(&self.display_name_i18n, locale).unwrap_or_else(|| {
+            if self.display_name.trim().is_empty() {
+                &self.plugin_id
+            } else {
+                &self.display_name
+            }
+        })
     }
 
     pub fn service_operation_ids(&self) -> BTreeSet<String> {
@@ -383,6 +370,11 @@ impl PluginManifest {
             .map(|s| s.operation.clone())
             .collect()
     }
+
+    pub fn is_workload_operation(&self, operation: &str) -> bool {
+        self.workload_operations.iter().any(|id| id == operation)
+    }
+
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MAX_MANIFEST_BYTES {
             return Err(ProtocolError::ManifestTooLarge(MAX_MANIFEST_BYTES));
@@ -416,13 +408,14 @@ impl PluginManifest {
         }
     }
 
-    /// Operations a user ticket may invoke: everything declared but the admin
-    /// operations, the service operations and the entity lifecycle callbacks.
+    /// Operations a user ticket may invoke. Staff, service, workload and callback
+    /// operations have their own admission paths.
     pub fn user_operation_ids(&self) -> BTreeSet<String> {
         let restricted: BTreeSet<String> = self
             .admin_operations()
             .into_iter()
             .chain(self.service_operation_ids())
+            .chain(self.workload_operations.iter().cloned())
             .chain(self.event_subscriptions.iter().map(|s| s.operation.clone()))
             .chain(
                 self.client_extensions
@@ -680,7 +673,7 @@ fn identifier(value: &str, field: &str) -> Result<()> {
     )
 }
 
-fn is_identifier(value: &str) -> bool {
+pub(crate) fn is_identifier(value: &str) -> bool {
     value.len() <= 192
         && value.split('.').all(|part| {
             part.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
@@ -696,6 +689,23 @@ fn bounded(value: &str, max: usize, field: &str) -> Result<()> {
         field,
         "empty, control character or too long",
     )
+}
+
+fn localized_text<'a>(texts: &'a BTreeMap<String, String>, locale: &str) -> Option<&'a str> {
+    fn language(tag: &str) -> &str {
+        tag.split('-').next().unwrap_or(tag)
+    }
+    texts
+        .iter()
+        .find(|(tag, text)| tag.eq_ignore_ascii_case(locale) && !text.trim().is_empty())
+        .or_else(|| {
+            texts.iter().find(|(tag, text)| {
+                !locale.is_empty()
+                    && language(tag).eq_ignore_ascii_case(language(locale))
+                    && !text.trim().is_empty()
+            })
+        })
+        .map(|(_, text)| text.as_str())
 }
 
 /// Text per locale: `0..=16` entries of [`bounded`] text.
@@ -740,45 +750,6 @@ fn permission_refs(values: &[String], declared: &BTreeSet<&str>, field: &str) ->
         field,
         "undeclared permission",
     )
-}
-
-fn schema(value: &Value, field: &str) -> Result<()> {
-    ensure(
-        value.is_object()
-            && (value.get("type").is_some()
-                || value.get("$ref").is_some()
-                || value.get("oneOf").is_some()),
-        field,
-        "expected typed JSON schema",
-    )?;
-    fn local_refs(value: &Value, field: &str, budget: &mut usize) -> Result<()> {
-        ensure(*budget > 0, field, "schema complexity limit exceeded")?;
-        *budget -= 1;
-        match value {
-            Value::Object(object) => {
-                for (key, child) in object {
-                    if key == "$ref" || key == "$dynamicRef" {
-                        ensure(
-                            child
-                                .as_str()
-                                .is_some_and(|reference| reference.starts_with('#')),
-                            field,
-                            "external schema references are forbidden",
-                        )?;
-                    }
-                    local_refs(child, field, budget)?;
-                }
-            }
-            Value::Array(array) => {
-                for child in array {
-                    local_refs(child, field, budget)?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-    local_refs(value, field, &mut 8192)
 }
 
 fn ensure(condition: bool, field: &str, reason: &str) -> Result<()> {

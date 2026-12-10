@@ -15,11 +15,11 @@ use crate::{
     outbox::{self, Outbox},
 };
 use flare_im_core_protocol_grpc::capability::extension_plugin_service_server::ExtensionPluginService;
-use flare_im_plugin_runtime::PluginRuntimeHost;
+use flare_im_plugin_runtime::{PluginGrpcListener, PluginRuntimeHost};
 use flare_im_server_runtime::config::{Flow, handle_config_flags};
 use serde_json::Value;
 use sqlx::PgPool;
-use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
+use std::{future::Future, sync::Arc, time::Duration};
 use tokio::task::JoinHandle;
 
 /// Commands and delivered events are kept a week.
@@ -53,7 +53,7 @@ pub struct PluginProcess {
     /// Writes outbox events only when a sink delivers them.
     pub outbox: Outbox,
     name: &'static str,
-    listen: SocketAddr,
+    grpc_listener: PluginGrpcListener,
     event_source: &'static str,
     publisher: Option<Arc<dyn StatePublisher>>,
     sink: Option<Arc<NatsEventSink>>,
@@ -94,6 +94,7 @@ impl PluginProcess {
             event_source,
             event_kinds,
         } = spec;
+        let grpc_listener = host.grpc_listener(section.listen()).await?;
         let runtime = boot::runtime(host, release, validate).await?;
         let pool = database::connect(
             section.database_url.expose(),
@@ -148,7 +149,7 @@ impl PluginProcess {
             publication,
             outbox,
             name,
-            listen: section.listen(),
+            grpc_listener,
             event_source,
             publisher,
             sink,
@@ -213,7 +214,7 @@ impl PluginProcess {
                 }
             });
         }
-        let result = boot::serve(self.runtime.clone(), self.listen, service).await;
+        let result = boot::serve(self.runtime.clone(), self.grpc_listener, service).await;
         for worker in self.workers {
             worker.abort();
         }

@@ -2,7 +2,7 @@
   "id": "board",
   "entry": "index.html",
   "bridge": 1,
-  "permissions": ["plugin.query", "plugin.command", "storage"],
+  "permissions": ["plugin.http", "storage"],
   "operations": ["example.notice.list", "example.notice.publish"],
   "capabilities": [],
   "locales": ["zh-CN", "en"]

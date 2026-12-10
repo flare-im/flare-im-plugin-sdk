@@ -46,7 +46,7 @@ const WEB: &[(&str, &str)] = &[
 ];
 
 fn query(id: &str, permission: &str, output: Value) -> Value {
-    json!({"id":id,"mode":"query","idempotent":true,"timeoutMs":3000,"permissionIds":[permission],
+    json!({"id":id,"http":{"method":"GET","path":format!("/{id}")},"idempotent":true,"timeoutMs":3000,"permissionIds":[permission],
         "inputSchema":{"type":"object","additionalProperties":false},
         "outputSchema":output})
 }
@@ -60,6 +60,7 @@ fn web_project(
 ) {
     for (path, source) in WEB {
         files.push((format!("{surface}/{path}"), source.replace("example.notice.board", page)
+            .replace("pluginManifest: \"../platform-plugin.template.json\"", "pluginManifest: \"../manifest.json\"")
             .replace("example.notice", id).replace("example-notice-web","flare-starter-page")
             .replace("\"@flareim/plugin-sdk-web\": \"^1.0.0\"", "\"@flareim/plugin-sdk-web\": \"file:../../flare-im-plugin-sdk/flare-im-plugin-web-sdk\"")
             .replace("Notices",title)));
@@ -98,11 +99,14 @@ pub fn project(
             json!({"type":"object","required":["items"],
             "properties":{"items":{"type":"array","items":{"type":"object"}}}}),
         );
+        inspect_query["http"]["audience"] = json!("staff");
         inspect_query["inputSchema"] = json!({"type":"object"});
         operations.push(inspect_query);
     }
     if meta {
-        operations.push(query("facts", &read, string_output("message")));
+        let mut operation = query("facts", &read, string_output("message"));
+        operation.as_object_mut().unwrap().remove("http");
+        operations.push(operation);
         manifest["serviceOperations"] = json!([{"operation":facts,"mode":"user"}]);
     }
     manifest["displayName"] = json!(english);
@@ -160,18 +164,17 @@ pub fn project(
             json!([{"id":"app","sha256":"0".repeat(64),"size":1,"bridge":1}]);
         web_project(&mut files, "app", id, &page_id, english);
         files.push(("app/bundle.json".into(),serde_json::to_string_pretty(&json!({"id":"app","entry":"index.html",
-            "bridge":1,"permissions":["plugin.query"],"operations":[read],"capabilities":[],"locales":["zh-CN","en"]}))?));
+            "bridge":1,"permissions":["plugin.http"],"operations":[read],"capabilities":[],"locales":["zh-CN","en"]}))?));
         files.push((
             "app/src/App.vue".into(),
             include_str!("../templates/starter/App.vue.tmpl")
-                .replace("{{op}}", &read)
                 .replace("{{title}}", title)
                 .replace("{{english}}", english),
         ));
         files.push((
             "app/dev-mocks.mjs".into(),
             format!(
-                "export default {{ query: {{ '{}': async () => ({{ text: '{}' }}) }} }};\n",
+                "export default {{ http: {{ '{}': async () => ({{ text: '{}' }}) }} }};\n",
                 read, title
             ),
         ));
@@ -183,7 +186,7 @@ pub fn project(
         ));
         manifest["admin"] = json!({"contractVersion":1,
             "permissions":[{"id":"view","label":label,"risk":"low","defaultRoles":["tenant_owner"]}],
-            "operations":[{"id":inspect,"mode":"query","permission":"view"}],
+            "operations":[{"id":inspect,"permission":"view"}],
             "navigation":[{"id":"home","section":"operations","label":label,"page":"home"}],
             "pages":[{"id":"home","kind":"list","permission":"view","document":{"title":title,"blocks":[{"kind":"rows","source":inspect,"path":"/items","keyPath":"/id","columns":[{"label":title,"path":"/message"}]}]}}]});
         let bundles = &mut manifest["clientExtensions"]["webBundles"];

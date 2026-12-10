@@ -9,6 +9,7 @@
       "operations": [
         {
           "id": "vote",
+          "http": {"method": "POST", "path": "/vote"},
           "idempotent": true,
           "inputSchema": {
             "type": "object"
@@ -23,6 +24,7 @@
         },
         {
           "id": "details",
+          "http": {"method": "POST", "path": "/details"},
           "idempotent": true,
           "inputSchema": {
             "type": "object"

@@ -7,7 +7,7 @@ fn manifest() -> Value {
         "displayName": "Poll", "publisher": {"publisherId": "example", "displayName": "Example"},
         "runtime": {"kind": "client"},
         "capabilities": [{"id": "example.poll", "operations": [{
-            "id": "run", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
+            "id": "run", "http": {"method":"POST","path":"/run"}, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
             "permissionIds": ["example.run"], "idempotent": true, "timeoutMs": 1000
         }]}],
         "permissions": [{"id": "example.run", "description": "Run", "dataScopes": [], "riskLevel": "low"}],

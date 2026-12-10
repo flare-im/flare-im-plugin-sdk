@@ -17,6 +17,30 @@
       ],
       "type": "object"
     },
+    "BridgeDocumentCaptureParams": {
+      "additionalProperties": false,
+      "description": "Capture uses the same slot plus an optional side for the host prompt.",
+      "properties": {
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiDocumentSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upload": {
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload"
+      ],
+      "type": "object"
+    },
     "BridgeError": {
       "additionalProperties": false,
       "description": "The error of a failed response.",
@@ -81,6 +105,11 @@
           "type": "string"
         },
         {
+          "const": "unauthenticated",
+          "description": "Session recovery failed or cannot continue for this opening.",
+          "type": "string"
+        },
+        {
           "const": "rate_limited",
           "description": "Over [`BRIDGE_REQUESTS_PER_SECOND`] or\n[`BRIDGE_CONCURRENT_OPERATIONS`].",
           "type": "string"
@@ -129,6 +158,16 @@
           "const": "internal",
           "description": "Anything else.",
           "type": "string"
+        },
+        {
+          "const": "offline",
+          "description": "A sealed command cannot collect confidential input while offline.",
+          "type": "string"
+        },
+        {
+          "const": "outcome_unknown",
+          "description": "The sealed command may have run. Check its status using the command id.",
+          "type": "string"
         }
       ]
     },
@@ -164,6 +203,21 @@
           "const": "entity.state",
           "description": "[`EntityStatePayload`]: shared state of one of this plugin's entities.",
           "type": "string"
+        },
+        {
+          "const": "flow.result",
+          "description": "The [`FlowResult`] of a journey recovered after an interruption.",
+          "type": "string"
+        }
+      ]
+    },
+    "BridgeFailure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PluginHttpError"
+        },
+        {
+          "$ref": "#/$defs/BridgeError"
         }
       ]
     },
@@ -175,6 +229,48 @@
           "description": "`bundle.json` capabilities ∩ the catalog's `nativeCapabilities` ∩\nwhat the host offers.",
           "items": {
             "$ref": "#/$defs/NativeCapability"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "declaredUploadCapabilities": {
+          "description": "Signed upload capabilities before intersecting with host availability.",
+          "items": {
+            "$ref": "#/$defs/NativeCapability"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "dependencyAliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Dependency aliases resolved for the opening plugin in this application.",
+          "type": "object"
+        },
+        "flowEntry": {
+          "description": "Set by the engine only when opening this page as an active journey entry.",
+          "type": "boolean"
+        },
+        "flows": {
+          "description": "`bundle.json` journeys authorized by the catalog.",
+          "items": {
+            "$ref": "#/$defs/FlowRef"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "httpRoutes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HttpBinding"
+          },
+          "description": "Unsealed HTTP routes for this opening, keyed by approved operation.",
+          "type": "object"
+        },
+        "navigationTargets": {
+          "description": "Other plugins and aliases authorized for navigation, plus the opening plugin.",
+          "items": {
+            "type": "string"
           },
           "type": "array",
           "uniqueItems": true
@@ -195,19 +291,36 @@
           "type": "array",
           "uniqueItems": true
         },
-        "queryOperations": {
-          "description": "[`Self::operations`] ∩ the catalog's `queryOperations`: what\n`plugin.query` may call.",
+        "pluginId": {
+          "description": "The opening plugin, used for targets that omit `pluginId`.",
+          "type": "string"
+        },
+        "reauthOperations": {
+          "description": "The opening plugin's granted transient commands, callable through reauthentication.",
           "items": {
             "type": "string"
           },
           "type": "array",
           "uniqueItems": true
+        },
+        "sealedOperations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SealedField"
+          },
+          "description": "Approved operations that require `sealed.run`.",
+          "type": "object"
+        },
+        "uploads": {
+          "description": "Signed upload slots matching the approved catalog entry.",
+          "items": {
+            "$ref": "#/$defs/BundleUploadSlot"
+          },
+          "type": "array"
         }
       },
       "required": [
         "permissions",
         "operations",
-        "queryOperations",
         "capabilities"
       ],
       "type": "object"
@@ -232,17 +345,48 @@
         }
       ]
     },
+    "BridgeMethod": {
+      "description": "The bridge methods and their wire names.",
+      "enum": [
+        "host.hello",
+        "plugin.http",
+        "plugin.batch",
+        "ui.navigate",
+        "ui.close",
+        "ui.setTitle",
+        "ui.toast",
+        "ui.confirm",
+        "ui.resize",
+        "ui.openExternal",
+        "ui.saveState",
+        "host.capability",
+        "people.resolve",
+        "media.read",
+        "storage.get",
+        "storage.set",
+        "storage.remove",
+        "storage.keys",
+        "clipboard.write",
+        "events.subscribe",
+        "diag.log",
+        "sealed.run",
+        "flow.start",
+        "flow.complete",
+        "ui.viewProtected"
+      ],
+      "type": "string"
+    },
     "BridgePermission": {
       "description": "Permissions a `bundle.json` asks for and an application approves.",
       "enum": [
-        "plugin.query",
-        "plugin.command",
+        "plugin.http",
         "ui.navigate",
         "ui.openExternal",
         "people.resolve",
         "media.read",
         "storage",
-        "clipboard"
+        "clipboard",
+        "flow"
       ],
       "type": "string"
     },
@@ -339,6 +483,88 @@
       ],
       "type": "string"
     },
+    "BridgeUploadParams": {
+      "additionalProperties": false,
+      "description": "The signed upload slot used by a picker or capture capability.",
+      "properties": {
+        "upload": {
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload"
+      ],
+      "type": "object"
+    },
+    "BridgeUploadResult": {
+      "additionalProperties": false,
+      "description": "A completed slot upload. File bytes and URLs never reach the bundle here.",
+      "properties": {
+        "contentType": {
+          "type": "string"
+        },
+        "fileId": {
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fileId",
+        "contentType",
+        "size"
+      ],
+      "type": "object"
+    },
+    "BundleUploadSlot": {
+      "additionalProperties": false,
+      "description": "A bundle's private file input and its host-only storage routes.",
+      "properties": {
+        "accept": {
+          "description": "Exact MIME types, lowercase and without wildcards or parameters.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        },
+        "maxBytes": {
+          "format": "uint64",
+          "maximum": 5242880,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "readOperation": {
+          "description": "Owner-scoped query taking `{fileId}` and returning a short-lived `readUrl`.",
+          "type": "string"
+        },
+        "upload": {
+          "$ref": "#/$defs/UiFileUpload",
+          "description": "The same prepare, complete and purpose contract as a declarative file input."
+        }
+      },
+      "required": [
+        "id",
+        "accept",
+        "maxBytes",
+        "protected",
+        "upload",
+        "readOperation"
+      ],
+      "type": "object"
+    },
     "ClipboardWriteParams": {
       "additionalProperties": false,
       "properties": {
@@ -416,6 +642,75 @@
       ],
       "type": "object"
     },
+    "FlowCompleteParams": {
+      "additionalProperties": false,
+      "properties": {
+        "output": true
+      },
+      "type": "object"
+    },
+    "FlowRef": {
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "description": "A relative journey id, `flow.<name>`.",
+          "type": "string"
+        },
+        "pluginId": {
+          "description": "Omit for this plugin, or name a declared dependency or an `@alias`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "flow"
+      ],
+      "type": "object"
+    },
+    "FlowResult": {
+      "additionalProperties": false,
+      "description": "A journey's conclusion, delivered by `flow.start` or `flow.result`.",
+      "properties": {
+        "output": true,
+        "status": {
+          "$ref": "#/$defs/FlowStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "FlowStartParams": {
+      "additionalProperties": false,
+      "description": "`flow.start` parameters.",
+      "properties": {
+        "flow": {
+          "type": "string"
+        },
+        "input": true,
+        "pluginId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "flow"
+      ],
+      "type": "object"
+    },
+    "FlowStatus": {
+      "enum": [
+        "completed",
+        "cancelled",
+        "failed"
+      ],
+      "type": "string"
+    },
     "HelloParams": {
       "additionalProperties": false,
       "description": "`host.hello` parameters.",
@@ -471,6 +766,14 @@
         "locale": {
           "type": "string"
         },
+        "methods": {
+          "description": "The bridge methods authorized for this opening and supported by the host.",
+          "items": {
+            "$ref": "#/$defs/BridgeMethod"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "permissions": {
           "description": "The granted permissions ([`BridgeGrant::permissions`]).",
           "items": {
@@ -492,6 +795,14 @@
         "savedState": {
           "description": "What the bundle saved with `ui.saveState` before the host destroyed\nit in the background."
         },
+        "sealedKinds": {
+          "description": "Secret input kinds the host's sealed panel supports.",
+          "items": {
+            "$ref": "#/$defs/SealedKind"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "theme": {
           "$ref": "#/$defs/BridgeTheme"
         },
@@ -508,28 +819,126 @@
         "locale",
         "theme",
         "presentation",
-        "permissions"
+        "permissions",
+        "methods",
+        "sealedKinds"
       ],
       "type": "object"
     },
     "HostCapabilityParams": {
-      "additionalProperties": false,
-      "description": "`host.capability` parameters: the capability and its parameters as a\ndeclarative action gives them ([`crate::ui::NativeParams`]).",
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/NativeCapability"
+      "description": "Host capability parameters, selected by name.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "reauthenticate"
+            },
+            "params": {
+              "$ref": "#/$defs/ReauthenticateParams"
+            }
+          },
+          "required": [
+            "name",
+            "params"
+          ],
+          "type": "object"
         },
-        "params": true
-      },
-      "required": [
-        "name"
-      ],
-      "type": "object"
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "documentCapture"
+            },
+            "params": {
+              "$ref": "#/$defs/BridgeDocumentCaptureParams"
+            }
+          },
+          "required": [
+            "name",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "camera"
+            },
+            "params": {
+              "$ref": "#/$defs/BridgeUploadParams"
+            }
+          },
+          "required": [
+            "name",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "selectImage"
+            },
+            "params": {
+              "$ref": "#/$defs/BridgeUploadParams"
+            }
+          },
+          "required": [
+            "name",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "selectFile"
+            },
+            "params": {
+              "$ref": "#/$defs/BridgeUploadParams"
+            }
+          },
+          "required": [
+            "name",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "enum": [
+                "scanCode",
+                "microphone",
+                "clipboardWrite",
+                "locationOnce",
+                "rtcSession"
+              ]
+            },
+            "params": {
+              "additionalProperties": true,
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "HostCapabilityResult": {
       "anyOf": [
         {
-          "$ref": "#/$defs/UiFileReference"
+          "$ref": "#/$defs/BridgeUploadResult"
         },
         {
           "$ref": "#/$defs/BridgeScanResult"
@@ -556,6 +965,53 @@
         }
       ],
       "description": "The value returned by `host.capability`; the requested capability determines its shape."
+    },
+    "HttpAudience": {
+      "enum": [
+        "user",
+        "staff"
+      ],
+      "type": "string"
+    },
+    "HttpBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "$ref": "#/$defs/HttpAudience",
+          "default": "user"
+        },
+        "maxBodyBytes": {
+          "format": "uint32",
+          "maximum": 1048576,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "method": {
+          "$ref": "#/$defs/HttpMethod"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "type": "object"
+    },
+    "HttpMethod": {
+      "enum": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "type": "string"
     },
     "LifecycleRevokedPayload": {
       "additionalProperties": false,
@@ -622,7 +1078,7 @@
       "type": "object"
     },
     "NativeCapability": {
-      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId` or a completed operation result).",
       "oneOf": [
         {
           "enum": [
@@ -642,11 +1098,6 @@
         {
           "const": "reauthenticate",
           "description": "Host-owned verification. Secrets remain in an ephemeral host flow.",
-          "type": "string"
-        },
-        {
-          "const": "paymentConfirmation",
-          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
           "type": "string"
         },
         {
@@ -698,64 +1149,204 @@
       ],
       "type": "object"
     },
-    "PluginCommandParams": {
+    "PluginBatchGet": {
       "additionalProperties": false,
-      "description": "`plugin.command` parameters.",
       "properties": {
-        "commandId": {
-          "description": "The id of an earlier attempt whose result is unknown, to recover it\nfrom the host's command log; new commands leave it out and the host\ngenerates one.",
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": true,
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "PluginBatchItem": {
+      "anyOf": [
+        {
+          "properties": {
+            "result": {
+              "$ref": "#/$defs/PluginHttpResult"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/PluginHttpError"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PluginBatchParams": {
+      "additionalProperties": false,
+      "properties": {
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/PluginBatchGet"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requests"
+      ],
+      "type": "object"
+    },
+    "PluginBatchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "results": {
+          "items": {
+            "$ref": "#/$defs/PluginBatchItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "type": "object"
+    },
+    "PluginHttpError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "status": {
+          "format": "uint16",
+          "maximum": 599,
+          "minimum": 400,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "code",
+        "message",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "PluginHttpParams": {
+      "additionalProperties": false,
+      "description": "An HTTP-shaped request to a signed route of the opening plugin.",
+      "properties": {
+        "body": {
+          "additionalProperties": true,
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "idempotencyKey": {
+          "maxLength": 128,
+          "minLength": 1,
           "type": [
             "string",
             "null"
           ]
         },
-        "input": {
-          "default": {}
+        "method": {
+          "$ref": "#/$defs/HttpMethod"
         },
-        "operation": {
+        "path": {
           "type": "string"
-        }
-      },
-      "required": [
-        "operation"
-      ],
-      "type": "object"
-    },
-    "PluginOperationResult": {
-      "additionalProperties": false,
-      "description": "`plugin.query` and `plugin.command` result.",
-      "properties": {
-        "commandId": {
-          "description": "Commands: the id the host logged the command under.",
+        },
+        "query": {
+          "additionalProperties": true,
           "type": [
-            "string",
+            "object",
             "null"
           ]
-        },
-        "data": {
-          "description": "The operation's `data`. A `data.message` of a command is posted by\nthe host as for a declarative action."
         }
       },
       "required": [
-        "data"
+        "method",
+        "path"
       ],
       "type": "object"
     },
-    "PluginQueryParams": {
+    "PluginHttpResult": {
       "additionalProperties": false,
-      "description": "`plugin.query` parameters.",
       "properties": {
-        "input": {
-          "default": {},
-          "description": "An object, at most [`MAX_UI_ACTION_INPUT_BYTES`] serialized."
+        "body": {
+          "description": "HEAD and successful responses without a body return null."
         },
-        "operation": {
-          "description": "Wire id of a query operation of the plugin.",
+        "status": {
+          "format": "uint16",
+          "maximum": 299,
+          "minimum": 200,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "body"
+      ],
+      "type": "object"
+    },
+    "ReauthenticateParams": {
+      "additionalProperties": false,
+      "description": "The bound input of a declarative reauthenticate action, sent by a web bundle.",
+      "properties": {
+        "action": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "challengeOperation": {
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+          "type": "string"
+        },
+        "completeOperation": {
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+          "type": "string"
+        },
+        "expectedRevision": {
+          "description": "An unsigned revision in decimal, as the declarative action receives it.",
+          "pattern": "^[0-9]{1,20}$",
+          "type": "string"
+        },
+        "purpose": {
+          "maxLength": 128,
+          "minLength": 1,
           "type": "string"
         }
       },
       "required": [
-        "operation"
+        "action",
+        "challengeOperation",
+        "completeOperation",
+        "expectedRevision",
+        "purpose"
       ],
       "type": "object"
     },
@@ -782,6 +1373,126 @@
           "type": "string"
         }
       ]
+    },
+    "SealedConfirmation": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "promptI18n": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "field",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "SealedField": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SealedConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An independently entered confirmation for a reauthentication completion."
+        },
+        "field": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SealedKind"
+        },
+        "prompt": {
+          "description": "The title shown by the host's sealed input panel.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "promptI18n": {
+          "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": "Publisher-owned overrides by locale.",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "field",
+        "kind",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "SealedKind": {
+      "enum": [
+        "pin",
+        "password"
+      ],
+      "type": "string"
+    },
+    "SealedRunParams": {
+      "additionalProperties": false,
+      "description": "`sealed.run` parameters. The host supplies the sealed field itself.",
+      "properties": {
+        "commandId": {
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "operation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "input",
+        "commandId"
+      ],
+      "type": "object"
+    },
+    "SealedRunResult": {
+      "additionalProperties": false,
+      "description": "`sealed.run` result.",
+      "properties": {
+        "commandId": {
+          "description": "Commands: the id the host logged the command under.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "description": "The operation's `data`. A `data.message` of a command is posted by\nthe host as for a declarative action."
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
     },
     "StorageGetResult": {
       "additionalProperties": false,
@@ -899,18 +1610,41 @@
       ],
       "type": "object"
     },
-    "UiFileReference": {
+    "UiDocumentSide": {
+      "description": "Which side of an identity document a `document` input or a\n`documentCapture` takes.",
+      "oneOf": [
+        {
+          "enum": [
+            "front",
+            "back"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "holding",
+          "description": "The holder with the document in hand.",
+          "type": "string"
+        }
+      ]
+    },
+    "UiFileUpload": {
       "additionalProperties": false,
-      "description": "A durable reference to a completed upload. URLs, grants and local paths are\ntransport state and never form values or journal payloads.",
       "properties": {
-        "fileId": {
-          "maxLength": 128,
-          "minLength": 1,
+        "completeOperation": {
+          "type": "string"
+        },
+        "prepareOperation": {
+          "type": "string"
+        },
+        "purpose": {
+          "description": "Plugin-owned purpose, pinned by the declaration, never by the form.",
           "type": "string"
         }
       },
       "required": [
-        "fileId"
+        "prepareOperation",
+        "completeOperation",
+        "purpose"
       ],
       "type": "object"
     },
@@ -977,7 +1711,14 @@
           ]
         },
         "page": {
-          "description": "A page contribution id of this plugin.",
+          "description": "A page contribution id, or a relative page name for an alias target.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pluginId": {
+          "description": "Omit for this plugin, or name a declared dependency or an `@alias`.",
           "type": [
             "string",
             "null"
@@ -1062,6 +1803,25 @@
       ],
       "type": "object"
     },
+    "UiViewProtectedParams": {
+      "additionalProperties": false,
+      "description": "Open an owner-authorized image in the host using the bundle's protected slot.\nHistorical images can be opened after a restart or on another device.\nPDFs and other non-image content cannot be previewed and return `unavailable`.",
+      "properties": {
+        "fileId": {
+          "type": "string"
+        },
+        "upload": {
+          "description": "The protected slot whose owner-scoped query authorizes this image.",
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileId",
+        "upload"
+      ],
+      "type": "object"
+    },
     "VisibilityChangedPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1084,10 +1844,17 @@
       "minimum": 0,
       "type": "integer"
     },
+    "commandId": {
+      "description": "SDK-generated command identity. Required only for an HTTP command.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "error": {
       "anyOf": [
         {
-          "$ref": "#/$defs/BridgeError"
+          "$ref": "#/$defs/BridgeFailure"
         },
         {
           "type": "null"
@@ -1144,19 +1911,23 @@
     "method_not_found": "plugin.bridge.methodNotFound",
     "not_found": "plugin.bridge.notFound",
     "not_ready": "plugin.bridge.notReady",
+    "offline": "plugin.bridge.offline",
     "operation_failed": "plugin.bridge.operationFailed",
+    "outcome_unknown": "plugin.bridge.outcomeUnknown",
     "payload_too_large": "plugin.bridge.payloadTooLarge",
     "permission_denied": "plugin.bridge.permissionDenied",
     "quota_exceeded": "plugin.bridge.quotaExceeded",
     "rate_limited": "plugin.bridge.rateLimited",
     "revoked": "plugin.bridge.revoked",
     "timeout": "plugin.bridge.timeout",
+    "unauthenticated": "plugin.bridge.unauthenticated",
     "unavailable": "plugin.bridge.unavailable",
     "unsupported_bridge": "plugin.bridge.unsupportedBridge"
   },
   "x-flare-bridge-events": {
     "catalog.changed": null,
     "entity.state": "EntityStatePayload",
+    "flow.result": "FlowResult",
     "lifecycle.revoked": "LifecycleRevokedPayload",
     "locale.changed": "LocaleChangedPayload",
     "theme.changed": "BridgeTheme",
@@ -1182,6 +1953,20 @@
       "params": "EventsSubscribeParams",
       "permission": null,
       "result": null,
+      "since": 1
+    },
+    "flow.complete": {
+      "operation": false,
+      "params": "FlowCompleteParams",
+      "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "flow.start": {
+      "operation": true,
+      "params": "FlowStartParams",
+      "permission": "flow",
+      "result": "FlowResult",
       "since": 1
     },
     "host.capability": {
@@ -1212,18 +1997,25 @@
       "result": "PeopleResolveResult",
       "since": 1
     },
-    "plugin.command": {
+    "plugin.batch": {
       "operation": true,
-      "params": "PluginCommandParams",
-      "permission": "plugin.command",
-      "result": "PluginOperationResult",
+      "params": "PluginBatchParams",
+      "permission": "plugin.http",
+      "result": "PluginBatchResult",
       "since": 1
     },
-    "plugin.query": {
+    "plugin.http": {
       "operation": true,
-      "params": "PluginQueryParams",
-      "permission": "plugin.query",
-      "result": "PluginOperationResult",
+      "params": "PluginHttpParams",
+      "permission": "plugin.http",
+      "result": "PluginHttpResult",
+      "since": 1
+    },
+    "sealed.run": {
+      "operation": true,
+      "params": "SealedRunParams",
+      "permission": "plugin.http",
+      "result": "SealedRunResult",
       "since": 1
     },
     "storage.get": {
@@ -1307,6 +2099,13 @@
       "operation": false,
       "params": "UiToastParams",
       "permission": null,
+      "result": null,
+      "since": 1
+    },
+    "ui.viewProtected": {
+      "operation": true,
+      "params": "UiViewProtectedParams",
+      "permission": "media.read",
       "result": null,
       "since": 1
     }

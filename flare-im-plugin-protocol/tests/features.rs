@@ -12,17 +12,20 @@ use flare_im_plugin_sdk_protocol::{PluginManifest, ProtocolError};
 use serde_json::{Value, json};
 
 fn operation(id: &str) -> Value {
-    json!({
+    let mut op = json!({
         "id": id, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
         "permissionIds": ["example.pay.use"], "idempotent": true, "timeoutMs": 1000
-    })
+    });
+    if !matches!(id, "debit" | "refund" | "unbound") {
+        op["http"] = json!({"method": if id == "audit" {"GET"} else {"POST"},
+            "path": format!("/{id}"), "audience": if matches!(id, "audit" | "close") {"staff"} else {"user"}});
+    }
+    op
 }
 
 /// Two user operations, a `user` and a `recovery` service operation, a query
 /// and a command for staff, a page and three configuration keys.
 fn manifest() -> Value {
-    let mut audit = operation("audit");
-    audit["mode"] = json!("query");
     json!({
         "manifestVersion": 1, "pluginId": "example.pay", "version": "1.0.0", "apiVersion": "1.0",
         "displayName": "Pay", "publisher": {"publisherId": "example", "displayName": "Example"},
@@ -30,7 +33,7 @@ fn manifest() -> Value {
         "dependencies": [{"pluginId": "example.bank", "versionRange": "^1"}],
         "capabilities": [{"id": "example.pay", "operations": [
             operation("send"), operation("stats"), operation("debit"), operation("refund"),
-            audit, operation("close"), operation("unbound")
+            operation("audit"), operation("close")
         ]}],
         "permissions": [{"id": "example.pay.use", "description": "use", "dataScopes": [], "riskLevel": "low"}],
         "serviceOperations": [
@@ -75,8 +78,8 @@ fn manifest() -> Value {
             "contractVersion": 1,
             "permissions": [{"id": "read", "label": {"en-US": "Read"}, "risk": "low"}],
             "operations": [
-                {"id": "example.pay.audit", "mode": "query", "permission": "read"},
-                {"id": "example.pay.close", "mode": "command", "permission": "read"}
+                {"id": "example.pay.audit", "permission": "read"},
+                {"id": "example.pay.close", "permission": "read"}
             ],
             "lifecycle": {"uninstall": {"behavior": "retain", "check": "example.pay.audit"}}
         }
@@ -102,6 +105,7 @@ fn with_feature(edit: impl FnOnce(&mut Value)) -> Value {
 }
 
 fn with_card(value: &mut Value) {
+    value["capabilities"][0]["operations"].as_array_mut().unwrap().push(operation("unbound"));
     value["clientExtensions"]["contributions"]
         .as_array_mut()
         .unwrap()

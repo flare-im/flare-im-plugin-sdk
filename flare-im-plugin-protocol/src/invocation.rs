@@ -91,12 +91,20 @@ pub struct PluginCallClaims {
     pub actor_id: String,
     pub operation: String,
     pub request_id: String,
+    /// Unique per issuance. A dispatch retry uses a fresh ticket ID.
+    pub jti: String,
+    /// Digest of the normalized JSON input, as computed by [`input_sha256`].
+    pub input_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
     pub issued_at_ms: i64,
     pub expires_at_ms: i64,
 }
 impl PluginCallClaims {
+    pub fn matches_input(&self, input: &serde_json::Value) -> Result<()> {
+        verify_input_sha256(&self.input_sha256, input)
+    }
+
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
             &self.app_id,
@@ -107,6 +115,7 @@ impl PluginCallClaims {
             &self.actor_id,
             &self.operation,
             &self.request_id,
+            &self.jti,
         ]) || self.app_id == "*"
             || self.grant_revision == 0
             || !lifetime_ok(
@@ -115,6 +124,7 @@ impl PluginCallClaims {
                 now_ms,
                 MAX_CALL_TTL_MS,
             )
+            || !crate::manifest::is_sha256_digest(&self.input_sha256)
             || !crate::manifest::is_sha256_digest(&self.manifest_digest)
             || !crate::manifest::is_sha256_digest(&self.configuration_digest)
             || self
@@ -161,6 +171,10 @@ pub struct PluginStaffCallClaims {
     pub permission: String,
     pub operation: String,
     pub request_id: String,
+    /// Unique per issuance. A dispatch retry uses a fresh ticket ID.
+    pub jti: String,
+    /// Digest of the normalized JSON input, as computed by [`input_sha256`].
+    pub input_sha256: String,
     /// The reason the staff member stated for this call, as the gateway signed
     /// it into the staff context (`1..=512` bytes, no control characters).
     /// Core requires it for an operation declaring `requiresReason`.
@@ -203,6 +217,10 @@ pub fn valid_staff_reason(reason: &str) -> bool {
         && !reason.chars().any(char::is_control)
 }
 impl PluginStaffCallClaims {
+    pub fn matches_input(&self, input: &serde_json::Value) -> Result<()> {
+        verify_input_sha256(&self.input_sha256, input)
+    }
+
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
             &self.app_id,
@@ -213,6 +231,7 @@ impl PluginStaffCallClaims {
             &self.staff_id,
             &self.operation,
             &self.request_id,
+            &self.jti,
         ]) || self.app_id == "*"
             || self.grant_revision == 0
             || self
@@ -234,6 +253,7 @@ impl PluginStaffCallClaims {
                 now_ms,
                 MAX_CALL_TTL_MS,
             )
+            || !crate::manifest::is_sha256_digest(&self.input_sha256)
             || !crate::manifest::is_sha256_digest(&self.manifest_digest)
             || !crate::manifest::is_sha256_digest(&self.configuration_digest)
         {
@@ -270,10 +290,18 @@ pub struct PluginSystemCallClaims {
     /// [`crate::manifest::UNBOUND_REASON_POST_FAILED`].
     pub reason: String,
     pub request_id: String,
+    /// Unique per issuance. A dispatch retry uses a fresh ticket ID.
+    pub jti: String,
+    /// Digest of the normalized JSON input, as computed by [`input_sha256`].
+    pub input_sha256: String,
     pub issued_at_ms: i64,
     pub expires_at_ms: i64,
 }
 impl PluginSystemCallClaims {
+    pub fn matches_input(&self, input: &serde_json::Value) -> Result<()> {
+        verify_input_sha256(&self.input_sha256, input)
+    }
+
     pub fn validate(&self, now_ms: i64) -> Result<()> {
         if !bounded_ids(&[
             &self.app_id,
@@ -283,6 +311,7 @@ impl PluginSystemCallClaims {
             &self.grant_id,
             &self.operation,
             &self.request_id,
+            &self.jti,
         ]) || self.app_id == "*"
             || self.grant_revision == 0
             || !crate::state::valid_entity_id(&self.entity)
@@ -297,6 +326,7 @@ impl PluginSystemCallClaims {
                 now_ms,
                 MAX_CALL_TTL_MS,
             )
+            || !crate::manifest::is_sha256_digest(&self.input_sha256)
             || !crate::manifest::is_sha256_digest(&self.manifest_digest)
             || !crate::manifest::is_sha256_digest(&self.configuration_digest)
         {
@@ -434,6 +464,19 @@ impl PluginRuntimeClaims {
         }
         Ok(())
     }
+}
+
+/// SHA-256 of the final JSON input. Object keys are recursively sorted in
+/// UTF-8 order, arrays keep their order, and serde_json writes compact UTF-8.
+pub fn input_sha256(input: &serde_json::Value) -> Result<String> {
+    crate::service::input_digest(input)
+}
+
+pub fn verify_input_sha256(expected: &str, input: &serde_json::Value) -> Result<()> {
+    if input_sha256(input)? != expected {
+        return Err(ProtocolError::Denied("plugin invocation input changed"));
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]

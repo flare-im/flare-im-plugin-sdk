@@ -9,7 +9,7 @@ use flare_im_plugin_sdk_protocol::{
 use serde_json::{Value, json};
 
 fn op(id: &str) -> Value {
-    json!({"id": id, "mode": "query", "idempotent": true, "inputSchema": {"type": "object"},
+    json!({"id": id, "http":{"method":"GET","path":format!("/{id}")}, "idempotent": true, "inputSchema": {"type": "object"},
            "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
            "timeoutMs": 5000})
 }

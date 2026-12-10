@@ -87,7 +87,7 @@ pub const COMPOSER_CONFIG_KEY: &str = "config";
 /// Input name of the page cursor sent to a paged detail operation.
 pub const DETAIL_CURSOR_INPUT: &str = "cursor";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiDocument {
     pub title: String,
@@ -111,8 +111,8 @@ pub struct UiDocument {
     #[serde(default)]
     pub translations: BTreeMap<String, UiTranslation>,
     /// What a refusal of one of this document's actions means to the
-    /// viewer, by the plugin's refusal code (`[A-Z][A-Z0-9_]*`, at most 64
-    /// bytes; at most [`MAX_UI_ERROR_TEXTS`] codes), translated through
+    /// viewer, by the plugin's refusal code (at most [`MAX_UI_ERROR_TEXTS`]
+    /// codes), translated through
     /// `texts` ([`Self::refusal_text`]). The engine hands the host these
     /// words with a refusal of that code; without them the host says its
     /// own generic line (docs/plugin-experience.md R8).
@@ -121,14 +121,20 @@ pub struct UiDocument {
 }
 /// Refusal codes one document words ([`UiDocument::errors`]).
 pub const MAX_UI_ERROR_TEXTS: usize = 32;
-/// A plugin's refusal code as hosts and documents name it: an upper-case
-/// letter, then upper-case letters, digits or `_`, at most 64 bytes.
+/// A declared plugin error code or a refusal code from the document vocabulary.
 pub fn is_refusal_code(code: &str) -> bool {
-    code.len() <= 64
-        && code.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
-        && code
-            .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    is_namespaced_error_code(code)
+        || (code.len() <= 64
+            && code.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            && code
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'))
+}
+
+fn is_namespaced_error_code(code: &str) -> bool {
+    code.strip_prefix("plugin.")
+        .is_some_and(|rest| rest.contains('.'))
+        && crate::manifest::is_identifier(code)
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

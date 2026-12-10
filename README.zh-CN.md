@@ -13,7 +13,7 @@ Flare IM 插件的开发者 SDK，适用于 gRPC 和 WebAssembly 插件：`flare
 从本仓安装：
 
 ```sh
-cargo install --path flare-im-plugin-sdk-cli
+cargo install --path flare-im-plugin-cli
 ```
 
 | 命令 | 作用 |
@@ -39,7 +39,7 @@ cargo install --path flare-im-plugin-sdk-cli
 
 - 从 [template/web-bundle](template/web-bundle/) 开始。`@flareim/plugin-sdk-web` 的主入口提供框架无关的 TypeScript 桥客户端。原生 JS/TS、React、Vue 和 Svelte 都可使用 `connect()`，再通过同一客户端调用 `client.device`、`client.plugin`、`client.ui`、`client.storage` 和订阅事件。Vue 项目可从 `@flareim/plugin-sdk-web/vue` 使用 `useFlare()`。SDK 还提供主题变量、Web Components 和 Vite 预设 `defineFlareBundleConfig`。
 - `vite` 在 `/__flare/` 提供模拟宿主，按引擎的顺序检查信封、权限和限速；`dev-mocks.mjs` 里的处理函数回答查询和命令，也可以转发到实验栈。
-- 包里的 `bundle.json` 写入口、桥版本、桥权限（`plugin.query`、`plugin.command`、`ui.navigate`、`ui.openExternal`、`people.resolve`、`media.read`、`storage`、`clipboard`）、要调的 Manifest 操作（不能是瞬时操作）和要用的宿主能力。实际授予的是 `bundle.json` 与应用批准的交集。
+- 包里的 `bundle.json` 写入口、桥版本、桥权限（`plugin.http`、`ui.navigate`、`ui.openExternal`、`people.resolve`、`media.read`、`storage`、`clipboard`）、要调的 Manifest 操作（不能是瞬时操作）和要用的宿主能力。实际授予的是 `bundle.json` 与应用批准的交集。
 - 限制：压缩后 10 MiB、解开 20 MiB、512 个文件、单个 4 MiB；路径小写；类型只有入口 html、js、css、json、woff2、png、svg、webp。入口不能有内联或外部脚本、事件属性和 `javascript:` 地址。预设遇到 `eval`、`new Function` 或外部 `import()` 时构建失败。
 - 在 Manifest 的 `clientExtensions.webBundles` 里声明包，并由一个贡献变体打开它，后面跟一个声明式的后备变体。`flare-plugin bundle pack` 填摘要和大小。
 - 平台人员上传 `.fwb`，另一位审核员批准后应用才能申请这个版本。撤回会关闭已经打开的页面，对这个版本是最终的。
@@ -57,3 +57,12 @@ cargo test --workspace
 ```
 
 本地与 CI 使用公开源码依赖。发布时用流水线产出的摘要和签名引用替换示例 Manifest 的占位值，`flare-plugin check` 在替换前会一直警告。
+
+用已通过校验的 Manifest 生成 Web 类型客户端：
+
+```sh
+flare-plugin generate-web-client <插件目录>
+flare-plugin generate-web-client <插件目录> --check
+```
+
+从 `sdk/web/generated/client.ts` 导入具名函数。生成器覆盖可直接调用的 HTTP 路由，使用操作的输入和输出 Schema。`--check` 校验漂移。模拟宿主的 `pluginManifest` 配置读取同一份清单。

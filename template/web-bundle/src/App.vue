@@ -16,14 +16,14 @@ interface Notice {
 }
 
 const { client, locale } = useFlare();
-const { data, error, loading, refresh } = useFlareQuery<{ notices: Notice[] }>("example.notice.list");
+const { data, error, loading, refresh } = useFlareQuery<{ notices: Notice[] }>("/notices");
 const publishing = ref(false);
 const zh = computed(() => locale.value.startsWith("zh"));
 
 async function publish() {
   publishing.value = true;
   try {
-    await client.plugin.command("example.notice.publish", { title: zh.value ? "新公告" : "New notice", body: "…" });
+    await client.api.post("/notices", { body: { title: zh.value ? "新公告" : "New notice", body: "…" } });
     await client.ui.toast(zh.value ? "已发布" : "Published", "success");
     await refresh();
   } catch {

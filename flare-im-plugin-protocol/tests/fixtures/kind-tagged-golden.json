@@ -296,9 +296,9 @@
       "value, value ref, array value": "err Data: unknown variant `bogus`, expected one of `text`, `fields`, `choices`, `entries`, `people`, `status`, `progress`, `time`, `divider`, `note`, `rows`, `protected-media`, `section`, `stats`, `chart`, `image`, `qr`, `hero`, `steps`, `banner`, `timeline`, `result`"
     },
     "unknown nested action target": {
-      "array str": "err Data: unknown variant `url`, expected one of `operation`, `page`, `native` at line 1 column 139",
+      "array str": "err Data: unknown variant `url`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 139",
       "input": "{\"kind\":\"rows\",\"source\":\"list\",\"columns\":[],\"rows\":[],\"actions\":[{\"id\":\"open\",\"label\":\"Open\",\"target\":{\"kind\":\"url\",\"url\":\"https://x\"}}]}",
-      "str, slice, reader, value, value ref, array value": "err Data: unknown variant `url`, expected one of `operation`, `page`, `native`"
+      "str, slice, reader, value, value ref, array value": "err Data: unknown variant `url`, expected one of `operation`, `page`, `flow`, `complete`, `native`"
     },
     "wrong field type": {
       "array str": "err Data: invalid type: string \"5\", expected u64 at line 1 column 57",
@@ -338,10 +338,10 @@
       "value, value ref, array value": "err Data: invalid type: integer `1`, expected variant identifier"
     },
     "array with an unknown kind": {
-      "array str": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native` at line 1 column 9",
+      "array str": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 9",
       "input": "[\"bogus\"]",
-      "str, slice, reader": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native` at line 1 column 8",
-      "value, value ref, array value": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native`"
+      "str, slice, reader": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 8",
+      "value, value ref, array value": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native`"
     },
     "bool": {
       "array str": "err Data: invalid type: boolean `true`, expected internally tagged enum UiActionTarget at line 1 column 5",
@@ -359,6 +359,16 @@
       "input": "{\"kind\":\"native\",\"capability\":{\"camera\":{}}}",
       "str, slice, reader": "ok {\"kind\":\"native\",\"capability\":\"camera\"}",
       "value, value ref, array value": "err Data: invalid type: map, expected unit"
+    },
+    "complete": {
+      "array str, array value": "ok [{\"kind\":\"complete\",\"output\":{\"status\":\"chosen\"}}]",
+      "input": "{\"kind\":\"complete\",\"output\":{\"status\":\"chosen\"}}",
+      "str, slice, reader, value, value ref": "ok {\"kind\":\"complete\",\"output\":{\"status\":\"chosen\"}}"
+    },
+    "complete rejects extra fields": {
+      "array str": "err Data: unknown field `other`, expected `output` at line 1 column 34",
+      "input": "{\"kind\":\"complete\",\"other\":true}",
+      "str, slice, reader, value, value ref, array value": "err Data: unknown field `other`, expected `output`"
     },
     "duplicate field": {
       "array str": "err Data: duplicate field `operation` at line 1 column 54",
@@ -387,9 +397,9 @@
       "value, value ref, array value": "err Data: missing field `kind`"
     },
     "eof after a type error": {
-      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"text\",\"text\":5,",
-      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 14",
+      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
       "value, value ref, array value": "not JSON: EOF while parsing a value at line 1 column 24"
     },
     "float": {
@@ -398,6 +408,16 @@
       "str, slice, reader": "err Data: invalid type: floating point `1.5`, expected internally tagged enum UiActionTarget at line 1 column 3",
       "value, value ref, array value": "err Data: invalid type: floating point `1.5`, expected internally tagged enum UiActionTarget"
     },
+    "flow requires a name": {
+      "array str": "err Data: missing field `flow` at line 1 column 17",
+      "input": "{\"kind\":\"flow\"}",
+      "str, slice, reader, value, value ref, array value": "err Data: missing field `flow`"
+    },
+    "flow with an alias": {
+      "array str, array value": "ok [{\"kind\":\"flow\",\"pluginId\":\"@catalog\",\"flow\":\"flow.choose\",\"input\":{\"filter\":\"all\"}}]",
+      "input": "{\"kind\":\"flow\",\"pluginId\":\"@catalog\",\"flow\":\"flow.choose\",\"input\":{\"filter\":\"all\"}}",
+      "str, slice, reader, value, value ref": "ok {\"kind\":\"flow\",\"pluginId\":\"@catalog\",\"flow\":\"flow.choose\",\"input\":{\"filter\":\"all\"}}"
+    },
     "integer": {
       "array str": "err Data: invalid type: integer `1`, expected internally tagged enum UiActionTarget at line 1 column 2",
       "input": "1",
@@ -405,10 +425,10 @@
       "value, value ref, array value": "err Data: invalid type: integer `1`, expected internally tagged enum UiActionTarget"
     },
     "kind in another case": {
-      "array str": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"Text\"}",
-      "str, slice, reader": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `native` at line 1 column 14",
-      "value, value ref, array value": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `native`"
+      "str, slice, reader": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
+      "value, value ref, array value": "err Data: unknown variant `Text`, expected one of `operation`, `page`, `flow`, `complete`, `native`"
     },
     "kind is a bool": {
       "array str": "err Data: invalid type: boolean `true`, expected variant identifier at line 1 column 13",
@@ -510,33 +530,33 @@
       "value, value ref, array value": "err Data: invalid type: string \"text\", expected internally tagged enum UiActionTarget"
     },
     "syntax error after a type error": {
-      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"text\",\"text\":5 x}",
-      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 14",
+      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
       "value, value ref, array value": "not JSON: expected `,` or `}` at line 1 column 25"
     },
     "trailing comma": {
-      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"text\",}",
-      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 14",
+      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
       "value, value ref, array value": "not JSON: trailing comma at line 1 column 16"
     },
     "trailing garbage": {
-      "array str": "err Data: unknown variant `note`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `note`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"note\",\"text\":\"x\"} x",
-      "str, slice, reader": "err Data: unknown variant `note`, expected one of `operation`, `page`, `native` at line 1 column 14",
+      "str, slice, reader": "err Data: unknown variant `note`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
       "value, value ref, array value": "not JSON: trailing characters at line 1 column 28"
     },
     "truncated": {
-      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 15",
+      "array str": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
       "input": "{\"kind\":\"text\",\"text\":\"x\"",
-      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `native` at line 1 column 14",
+      "str, slice, reader": "err Data: unknown variant `text`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 14",
       "value, value ref, array value": "not JSON: EOF while parsing an object at line 1 column 25"
     },
     "unknown capability": {
-      "array str": "err Data: unknown variant `selectimage`, expected one of `selectImage`, `selectFile`, `camera`, `scanCode`, `microphone`, `clipboardWrite`, `reauthenticate`, `paymentConfirmation`, `documentCapture`, `locationOnce`, `rtcSession` at line 1 column 46",
+      "array str": "err Data: unknown variant `selectimage`, expected one of `selectImage`, `selectFile`, `camera`, `scanCode`, `microphone`, `clipboardWrite`, `reauthenticate`, `documentCapture`, `locationOnce`, `rtcSession` at line 1 column 46",
       "input": "{\"kind\":\"native\",\"capability\":\"selectimage\"}",
-      "str, slice, reader, value, value ref, array value": "err Data: unknown variant `selectimage`, expected one of `selectImage`, `selectFile`, `camera`, `scanCode`, `microphone`, `clipboardWrite`, `reauthenticate`, `paymentConfirmation`, `documentCapture`, `locationOnce`, `rtcSession`"
+      "str, slice, reader, value, value ref, array value": "err Data: unknown variant `selectimage`, expected one of `selectImage`, `selectFile`, `camera`, `scanCode`, `microphone`, `clipboardWrite`, `reauthenticate`, `documentCapture`, `locationOnce`, `rtcSession`"
     },
     "unknown field": {
       "array str": "err Data: unknown field `page`, expected `operation` at line 1 column 52",
@@ -544,10 +564,10 @@
       "str, slice, reader, value, value ref, array value": "err Data: unknown field `page`, expected `operation`"
     },
     "unknown kind": {
-      "array str": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native` at line 1 column 16",
+      "array str": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 16",
       "input": "{\"kind\":\"bogus\"}",
-      "str, slice, reader": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native` at line 1 column 15",
-      "value, value ref, array value": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `native`"
+      "str, slice, reader": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native` at line 1 column 15",
+      "value, value ref, array value": "err Data: unknown variant `bogus`, expected one of `operation`, `page`, `flow`, `complete`, `native`"
     }
   },
   "UiBlock": {

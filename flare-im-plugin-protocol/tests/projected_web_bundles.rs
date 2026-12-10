@@ -13,7 +13,7 @@ fn bundle() -> ProjectedWebBundle {
         sha256: "ab".repeat(32),
         urls: vec!["https://m1.example.com/b/board.fwb".into()],
         files: Some("https://m1.example.com/b/files/".into()),
-        permissions: [BridgePermission::PluginQuery, BridgePermission::Storage].into(),
+        permissions: [BridgePermission::PluginHttp, BridgePermission::Storage].into(),
     }
 }
 
@@ -59,7 +59,7 @@ fn the_wire_shape_is_camel_case_and_omitted_when_empty() {
         json!([{"id": "board", "sha256": "ab".repeat(32),
             "urls": ["https://m1.example.com/b/board.fwb"],
             "files": "https://m1.example.com/b/files/",
-            "permissions": ["plugin.query", "storage"]}])
+            "permissions": ["plugin.http", "storage"]}])
     );
     let raw = serde_json::to_value(&projection(vec![]).plugins[0]).unwrap();
     assert!(raw.get("webBundles").is_none());

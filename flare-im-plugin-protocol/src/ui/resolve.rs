@@ -418,7 +418,8 @@ impl UiContribution {
     }
 
     /// Map action pages and continuations before emitting them. A failed mapping removes
-    /// the action and its references. `keep` checks primary targets, rows, scans and detail reads.
+    /// the action and its references. `keep` checks primary targets, journey continuations,
+    /// rows, scans and detail reads.
     pub fn retain_targets_with_pages(
         &mut self,
         mut keep: impl FnMut(&UiActionTarget) -> bool,

@@ -8,7 +8,7 @@ fn scan_manifest() -> Value {
         .as_array_mut()
         .unwrap()
         .push(json!({
-            "id":"scan", "mode":"query", "idempotent":true,
+            "id":"scan", "http":{"method":"GET","path":"/scan"}, "idempotent":true,
             "inputSchema":{"type":"object"}, "outputSchema":{"type":"object"},
             "permissionIds":["example.poll.read"], "timeoutMs":5000
         }));
@@ -71,7 +71,7 @@ fn scan_contract_is_query_only_and_claims_a_permanent_exact_route() {
         .as_array_mut()
         .unwrap()
         .last_mut()
-        .unwrap()["mode"] = json!("command");
+        .unwrap()["http"]["method"] = json!("POST");
     assert!(parse(&command).is_err());
 }
 
@@ -121,11 +121,6 @@ fn only_approved_idle_pages_can_refresh() {
     let mut value = scan_manifest();
     self::page(&mut value)["source"]["cursorPath"] = json!("/cursor");
     assert!(parse(&value).is_err());
-    for renderer in ["payment.confirm", "redPacket.pay"] {
-        let mut value = scan_manifest();
-        self::page(&mut value)["schema"]["presentation"] = json!({"renderer":renderer});
-        assert!(parse(&value).is_err());
-    }
     let mut value = scan_manifest();
     self::page(&mut value)["schema"]["inputs"] = json!([
         {"id":"password", "kind":"password", "label":"Password"}

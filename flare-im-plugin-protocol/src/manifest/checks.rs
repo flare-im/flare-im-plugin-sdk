@@ -23,9 +23,21 @@ impl PluginManifest {
                 });
             }
             ensure(
+                bundle.validate_upload_routes(self),
+                "clientExtensions.webBundles.uploads",
+                "upload slots require local prepare and complete commands and an owner-scoped read query with the private file contract",
+            )?;
+            ensure(
                 ids.insert(bundle.id.as_str()),
                 "clientExtensions.webBundles.id",
                 "duplicate web bundle",
+            )?;
+            ensure(
+                bundle.flows.iter().all(|reference| {
+                    self.declares_flow_target(reference.plugin_id.as_deref(), &reference.flow)
+                }),
+                "clientExtensions.webBundles.flows",
+                "must reference a declared journey of this plugin or a declared dependency or alias",
             )?;
         }
         let mut opened = BTreeSet::new();
@@ -54,10 +66,12 @@ impl PluginManifest {
             for (page, bundle) in &admin.page_bundles {
                 ensure(
                     admin.page(page).is_some()
-                        && ids.contains(bundle.as_str())
+                        && bundles
+                            .iter()
+                            .any(|decl| decl.id == *bundle && decl.flows.is_empty() && decl.uploads.is_empty())
                         && opened.insert(bundle),
                     "admin.pageBundles",
-                    "a staff bundle belongs to one declared staff page and cannot be opened by an app variant",
+                    "a staff bundle belongs to one declared staff page and cannot request app journeys or open in an app variant",
                 )?;
             }
         }

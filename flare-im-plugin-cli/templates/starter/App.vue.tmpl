@@ -4,7 +4,7 @@ import { FlareButton, FlareEmptyState, FlareSkeleton, useFlare, useFlareQuery } 
 
 const { locale } = useFlare();
 const zh = computed(() => locale.value.startsWith("zh"));
-const { data, error, loading, refresh } = useFlareQuery<{ text: string }>("{{op}}");
+const { data, error, loading, refresh } = useFlareQuery<{ text: string }>("/read");
 </script>
 <template>
   <main class="page">

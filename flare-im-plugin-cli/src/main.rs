@@ -1,6 +1,7 @@
 //! The `flare-plugin` command. Each subcommand is one module.
 mod bundle;
 mod check;
+mod client;
 mod dev;
 mod pack;
 mod publish;
@@ -41,6 +42,16 @@ enum Command {
     },
     /// Validate a plugin directory and report its derived kind
     Check { dir: PathBuf },
+    /// Generate the typed Web client at sdk/web/generated/client.ts
+    GenerateWebClient {
+        dir: PathBuf,
+        /// Path to the exported platform manifest for a Rust contract.
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// Fail if the generated client differs from the file on disk
+        #[arg(long)]
+        check: bool,
+    },
     /// Sign a plugin directory and write its reproducible .fpkg package
     Pack {
         dir: PathBuf,
@@ -184,6 +195,10 @@ fn main() -> Result<()> {
             if !check::errors(&source).is_empty() {
                 anyhow::bail!("the plugin is not ready to publish");
             }
+        }
+        Command::GenerateWebClient { dir, manifest, check } => {
+            let path = client::generate(&dir, manifest.as_deref(), check)?;
+            println!("{} {}", if check { "checked" } else { "wrote" }, path.display());
         }
         Command::Pack {
             dir,

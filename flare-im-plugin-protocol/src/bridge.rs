@@ -6,7 +6,7 @@
 //! channel (Android `addWebMessageListener`, iOS
 //! `WKScriptMessageHandlerWithReply`). Hosts only carry messages; the
 //! engine checks them in this order and answers with a fixed
-//! [`BridgeErrorCode`], never a Core or plugin error text:
+//! [`BridgeErrorCode`] or a localized HTTP error declared by the plugin:
 //!
 //! 1. the envelope ([`BridgeEnvelope::parse`]: at most
 //!    [`MAX_BRIDGE_ENVELOPE_BYTES`], a request with an id and a method);
@@ -28,17 +28,21 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::bundle::{BundleManifest, WebBundleDecl, is_https_url};
+use crate::bundle::is_https_url;
 use crate::fields::Fields;
+use crate::manifest::{valid_flow_reference, valid_plugin_target};
 use crate::ui::{
-    ClientPlugin, MAX_UI_ACTION_INPUT_BYTES, MAX_UI_TEXT_BYTES, NativeCapability,
-    valid_bundle_route,
+    MAX_UI_ACTION_INPUT_BYTES, MAX_UI_TEXT_BYTES, NativeCapability, valid_bundle_route,
 };
 
 /// The bridge version this protocol defines.
 pub const BRIDGE_VERSION: u32 = 1;
 /// Serialized size of one envelope.
 pub const MAX_BRIDGE_ENVELOPE_BYTES: usize = 64 * 1024;
+pub const MAX_HTTP_ENVELOPE_BYTES: usize =
+    crate::manifest::MAX_HTTP_BODY_BYTES as usize + 2 * MAX_BRIDGE_ENVELOPE_BYTES;
+/// GET requests in one bridge quota slot.
+pub const MAX_PLUGIN_BATCH_REQUESTS: usize = 8;
 /// Bytes of a request id, `[A-Za-z0-9_.:-]`.
 pub const MAX_BRIDGE_REQUEST_ID_BYTES: usize = 64;
 /// Requests of one open bundle per second.
@@ -71,10 +75,8 @@ pub const MAX_BRIDGE_ID_BYTES: usize = 128;
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 pub enum BridgePermission {
-    #[serde(rename = "plugin.query")]
-    PluginQuery,
-    #[serde(rename = "plugin.command")]
-    PluginCommand,
+    #[serde(rename = "plugin.http")]
+    PluginHttp,
     #[serde(rename = "ui.navigate")]
     UiNavigate,
     #[serde(rename = "ui.openExternal")]
@@ -87,30 +89,32 @@ pub enum BridgePermission {
     Storage,
     #[serde(rename = "clipboard")]
     Clipboard,
+    #[serde(rename = "flow")]
+    Flow,
 }
 
 /// The wire names of every [`BridgePermission`], in declaration order.
 pub const BRIDGE_PERMISSIONS: &[&str] = &[
-    "plugin.query",
-    "plugin.command",
+    "plugin.http",
     "ui.navigate",
     "ui.openExternal",
     "people.resolve",
     "media.read",
     "storage",
     "clipboard",
+    "flow",
 ];
 
 impl BridgePermission {
     pub const ALL: &'static [Self] = &[
-        Self::PluginQuery,
-        Self::PluginCommand,
+        Self::PluginHttp,
         Self::UiNavigate,
         Self::UiOpenExternal,
         Self::PeopleResolve,
         Self::MediaRead,
         Self::Storage,
         Self::Clipboard,
+        Self::Flow,
     ];
     pub fn name(self) -> &'static str {
         BRIDGE_PERMISSIONS[Self::ALL
@@ -126,37 +130,61 @@ impl BridgePermission {
     }
 }
 
-/// The bridge methods. A request names one by its wire name; an unknown
-/// name is [`BridgeErrorCode::MethodNotFound`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum BridgeMethod {
-    HostHello,
-    PluginQuery,
-    PluginCommand,
-    UiNavigate,
-    UiClose,
-    UiSetTitle,
-    UiToast,
-    UiConfirm,
-    UiResize,
-    UiOpenExternal,
-    UiSaveState,
-    HostCapability,
-    PeopleResolve,
-    MediaRead,
-    StorageGet,
-    StorageSet,
-    StorageRemove,
-    StorageKeys,
-    ClipboardWrite,
-    EventsSubscribe,
-    DiagLog,
+macro_rules! bridge_methods {
+    ($($variant:ident => $name:literal),+ $(,)?) => {
+        /// The bridge methods and their wire names.
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+        )]
+        pub enum BridgeMethod {
+            $(#[serde(rename = $name)] $variant,)+
+        }
+
+        impl BridgeMethod {
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
+            /// The wire name (`plugin.http`, ...).
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)+
+                }
+            }
+        }
+    };
+}
+
+bridge_methods! {
+    HostHello => "host.hello",
+    PluginHttp => "plugin.http",
+    PluginBatch => "plugin.batch",
+    UiNavigate => "ui.navigate",
+    UiClose => "ui.close",
+    UiSetTitle => "ui.setTitle",
+    UiToast => "ui.toast",
+    UiConfirm => "ui.confirm",
+    UiResize => "ui.resize",
+    UiOpenExternal => "ui.openExternal",
+    UiSaveState => "ui.saveState",
+    HostCapability => "host.capability",
+    PeopleResolve => "people.resolve",
+    MediaRead => "media.read",
+    StorageGet => "storage.get",
+    StorageSet => "storage.set",
+    StorageRemove => "storage.remove",
+    StorageKeys => "storage.keys",
+    ClipboardWrite => "clipboard.write",
+    EventsSubscribe => "events.subscribe",
+    DiagLog => "diag.log",
+    SealedRun => "sealed.run",
+    FlowStart => "flow.start",
+    FlowComplete => "flow.complete",
+    UiViewProtected => "ui.viewProtected",
 }
 
 /// What a method needs beyond the handshake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeMethodNeed {
-    /// Nothing: every bundle may call it.
+    /// No bridge permission. The opening context may still restrict the method.
     Nothing,
     /// The permission.
     Permission(BridgePermission),
@@ -166,57 +194,6 @@ pub enum BridgeMethodNeed {
 }
 
 impl BridgeMethod {
-    pub const ALL: &'static [Self] = &[
-        Self::HostHello,
-        Self::PluginQuery,
-        Self::PluginCommand,
-        Self::UiNavigate,
-        Self::UiClose,
-        Self::UiSetTitle,
-        Self::UiToast,
-        Self::UiConfirm,
-        Self::UiResize,
-        Self::UiOpenExternal,
-        Self::UiSaveState,
-        Self::HostCapability,
-        Self::PeopleResolve,
-        Self::MediaRead,
-        Self::StorageGet,
-        Self::StorageSet,
-        Self::StorageRemove,
-        Self::StorageKeys,
-        Self::ClipboardWrite,
-        Self::EventsSubscribe,
-        Self::DiagLog,
-    ];
-
-    /// The wire name (`plugin.query`, ...).
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::HostHello => "host.hello",
-            Self::PluginQuery => "plugin.query",
-            Self::PluginCommand => "plugin.command",
-            Self::UiNavigate => "ui.navigate",
-            Self::UiClose => "ui.close",
-            Self::UiSetTitle => "ui.setTitle",
-            Self::UiToast => "ui.toast",
-            Self::UiConfirm => "ui.confirm",
-            Self::UiResize => "ui.resize",
-            Self::UiOpenExternal => "ui.openExternal",
-            Self::UiSaveState => "ui.saveState",
-            Self::HostCapability => "host.capability",
-            Self::PeopleResolve => "people.resolve",
-            Self::MediaRead => "media.read",
-            Self::StorageGet => "storage.get",
-            Self::StorageSet => "storage.set",
-            Self::StorageRemove => "storage.remove",
-            Self::StorageKeys => "storage.keys",
-            Self::ClipboardWrite => "clipboard.write",
-            Self::EventsSubscribe => "events.subscribe",
-            Self::DiagLog => "diag.log",
-        }
-    }
-
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL
             .iter()
@@ -232,12 +209,14 @@ impl BridgeMethod {
     pub fn need(self) -> BridgeMethodNeed {
         use BridgeMethodNeed::{Capability, Nothing, Permission};
         match self {
-            Self::PluginQuery => Permission(BridgePermission::PluginQuery),
-            Self::PluginCommand => Permission(BridgePermission::PluginCommand),
+            Self::PluginHttp | Self::PluginBatch | Self::SealedRun => {
+                Permission(BridgePermission::PluginHttp)
+            }
+            Self::FlowStart => Permission(BridgePermission::Flow),
             Self::UiNavigate => Permission(BridgePermission::UiNavigate),
             Self::UiOpenExternal => Permission(BridgePermission::UiOpenExternal),
             Self::PeopleResolve => Permission(BridgePermission::PeopleResolve),
-            Self::MediaRead => Permission(BridgePermission::MediaRead),
+            Self::MediaRead | Self::UiViewProtected => Permission(BridgePermission::MediaRead),
             Self::StorageGet | Self::StorageSet | Self::StorageRemove | Self::StorageKeys => {
                 Permission(BridgePermission::Storage)
             }
@@ -251,16 +230,22 @@ impl BridgeMethod {
             | Self::UiResize
             | Self::UiSaveState
             | Self::EventsSubscribe
-            | Self::DiagLog => Nothing,
+            | Self::DiagLog
+            | Self::FlowComplete => Nothing,
         }
     }
 
     /// Whether it counts against [`BRIDGE_CONCURRENT_OPERATIONS`]: plugin
-    /// operations and host capabilities.
+    /// operations, host capabilities and protected image reads.
     pub fn is_operation(self) -> bool {
         matches!(
             self,
-            Self::PluginQuery | Self::PluginCommand | Self::HostCapability
+            Self::PluginHttp
+                | Self::PluginBatch
+                | Self::HostCapability
+                | Self::SealedRun
+                | Self::FlowStart
+                | Self::UiViewProtected
         )
     }
 }
@@ -295,12 +280,15 @@ pub struct BridgeEnvelope {
     /// Request: the method's parameters, an object (absent reads as `{}`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
+    /// SDK-generated command identity. Required only for an HTTP command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_id: Option<String>,
     /// Successful response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<Value>,
     /// Failed response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<BridgeError>,
+    pub error: Option<BridgeFailure>,
     /// Event: the topic's wire name ([`BridgeEvent`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<String>,
@@ -325,6 +313,7 @@ impl BridgeEnvelope {
             kind,
             method: None,
             params: None,
+            command_id: None,
             result: None,
             error: None,
             event: None,
@@ -349,9 +338,9 @@ impl BridgeEnvelope {
 
     /// A failed response; `id` is `None` only when the request had no
     /// readable id.
-    pub fn failure(id: Option<String>, error: BridgeError) -> Self {
+    pub fn failure(id: Option<String>, error: impl Into<BridgeFailure>) -> Self {
         Self {
-            error: Some(error),
+            error: Some(error.into()),
             ..Self::empty(BridgeMessageType::Response, id)
         }
     }
@@ -372,11 +361,17 @@ impl BridgeEnvelope {
         bytes: &[u8],
         host_bridge: u32,
     ) -> Result<Self, (Option<String>, BridgeErrorCode)> {
-        if bytes.len() > MAX_BRIDGE_ENVELOPE_BYTES {
+        if bytes.len() > MAX_HTTP_ENVELOPE_BYTES {
             return Err((None, BridgeErrorCode::PayloadTooLarge));
         }
-        let value: Value =
-            serde_json::from_slice(bytes).map_err(|_| (None, BridgeErrorCode::InvalidEnvelope))?;
+        let value: Value = serde_json::from_slice(bytes).map_err(|_| {
+            let code = if bytes.len() > MAX_BRIDGE_ENVELOPE_BYTES {
+                BridgeErrorCode::PayloadTooLarge
+            } else {
+                BridgeErrorCode::InvalidEnvelope
+            };
+            (None, code)
+        })?;
         let id = value
             .get("id")
             .and_then(Value::as_str)
@@ -386,6 +381,11 @@ impl BridgeEnvelope {
         // `invalid_envelope`, whatever field made it so.
         let envelope =
             Self::read_request(value).ok_or((id.clone(), BridgeErrorCode::InvalidEnvelope))?;
+        if bytes.len() > MAX_BRIDGE_ENVELOPE_BYTES
+            && envelope.method.as_deref() != Some(BridgeMethod::PluginHttp.name())
+        {
+            return Err((id, BridgeErrorCode::PayloadTooLarge));
+        }
         envelope.validate().map_err(|code| (id.clone(), code))?;
         if envelope.bridge == 0 || envelope.bridge > host_bridge {
             return Err((id, BridgeErrorCode::UnsupportedBridge));
@@ -400,12 +400,22 @@ impl BridgeEnvelope {
         let mut f = Fields::new(
             value,
             &[
-                "bridge", "id", "type", "method", "params", "result", "error", "event", "payload",
+                "bridge",
+                "id",
+                "type",
+                "method",
+                "params",
+                "commandId",
+                "result",
+                "error",
+                "event",
+                "payload",
             ],
         )?;
         let bridge = f.u32("bridge")?;
         let id = f.opt_string("id")?;
         let method = f.opt_string("method")?;
+        let command_id = f.opt_string("commandId")?;
         (f.string("type")? == "request"
             && ["result", "error", "event", "payload"]
                 .iter()
@@ -414,6 +424,7 @@ impl BridgeEnvelope {
             bridge,
             id,
             method,
+            command_id,
             params: f.optional("params"),
             ..Self::empty(BridgeMessageType::Request, None)
         })
@@ -427,6 +438,10 @@ impl BridgeEnvelope {
             BridgeMessageType::Request => {
                 self.id.as_deref().is_some_and(valid_request_id)
                     && self.method.is_some()
+                    && self.command_id.as_deref().is_none_or(|id| {
+                        self.method.as_deref() == Some(BridgeMethod::PluginHttp.name())
+                            && valid_request_id(id)
+                    })
                     && self.params.as_ref().is_none_or(Value::is_object)
                     && self.result.is_none()
                     && self.error.is_none()
@@ -438,6 +453,7 @@ impl BridgeEnvelope {
                     && self.result.is_some() != self.error.is_some()
                     && self.method.is_none()
                     && self.params.is_none()
+                    && self.command_id.is_none()
                     && self.event.is_none()
                     && self.payload.is_none()
             }
@@ -446,6 +462,7 @@ impl BridgeEnvelope {
                     && self.event.is_some()
                     && self.method.is_none()
                     && self.params.is_none()
+                    && self.command_id.is_none()
                     && self.result.is_none()
                     && self.error.is_none()
             }
@@ -465,12 +482,18 @@ impl BridgeEnvelope {
             .and_then(BridgeMethod::parse)
             .filter(|method| method.since() <= self.bridge)
             .ok_or(BridgeErrorCode::MethodNotFound)?;
-        BridgeRequest::decode(
+        let request = BridgeRequest::decode(
             method,
             self.params
                 .clone()
                 .unwrap_or_else(|| Value::Object(Map::new())),
-        )
+        )?;
+        if let BridgeRequest::PluginHttp(params) = &request
+            && params.method.is_query() == self.command_id.is_some()
+        {
+            return Err(BridgeErrorCode::InvalidParams);
+        }
+        Ok(request)
     }
 }
 
@@ -542,6 +565,8 @@ pub enum BridgeErrorCode {
     /// in `bundle.json`, not approved by the application, not authorized by the
     /// catalog, or a transient operation).
     PermissionDenied,
+    /// Session recovery failed or cannot continue for this opening.
+    Unauthenticated,
     /// Over [`BRIDGE_REQUESTS_PER_SECOND`] or
     /// [`BRIDGE_CONCURRENT_OPERATIONS`].
     RateLimited,
@@ -564,6 +589,10 @@ pub enum BridgeErrorCode {
     Revoked,
     /// Anything else.
     Internal,
+    /// A sealed command cannot collect confidential input while offline.
+    Offline,
+    /// The sealed command may have run. Check its status using the command id.
+    OutcomeUnknown,
 }
 
 impl BridgeErrorCode {
@@ -575,6 +604,7 @@ impl BridgeErrorCode {
         Self::InvalidParams,
         Self::PayloadTooLarge,
         Self::PermissionDenied,
+        Self::Unauthenticated,
         Self::RateLimited,
         Self::Cancelled,
         Self::GestureRequired,
@@ -585,6 +615,8 @@ impl BridgeErrorCode {
         Self::OperationFailed,
         Self::Revoked,
         Self::Internal,
+        Self::Offline,
+        Self::OutcomeUnknown,
     ];
 
     /// The wire code (`permission_denied`, ...).
@@ -597,6 +629,7 @@ impl BridgeErrorCode {
             Self::InvalidParams => "invalid_params",
             Self::PayloadTooLarge => "payload_too_large",
             Self::PermissionDenied => "permission_denied",
+            Self::Unauthenticated => "unauthenticated",
             Self::RateLimited => "rate_limited",
             Self::Cancelled => "cancelled",
             Self::GestureRequired => "gesture_required",
@@ -607,6 +640,8 @@ impl BridgeErrorCode {
             Self::OperationFailed => "operation_failed",
             Self::Revoked => "revoked",
             Self::Internal => "internal",
+            Self::Offline => "offline",
+            Self::OutcomeUnknown => "outcome_unknown",
         }
     }
 
@@ -624,6 +659,7 @@ impl BridgeErrorCode {
             Self::InvalidParams => "plugin.bridge.invalidParams",
             Self::PayloadTooLarge => "plugin.bridge.payloadTooLarge",
             Self::PermissionDenied => "plugin.bridge.permissionDenied",
+            Self::Unauthenticated => "plugin.bridge.unauthenticated",
             Self::RateLimited => "plugin.bridge.rateLimited",
             Self::Cancelled => "plugin.bridge.cancelled",
             Self::GestureRequired => "plugin.bridge.gestureRequired",
@@ -634,62 +670,14 @@ impl BridgeErrorCode {
             Self::OperationFailed => "plugin.bridge.operationFailed",
             Self::Revoked => "plugin.bridge.revoked",
             Self::Internal => "plugin.bridge.internal",
+            Self::Offline => "plugin.bridge.offline",
+            Self::OutcomeUnknown => "plugin.bridge.outcomeUnknown",
         }
     }
 
     /// Whether the same request may succeed later unchanged.
     pub fn retryable(self) -> bool {
         matches!(self, Self::RateLimited | Self::Unavailable | Self::Timeout)
-    }
-}
-
-/// Event topics.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-pub enum BridgeEvent {
-    /// [`BridgeTheme`].
-    #[serde(rename = "theme.changed")]
-    ThemeChanged,
-    /// [`LocaleChangedPayload`].
-    #[serde(rename = "locale.changed")]
-    LocaleChanged,
-    /// [`VisibilityChangedPayload`].
-    #[serde(rename = "visibility.changed")]
-    VisibilityChanged,
-    /// `{}`: the plugin's catalog entry changed; re-read what depends on it.
-    #[serde(rename = "catalog.changed")]
-    CatalogChanged,
-    /// [`LifecycleRevokedPayload`]; always delivered, subscribed or not. The
-    /// host closes the bundle right after.
-    #[serde(rename = "lifecycle.revoked")]
-    LifecycleRevoked,
-    /// [`EntityStatePayload`]: shared state of one of this plugin's entities.
-    #[serde(rename = "entity.state")]
-    EntityState,
-}
-
-impl BridgeEvent {
-    pub const ALL: &'static [Self] = &[
-        Self::ThemeChanged,
-        Self::LocaleChanged,
-        Self::VisibilityChanged,
-        Self::CatalogChanged,
-        Self::LifecycleRevoked,
-        Self::EntityState,
-    ];
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::ThemeChanged => "theme.changed",
-            Self::LocaleChanged => "locale.changed",
-            Self::VisibilityChanged => "visibility.changed",
-            Self::CatalogChanged => "catalog.changed",
-            Self::LifecycleRevoked => "lifecycle.revoked",
-            Self::EntityState => "entity.state",
-        }
-    }
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|event| event.name() == name)
     }
 }
 
@@ -785,89 +773,11 @@ impl BridgeConversation {
     }
 }
 
+mod http;
 mod params;
+pub use http::*;
 pub use params::*;
 mod request;
 pub use request::*;
-/// What an open bundle may do: `bundle.json` intersected with what the
-/// application approved and the catalog authorizes. The engine builds it once per
-/// opening ([`Self::new`]) and checks every request with it
-/// ([`Self::authorize`]); hosts do not repeat the check.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BridgeGrant {
-    /// `bundle.json` permissions ∩ the catalog entry's approved permissions.
-    pub permissions: BTreeSet<BridgePermission>,
-    /// `bundle.json` operations ∩ the catalog's `operations`, without the
-    /// catalog's `transientOperations`.
-    pub operations: BTreeSet<String>,
-    /// [`Self::operations`] ∩ the catalog's `queryOperations`: what
-    /// `plugin.query` may call.
-    pub query_operations: BTreeSet<String>,
-    /// `bundle.json` capabilities ∩ the catalog's `nativeCapabilities` ∩
-    /// what the host offers.
-    pub capabilities: BTreeSet<NativeCapability>,
-}
-
-impl BridgeGrant {
-    /// The grant of `bundle` (read from the verified archive) as `entry`
-    /// (the catalog's [`WebBundleDecl`], with its approved permissions) of
-    /// `plugin` (the catalog plugin) allows it on a host offering
-    /// `host_native` (the wire names of the descriptor's `native`).
-    pub fn new(
-        bundle: &BundleManifest,
-        entry: &WebBundleDecl,
-        plugin: &ClientPlugin,
-        host_native: &BTreeSet<String>,
-    ) -> Self {
-        // Inserted one by one: collecting a set sorts first, a copy of the
-        // sorting code for each element type.
-        let mut grant = Self::default();
-        for operation in &bundle.operations {
-            if plugin.operations.contains(operation)
-                && !plugin.transient_operations.contains(operation)
-            {
-                if plugin.query_operations.contains(operation) {
-                    grant.query_operations.insert(operation.clone());
-                }
-                grant.operations.insert(operation.clone());
-            }
-        }
-        for permission in &bundle.permissions {
-            if entry.permissions.contains(permission) {
-                grant.permissions.insert(*permission);
-            }
-        }
-        for capability in &bundle.capabilities {
-            if plugin.extensions.native_capabilities.contains(capability)
-                && host_native.contains(capability.name())
-            {
-                grant.capabilities.insert(*capability);
-            }
-        }
-        grant
-    }
-
-    /// Step 5 of the check order: the method's permission, then the
-    /// operation (`plugin.query` a granted query operation, `plugin.command`
-    /// a granted operation, never a transient one) or the capability.
-    pub fn authorize(&self, request: &BridgeRequest) -> Result<(), BridgeErrorCode> {
-        let allowed = match request.method().need() {
-            BridgeMethodNeed::Nothing => true,
-            BridgeMethodNeed::Permission(permission) => self.permissions.contains(&permission),
-            BridgeMethodNeed::Capability => match request {
-                BridgeRequest::HostCapability(params) => self.capabilities.contains(&params.name),
-                _ => false,
-            },
-        } && match request {
-            BridgeRequest::PluginQuery(params) => self.query_operations.contains(&params.operation),
-            BridgeRequest::PluginCommand(params) => self.operations.contains(&params.operation),
-            _ => true,
-        };
-        if allowed {
-            Ok(())
-        } else {
-            Err(BridgeErrorCode::PermissionDenied)
-        }
-    }
-}
+mod grant;
+pub use grant::*;

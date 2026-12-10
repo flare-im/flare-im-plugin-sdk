@@ -1,3 +1,4 @@
+import { PluginHttpError } from "../src/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -25,7 +26,9 @@ const HELLO: HelloResult = {
   locale: "en",
   theme: { mode: "dark", tokens: {} },
   presentation: "page",
-  permissions: ["plugin.query", "plugin.command"],
+  permissions: ["plugin.http"],
+  methods: ["host.hello", "plugin.http", "plugin.batch", "sealed.run"],
+  sealedKinds: ["pin"],
 };
 
 /** A host that records requests and answers when the test says so. */
@@ -71,9 +74,11 @@ describe("handshake", () => {
     expect(host.sent[0].type).toBe("request");
     expect(host.sent[0].bridge).toBe(1);
     expect(client.context.pluginId).toBe("acme.board");
+    expect(client.context.methods).toContain("sealed.run");
+    expect(client.context.sealedKinds).toEqual(["pin"]);
     expect(client.theme?.mode).toBe("dark");
     expect(client.locale).toBe("en");
-    expect(client.can("plugin.query")).toBe(true);
+    expect(client.can("plugin.http")).toBe(true);
     expect(client.can("storage")).toBe(false);
   });
 
@@ -101,17 +106,37 @@ describe("handshake", () => {
 });
 
 describe("device", () => {
-  it("uses one bridge for camera, microphone and pickers", async () => {
+  it("uses one bridge for camera and pickers", async () => {
     const { client, host } = await connected();
     for (const [method, name] of [
-      ["takePhoto", "camera"], ["recordAudio", "microphone"], ["pickImage", "selectImage"], ["pickFile", "selectFile"],
+      ["takePhoto", "camera"], ["pickImage", "selectImage"], ["pickFile", "selectFile"],
     ] as const) {
       const pending = client.device[method]("receipt");
       const request = host.last("host.capability");
-      expect(request.params).toEqual({ name, params: { into: "receipt" } });
-      host.reply(request.id!, { fileId: "private-1" });
-      await expect(pending).resolves.toEqual({ fileId: "private-1" });
+      expect(request.params).toEqual({ name, params: { upload: "receipt" } });
+      host.reply(request.id!, { fileId: "private-1", contentType: "image/jpeg", size: 4 });
+      await expect(pending).resolves.toEqual({ fileId: "private-1", contentType: "image/jpeg", size: 4 });
     }
+  });
+
+  it("sends typed reauthentication and document capture parameters on the shared capability method", async () => {
+    const { client, host } = await connected();
+    const input = {
+      action: "reset", challengeOperation: "plugin.example.code.challenge",
+      completeOperation: "plugin.example.code.complete", expectedRevision: "1", purpose: "securityCode",
+    };
+    const reauth = client.host.capability("reauthenticate", input);
+    let request = host.last("host.capability");
+    expect(request.params).toEqual({ name: "reauthenticate", params: input });
+    host.reply(request.id!, { data: { verified: true } });
+    await expect(reauth).resolves.toEqual({ data: { verified: true } });
+
+    const capture = client.host.capability("documentCapture", { upload: "front" });
+    request = host.last("host.capability");
+    expect(request.params).toEqual({ name: "documentCapture", params: { upload: "front" } });
+    host.reply(request.id!, { fileId: "private-1", contentType: "image/jpeg", size: 4 });
+    await expect(capture).resolves.toEqual({ fileId: "private-1", contentType: "image/jpeg", size: 4 });
+    client.close();
   });
 
   it("returns a single location with coarse precision by default", async () => {
@@ -136,6 +161,74 @@ describe("device", () => {
   });
 });
 
+describe("plugin bridge extensions", () => {
+  it("sends sealed parameters and preserves offline and unknown outcome errors", async () => {
+    const { client, host } = await connected();
+    const params = { operation: "plugin.example.verify", input: { request: "test" }, commandId: "verify-1" };
+    const pending = client.sealed.run<{ verified: boolean }>(params);
+    expect(host.last("sealed.run").params).toEqual(params);
+    host.reply(host.last("sealed.run").id!, { data: { verified: true }, commandId: "verify-1" });
+    const outcome = await pending;
+    expect(outcome.data.verified).toBe(true);
+    expect(outcome.commandId).toBe("verify-1");
+    for (const code of ["offline", "outcome_unknown"] as const) {
+      const rejected = client.sealed.run(params);
+      host.fail(host.last("sealed.run").id!, { code });
+      await expect(rejected).rejects.toMatchObject({ code, retryable: false });
+    }
+    expect(host.sent.filter((entry) => entry.method === "sealed.run")).toHaveLength(3);
+    client.close();
+  });
+
+  it("types flow start, completion and recovered result events", async () => {
+    const { client, host } = await connected();
+    const pending = client.flow.start({ pluginId: "@funds", flow: "flow.pay", input: { order: "test" } });
+    expect(host.last("flow.start").params).toEqual({ pluginId: "@funds", flow: "flow.pay", input: { order: "test" } });
+    host.reply(host.last("flow.start").id!, { status: "completed", output: { status: "paid" } });
+    expect((await pending).status).toBe("completed");
+    const complete = client.flow.complete({ status: "verified" });
+    expect(host.last("flow.complete").params).toEqual({ output: { status: "verified" } });
+    host.reply(host.last("flow.complete").id!, null);
+    await expect(complete).resolves.toBeUndefined();
+    const denied = client.flow.complete();
+    host.fail(host.last("flow.complete").id!, { code: "permission_denied" });
+    await expect(denied).rejects.toMatchObject({ code: "permission_denied" });
+
+    const status = vi.fn();
+    const off = client.on("flow.result", (result) => status(result.status));
+    expect(host.last("events.subscribe").params).toEqual({ topics: ["flow.result"] });
+    host.reply(host.last("events.subscribe").id!, null);
+    host.event("flow.result", { status: "cancelled" });
+    expect(status).toHaveBeenCalledWith("cancelled");
+    off();
+    host.event("flow.result", { status: "completed" });
+    expect(status).toHaveBeenCalledTimes(1);
+    client.close();
+  });
+
+  it("opens the host protected viewer and routes to an alias page", async () => {
+    const { client, host } = await connected();
+    const view = client.ui.viewProtected({ fileId: "private-1", upload: "front" });
+    expect(host.last("ui.viewProtected").params).toEqual({ fileId: "private-1", upload: "front" });
+    host.reply(host.last("ui.viewProtected").id!, null);
+    await expect(view).resolves.toBeUndefined();
+    const denied = client.ui.viewProtected({ fileId: "private-2", upload: "front" });
+    host.fail(host.last("ui.viewProtected").id!, { code: "permission_denied" });
+    await expect(denied).rejects.toMatchObject({ code: "permission_denied" });
+
+    const pdf = client.ui.viewProtected({ fileId: "private-pdf", upload: "front" });
+    host.fail(host.last("ui.viewProtected").id!, { code: "unavailable" });
+    await expect(pdf).rejects.toMatchObject({ code: "unavailable" });
+
+    const navigate = client.ui.navigate({ pluginId: "@funds", page: "page.home" });
+    expect(host.last("ui.navigate").params).toEqual({ pluginId: "@funds", page: "page.home" });
+    host.reply(host.last("ui.navigate").id!, null);
+    await expect(navigate).resolves.toBeUndefined();
+    await expect(client.ui.navigate({ pluginId: "@funds", bundleRoute: "/" })).rejects.toMatchObject({ code: "invalid_params" });
+    client.close();
+  });
+});
+
 describe("requests", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -151,18 +244,71 @@ describe("requests", () => {
 
   it("resolves a query with the operation's data", async () => {
     const { host, client } = await connected();
-    const result = client.plugin.query<{ open: number }>("task.dashboard.get", { range: "week" });
-    const sent = host.last("plugin.query");
-    expect(sent.params).toEqual({ operation: "task.dashboard.get", input: { range: "week" } });
-    host.reply(sent.id!, { data: { open: 3 } });
+    const result = client.api.get<{ open: number }>("/tasks", { query: { range: "week" } });
+    const sent = host.last("plugin.http");
+    expect(sent.params).toEqual({ method: "GET", path: "/tasks", query: { range: "week" } });
+    expect(sent.commandId).toBeUndefined();
+    host.reply(sent.id!, { status: 200, body: { open: 3 } });
     await expect(result).resolves.toEqual({ open: 3 });
   });
 
-  it("returns the command id the host logged", async () => {
+  it("decodes a batch in request order and exposes item errors by code", async () => {
     const { host, client } = await connected();
-    const result = client.plugin.command("task.reschedule", { id: "t1" });
-    host.reply(host.last("plugin.command").id!, { data: { ok: true }, commandId: "cmd-1" });
-    await expect(result).resolves.toEqual({ data: { ok: true }, commandId: "cmd-1" });
+    const first = { path: "/tasks", query: { limit: 5 } };
+    const second = { path: "/status" };
+    const result = client.api.batch([first, second]);
+    const sent = host.last("plugin.batch");
+    expect(sent.params).toEqual({ requests: [first, second] });
+    host.reply(sent.id!, { results: [{ result: { status: 200, body: [] } }, { result: { status: 200, body: { live: true } } }] });
+    await expect(result).resolves.toEqual([[], { live: true }]);
+    const failing = client.api.batch([first]);
+    host.reply(host.last("plugin.batch").id!, { results: [{ error: { status: 503, code: "offline", message: "Offline", retryable: false } }] });
+    await expect(failing).rejects.toBeInstanceOf(PluginHttpError);
+    await expect(failing).rejects.toMatchObject({ code: "offline" });
+  });
+
+  it("generates a sealed command ID and returns it on unknown outcome", async () => {
+    const { client, host } = await connected();
+    const pending = client.sealed.run({ operation: "acme.board.confirm", input: { orderId: "o1" } });
+    const sent = host.last("sealed.run");
+    const params = sent.params as { commandId: string };
+    expect(params.commandId).toMatch(/^[A-Za-z0-9_.:-]{1,64}$/);
+    host.fail(sent.id!, { code: "outcome_unknown" });
+    await expect(pending).rejects.toMatchObject({ code: "outcome_unknown", commandId: params.commandId });
+    expect(host.sent.filter(request => request.method === "sealed.run")).toHaveLength(1);
+  });
+
+  it("owns command identity while the host recovers the session", async () => {
+    const { host, client } = await connected();
+    const result = client.api.patch("/tasks/t1", { body: { due: 2 }, idempotencyKey: "move-t1" });
+    const sent = host.last("plugin.http");
+    expect(sent.commandId).toBeTruthy();
+    expect(sent.params).toEqual({ method: "PATCH", path: "/tasks/t1", body: { due: 2 }, idempotencyKey: "move-t1" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(host.sent.filter((request) => request.method === "plugin.http")).toEqual([sent]);
+    host.reply(sent.id!, { status: 200, body: { ok: true } });
+    await expect(result).resolves.toEqual({ ok: true });
+
+    const next = client.api.delete("/tasks/t2");
+    expect(host.last("plugin.http").commandId).not.toBe(sent.commandId);
+    host.reply(host.last("plugin.http").id!, { status: 204, body: null });
+    await expect(next).resolves.toBeNull();
+  });
+
+  it("retries a transport timeout with the original command id and input", async () => {
+    const { host, client } = await connected();
+    const body = { title: "original" };
+    const result = client.api.put("/orders/o1", { body, idempotencyKey: "edit" }, { timeoutMs: 100 });
+    const first = host.last("plugin.http");
+    body.title = "mutated";
+    await vi.advanceTimersByTimeAsync(101);
+    const second = host.last("plugin.http");
+    expect(second.id).not.toBe(first.id);
+    expect(second.commandId).toBe(first.commandId);
+    expect(second.params).toEqual({ method: "PUT", path: "/orders/o1", body: { title: "original" }, idempotencyKey: "edit" });
+    host.reply(first.id!, { status: 200, body: { stale: true } });
+    host.reply(second.id!, { status: 200, body: { updated: true } });
+    await expect(result).resolves.toEqual({ updated: true });
   });
 
   it("times out with a retryable timeout error and drops the late answer", async () => {
@@ -187,16 +333,17 @@ describe("requests", () => {
     await expect(result).resolves.toBe(true);
   });
 
-  it("maps error responses to typed errors", async () => {
+  it("maps HTTP and session failure responses to typed errors", async () => {
     const { host, client } = await connected();
-    const result = client.plugin.query("task.secret");
-    host.fail(host.last("plugin.query").id!, { code: "permission_denied", messageKey: "plugin.bridge.permissionDenied" });
-    const error = (await result.catch((e: unknown) => e)) as FlareBridgeError;
-    expect(error).toBeInstanceOf(FlareBridgeError);
-    expect(error.code).toBe("permission_denied");
-    expect(error.messageKey).toBe("plugin.bridge.permissionDenied");
-    expect(error.retryable).toBe(false);
-    expect(error.method).toBe("plugin.query");
+    const result = client.api.get("/secret");
+    host.fail(host.last("plugin.http").id!, { status: 409, code: "plugin.task.locked", message: "Locked", retryable: true });
+    const error: unknown = await result.catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(PluginHttpError);
+    expect(error).toMatchObject({ status: 409, code: "plugin.task.locked", message: "Locked", retryable: true });
+
+    const pending = client.api.head("/secret");
+    host.fail(host.last("plugin.http").id!, { code: "unauthenticated", messageKey: "plugin.bridge.unauthenticated" });
+    await expect(pending).rejects.toMatchObject({ status: 401, code: "unauthenticated", retryable: false });
   });
 
   it("keeps the plugin code of operation_failed only, and only a plain one", () => {
@@ -211,7 +358,7 @@ describe("requests", () => {
   it("refuses an envelope over 64 KiB without sending it", async () => {
     const { host, client } = await connected();
     const before = host.sent.length;
-    await expect(client.plugin.query("x", { blob: "a".repeat(MAX_BRIDGE_ENVELOPE_BYTES) })).rejects.toMatchObject({ code: "payload_too_large" });
+    await expect(client.ui.setTitle("a".repeat(MAX_BRIDGE_ENVELOPE_BYTES))).rejects.toMatchObject({ code: "payload_too_large" });
     expect(host.sent.length).toBe(before);
   });
 
@@ -234,33 +381,33 @@ describe("requests", () => {
   it("cancels on abort", async () => {
     const { client } = await connected();
     const controller = new AbortController();
-    const result = client.plugin.query("x", {}, { signal: controller.signal });
+    const result = client.request("plugin.http", { method: "GET", path: "/x" }, { signal: controller.signal });
     controller.abort();
     await expect(result).rejects.toMatchObject({ code: "cancelled" });
   });
 
   it("fails what is waiting with cancelled on close", async () => {
     const { client } = await connected();
-    const result = client.plugin.query("x");
+    const result = client.api.get("/x");
     client.close();
     await expect(result).rejects.toMatchObject({ code: "cancelled" });
-    await expect(client.plugin.query("y")).rejects.toMatchObject({ code: "cancelled" });
+    await expect(client.api.get("/y")).rejects.toMatchObject({ code: "cancelled" });
   });
 
   it("keeps at most four operations in flight and queues the rest", async () => {
     const { host, client } = await connected();
-    const results = Array.from({ length: BRIDGE_CONCURRENT_OPERATIONS + 2 }, (_, i) => client.plugin.query(`op${i}`));
-    expect(host.sent.filter((e) => e.method === "plugin.query")).toHaveLength(BRIDGE_CONCURRENT_OPERATIONS);
+    const results = Array.from({ length: BRIDGE_CONCURRENT_OPERATIONS + 2 }, (_, i) => client.api.get(`/op${i}`));
+    expect(host.sent.filter((e) => e.method === "plugin.http")).toHaveLength(BRIDGE_CONCURRENT_OPERATIONS);
     // Non-operations are not held back.
     const title = client.ui.setTitle("t");
     const titleRequest = host.last("ui.setTitle");
     expect(titleRequest).toBeDefined();
     host.reply(titleRequest.id!, null);
     await title;
-    const first = host.sent.find((e) => e.method === "plugin.query")!;
-    host.reply(first.id!, { data: 1 });
+    const first = host.sent.find((e) => e.method === "plugin.http")!;
+    host.reply(first.id!, { status: 200, body: 1 });
     await results[0];
-    expect(host.sent.filter((e) => e.method === "plugin.query")).toHaveLength(BRIDGE_CONCURRENT_OPERATIONS + 1);
+    expect(host.sent.filter((e) => e.method === "plugin.http")).toHaveLength(BRIDGE_CONCURRENT_OPERATIONS + 1);
     client.close();
     await Promise.allSettled(results);
   });

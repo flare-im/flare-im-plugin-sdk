@@ -101,6 +101,12 @@
       },
       "maxProperties": 16
     },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PluginErrorDeclaration"
+      }
+    },
     "eventSubscriptions": {
       "description": "Core observations delivered asynchronously, after approval of their permissions/scopes.",
       "type": "array",
@@ -158,6 +164,14 @@
     },
     "version": {
       "type": "string"
+    },
+    "workloadOperations": {
+      "description": "Declared operations reached through independently authenticated workload gRPC endpoints.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256
     }
   },
   "additionalProperties": false,
@@ -404,6 +418,17 @@
         "audience": {
           "$ref": "#/$defs/AdminAudience"
         },
+        "group": {
+          "description": "Optional directory below the plugin's operations or analytics directory.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminNavigationGroup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "icon": {
           "description": "Kit icon name ([`crate::manifest::UI_ICON_PATTERN`]).",
           "type": [
@@ -446,6 +471,26 @@
         "section",
         "label",
         "page"
+      ]
+    },
+    "AdminNavigationGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
       ]
     },
     "AdminNavigationPage": {
@@ -508,10 +553,6 @@
           "description": "Wire operation declared in `capabilities`.",
           "type": "string"
         },
-        "mode": {
-          "description": "Must equal the capability operation's `mode`.",
-          "$ref": "#/$defs/OperationMode"
-        },
         "permission": {
           "description": "One of [`PluginAdmin::permissions`]: the staff ticket must carry its code.",
           "type": "string"
@@ -528,7 +569,6 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "mode",
         "permission"
       ]
     },
@@ -920,14 +960,59 @@
       "description": "Permissions a `bundle.json` asks for and an application approves.",
       "type": "string",
       "enum": [
-        "plugin.query",
-        "plugin.command",
+        "plugin.http",
         "ui.navigate",
         "ui.openExternal",
         "people.resolve",
         "media.read",
         "storage",
-        "clipboard"
+        "clipboard",
+        "flow"
+      ]
+    },
+    "BundleUploadSlot": {
+      "description": "A bundle's private file input and its host-only storage routes.",
+      "type": "object",
+      "properties": {
+        "accept": {
+          "description": "Exact MIME types, lowercase and without wildcards or parameters.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,64}$"
+        },
+        "maxBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "maximum": 5242880,
+          "minimum": 1
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "readOperation": {
+          "description": "Owner-scoped query taking `{fileId}` and returning a short-lived `readUrl`.",
+          "type": "string"
+        },
+        "upload": {
+          "description": "The same prepare, complete and purpose contract as a declarative file input.",
+          "$ref": "#/$defs/UiFileUpload"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "accept",
+        "maxBytes",
+        "protected",
+        "upload",
+        "readOperation"
       ]
     },
     "Capability": {
@@ -1026,7 +1111,7 @@
             "$ref": "#/$defs/DependencyMember"
           },
           "maxItems": 8,
-          "minItems": 2
+          "minItems": 1
         },
         "optional": {
           "type": "boolean",
@@ -1103,6 +1188,26 @@
       },
       "additionalProperties": false
     },
+    "FlowRef": {
+      "type": "object",
+      "properties": {
+        "flow": {
+          "description": "A relative journey id, `flow.<name>`.",
+          "type": "string"
+        },
+        "pluginId": {
+          "description": "Omit for this plugin, or name a declared dependency or an `@alias`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "flow"
+      ]
+    },
     "HostCapability": {
       "anyOf": [
         {
@@ -1120,6 +1225,53 @@
         {
           "$ref": "#/$defs/ResourceCapability"
         }
+      ]
+    },
+    "HttpAudience": {
+      "type": "string",
+      "enum": [
+        "user",
+        "staff"
+      ]
+    },
+    "HttpBinding": {
+      "type": "object",
+      "properties": {
+        "audience": {
+          "$ref": "#/$defs/HttpAudience",
+          "default": "user"
+        },
+        "maxBodyBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 1048576,
+          "minimum": 1
+        },
+        "method": {
+          "$ref": "#/$defs/HttpMethod"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path"
+      ]
+    },
+    "HttpMethod": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
       ]
     },
     "LocationOnceParams": {
@@ -1150,7 +1302,7 @@
       ]
     },
     "NativeCapability": {
-      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId`, a signed ticket, a session handle).",
+      "description": "A capability the host provides to every plugin, named for what it does,\nnever for who uses it. Secrets stay in the host: a plugin gets a result\nits server can verify (a `fileId` or a completed operation result).",
       "oneOf": [
         {
           "type": "string",
@@ -1171,11 +1323,6 @@
           "description": "Host-owned verification. Secrets remain in an ephemeral host flow.",
           "type": "string",
           "const": "reauthenticate"
-        },
-        {
-          "description": "The host shows the order a plugin operation returned\n([`PaymentConfirmationOrder`], `data.confirmation`), verifies the\nviewer (payment password or biometrics) and calls the order's\ntransient operation with a Core-issued ticket. Started by an\noperation result, never by a declared action.",
-          "type": "string",
-          "const": "paymentConfirmation"
         },
         {
           "description": "The host frames, compresses and strips an identity document photo,\nuploads it privately and writes `{fileId}` into a `document` input.",
@@ -1205,20 +1352,6 @@
         },
         {
           "$ref": "#/$defs/RtcSessionParams"
-        }
-      ]
-    },
-    "OperationMode": {
-      "oneOf": [
-        {
-          "description": "May change state; invoked on a user gesture or by the plugin's own flow.",
-          "type": "string",
-          "const": "command"
-        },
-        {
-          "description": "Reads only; safe for hosts to call in the background.",
-          "type": "string",
-          "const": "query"
         }
       ]
     },
@@ -1365,6 +1498,36 @@
         "versionRange"
       ]
     },
+    "PluginErrorDeclaration": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "messages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 599,
+          "minimum": 400
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "status",
+        "messages",
+        "retryable"
+      ]
+    },
     "PluginEvent": {
       "type": "object",
       "properties": {
@@ -1475,6 +1638,17 @@
             "$ref": "#/$defs/HostCapability"
           }
         },
+        "http": {
+          "description": "Required for user and staff operations. Internal callbacks have no route.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HttpBinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Relative to the capability id; the wire operation is `<capability>.<id>`.",
           "type": "string"
@@ -1483,10 +1657,6 @@
           "type": "boolean"
         },
         "inputSchema": true,
-        "mode": {
-          "description": "`query` declares that the operation only reads: hosts may call it in\nthe background without a user gesture (a card's `viewerState`, an\naccount entry's `summary`). Default `command`. The plugin still\nauthorizes every call; the mode only says what a host may schedule.",
-          "$ref": "#/$defs/OperationMode"
-        },
         "outputSchema": true,
         "ownerScoped": {
           "description": "`query` only: the plugin answers with the caller's own data only (a\nuser reading their own identity documents), checked by the plugin\nservice per call. What lets a user page read through protected\nmedia.",
@@ -1498,13 +1668,24 @@
             "type": "string"
           }
         },
+        "sealed": {
+          "description": "The host alone collects this command's confidential input.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SealedField"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "timeoutMs": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
         "transient": {
-          "description": "`command` only: the operation runs only once the host confirmed it\nwith the viewer through a host capability (the `operation` of a\n`paymentConfirmation` order). No declared action, bundle command or\nbackground call reaches it; clients read the set as the catalog's\n`transientOperations`.",
+          "description": "`command` only: a step invoked by host reauthentication. No direct action, bundle command or\nbackground call reaches it; clients read the set as the catalog's\n`transientOperations`.",
           "type": "boolean"
         }
       },
@@ -1663,6 +1844,84 @@
         "media"
       ]
     },
+    "SealedConfirmation": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "promptI18n": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "prompt"
+      ]
+    },
+    "SealedField": {
+      "type": "object",
+      "properties": {
+        "confirmation": {
+          "description": "An independently entered confirmation for a reauthentication completion.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SealedConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SealedKind"
+        },
+        "prompt": {
+          "description": "The title shown by the host's sealed input panel.",
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "promptI18n": {
+          "description": "Publisher-owned overrides by locale.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9-]{1,32}$"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "kind",
+        "prompt"
+      ]
+    },
+    "SealedKind": {
+      "type": "string",
+      "enum": [
+        "pin",
+        "password"
+      ]
+    },
     "ServiceMode": {
       "type": "string",
       "enum": [
@@ -1708,10 +1967,10 @@
           ]
         },
         "continuation": {
-          "description": "Navigate only after a verified successful operation response.",
+          "description": "Continue only after a verified successful operation or journey response.",
           "anyOf": [
             {
-              "$ref": "#/$defs/UiPageTransition"
+              "$ref": "#/$defs/UiActionContinuation"
             },
             {
               "type": "null"
@@ -1807,6 +2066,17 @@
         "target"
       ]
     },
+    "UiActionContinuation": {
+      "description": "A page transition, or a journey followed by a page transition.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UiPageTransition"
+        },
+        {
+          "$ref": "#/$defs/UiFlowTransition"
+        }
+      ]
+    },
     "UiActionGroup": {
       "description": "The list group a page draws a destination action in: `common` (everyday\ndestinations) or `records` (records and settings). Presentation only.",
       "type": "string",
@@ -1869,6 +2139,46 @@
           "required": [
             "kind",
             "page"
+          ]
+        },
+        {
+          "description": "Start a journey, optionally in a dependency.",
+          "type": "object",
+          "properties": {
+            "flow": {
+              "type": "string"
+            },
+            "input": true,
+            "kind": {
+              "type": "string",
+              "const": "flow"
+            },
+            "pluginId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "flow"
+          ]
+        },
+        {
+          "description": "Finish the journey opened at this page.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "complete"
+            },
+            "output": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
           ]
         },
         {
@@ -3414,6 +3724,13 @@
             "null"
           ]
         },
+        "entry": {
+          "description": "Flow only: the id of a page contribution of this plugin.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "firstScreenRank": {
           "description": "composer-action only: position on the first screen of the default panel.",
           "type": [
@@ -3439,6 +3756,9 @@
         },
         "id": {
           "type": "string"
+        },
+        "inputSchema": {
+          "description": "Flow only: the JSON Schema for the caller's input."
         },
         "kind": {
           "$ref": "#/$defs/UiContributionKind"
@@ -3486,11 +3806,15 @@
           "format": "int32",
           "default": 1000
         },
+        "outputSchema": {
+          "description": "Flow only: the JSON Schema for the result's output."
+        },
         "preview": {
           "description": "Sample data the marketplace renders this contribution with: an object\nof at most [`MAX_UI_PREVIEW_BYTES`]. Never read at run time; hosts\nleave it out of the client catalog."
         },
         "requiredPermissions": {
           "type": "array",
+          "default": [],
           "items": {
             "type": "string"
           }
@@ -3584,10 +3908,7 @@
       "additionalProperties": false,
       "required": [
         "kind",
-        "id",
-        "schemaVersion",
-        "schema",
-        "requiredPermissions"
+        "id"
       ]
     },
     "UiContributionKind": {
@@ -3611,6 +3932,11 @@
           "description": "An exact, approved scan route resolved by this plugin's query.",
           "type": "string",
           "const": "scan-handler"
+        },
+        {
+          "description": "A user journey launched through one of this plugin's pages.",
+          "type": "string",
+          "const": "flow"
         }
       ]
     },
@@ -3765,7 +4091,7 @@
           }
         },
         "errors": {
-          "description": "What a refusal of one of this document's actions means to the\nviewer, by the plugin's refusal code (`[A-Z][A-Z0-9_]*`, at most 64\nbytes; at most [`MAX_UI_ERROR_TEXTS`] codes), translated through\n`texts` ([`Self::refusal_text`]). The engine hands the host these\nwords with a refusal of that code; without them the host says its\nown generic line (docs/plugin-experience.md R8).",
+          "description": "What a refusal of one of this document's actions means to the\nviewer, by the plugin's refusal code (at most [`MAX_UI_ERROR_TEXTS`]\ncodes), translated through\n`texts` ([`Self::refusal_text`]). The engine hands the host these\nwords with a refusal of that code; without them the host says its\nown generic line (docs/plugin-experience.md R8).",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -4153,6 +4479,39 @@
         "prepareOperation",
         "completeOperation",
         "purpose"
+      ]
+    },
+    "UiFlowTransition": {
+      "type": "object",
+      "properties": {
+        "flow": {
+          "description": "Relative journey id, `flow.<name>`.",
+          "type": "string"
+        },
+        "input": {
+          "description": "Input names and paths into the initiating operation's result data.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "next": {
+          "description": "Open this page after completion. Paths start in `/operation` (the\ninitiating operation's result data) or `/output` (the journey output).\nThe target is relative to the initiating plugin. No automatic action.",
+          "$ref": "#/$defs/UiPageTransition"
+        },
+        "pluginId": {
+          "description": "Omit for this plugin, or name a declared dependency or `@alias`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "flow",
+        "next"
       ]
     },
     "UiHeroTone": {
@@ -4669,7 +5028,7 @@
           ]
         },
         "run": {
-          "description": "An action of the opened page the host runs once that page has loaded\nfor this navigation, as if the viewer chose it (the next step of what\nthey just did, such as paying for what they sent): only when the\nresolved page lists it as a shown, enabled operation without a form\nor confirmation, and never on a refresh, a return or a later open. It\nasks for no consent of its own, so a payment still waits for the\nhost's confirmation. Not with `actionId`.",
+          "description": "An action of the opened page the host runs once that page has loaded\nfor this navigation, as if the viewer chose it: only when the\nresolved page lists it as a shown, enabled operation without a form\nor confirmation, and never on a refresh, a return or a later open.\nNot with `actionId`.",
           "type": [
             "string",
             "null"
@@ -5249,6 +5608,14 @@
             "null"
           ]
         },
+        "flows": {
+          "description": "The signed journey references, in the same order and spelling as `bundle.json`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FlowRef"
+          },
+          "maxItems": 64
+        },
         "id": {
           "description": "`[a-z0-9][a-z0-9-]{0,63}`, what [`crate::ui::UiBundleRef::id`] names.",
           "type": "string"
@@ -5271,6 +5638,14 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "uploads": {
+          "description": "Signed upload slots, in the same order as the other bundle declaration.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleUploadSlot"
+          },
+          "maxItems": 32
         },
         "urls": {
           "description": "Catalog only: `https` addresses of the `.fwb` file on the application's\nmirrors, in failover order.",

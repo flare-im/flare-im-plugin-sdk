@@ -5,8 +5,8 @@ use super::*;
 #[derive(Debug, Clone, PartialEq)]
 pub enum BridgeRequest {
     Hello(HelloParams),
-    PluginQuery(PluginQueryParams),
-    PluginCommand(PluginCommandParams),
+    PluginHttp(PluginHttpParams),
+    PluginBatch(PluginBatchParams),
     UiNavigate(UiNavigateParams),
     UiClose(UiCloseParams),
     UiSetTitle(UiSetTitleParams),
@@ -25,9 +25,13 @@ pub enum BridgeRequest {
     ClipboardWrite(ClipboardWriteParams),
     EventsSubscribe(EventsSubscribeParams),
     DiagLog(DiagLogParams),
+    SealedRun(SealedRunParams),
+    FlowStart(FlowStartParams),
+    FlowComplete(FlowCompleteParams),
+    UiViewProtected(UiViewProtectedParams),
 }
 
-fn serialized_len(value: &Value) -> usize {
+pub(super) fn serialized_len(value: &impl Serialize) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
 }
 
@@ -35,7 +39,7 @@ fn text_ok(text: &str, max: usize) -> bool {
     !text.trim().is_empty() && text.len() <= max && !text.chars().any(char::is_control)
 }
 
-fn id_ok(id: &str) -> bool {
+pub(super) fn id_ok(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_BRIDGE_ID_BYTES
         && id
@@ -51,14 +55,51 @@ fn storage_key_ok(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.:/-".contains(&b))
 }
 
-fn operation_input_ok(operation: &str, input: &Value) -> Result<(), BridgeErrorCode> {
-    if operation.is_empty() || operation.len() > 192 || !input.is_object() {
+fn operation_input_bounds(operation: &str, input: &impl Serialize) -> Result<(), BridgeErrorCode> {
+    if operation.is_empty() || operation.len() > 192 {
         return Err(BridgeErrorCode::InvalidParams);
     }
     if serialized_len(input) > MAX_UI_ACTION_INPUT_BYTES {
         return Err(BridgeErrorCode::PayloadTooLarge);
     }
     Ok(())
+}
+
+fn bounded_flow_value(value: Option<&Value>) -> Result<(), BridgeErrorCode> {
+    if value.is_some_and(|value| serialized_len(value) > MAX_UI_ACTION_INPUT_BYTES) {
+        return Err(BridgeErrorCode::PayloadTooLarge);
+    }
+    Ok(())
+}
+
+fn parameter_fields(method: BridgeMethod) -> &'static [&'static str] {
+    use BridgeMethod as M;
+    match method {
+        M::HostHello => &["sdk"],
+        M::PluginHttp => &["method", "path", "query", "body", "idempotencyKey"],
+        M::PluginBatch => &["requests"],
+        M::SealedRun => &["operation", "input", "commandId"],
+        M::FlowStart => &["pluginId", "flow", "input"],
+        M::FlowComplete => &["output"],
+        M::UiNavigate => &["page", "pluginId", "arguments", "bundleRoute"],
+        M::UiClose => &["result"],
+        M::UiSetTitle => &["title"],
+        M::UiToast => &["message", "kind"],
+        M::UiConfirm => &["title", "message", "confirmLabel", "destructive"],
+        M::UiResize => &["height"],
+        M::UiOpenExternal => &["url"],
+        M::UiSaveState => &["state"],
+        M::HostCapability => &["name", "params"],
+        M::PeopleResolve => &["userIds"],
+        M::MediaRead => &["fileId"],
+        M::UiViewProtected => &["fileId", "upload"],
+        M::StorageGet | M::StorageRemove => &["key"],
+        M::StorageSet => &["key", "value"],
+        M::StorageKeys => &["prefix"],
+        M::ClipboardWrite => &["text"],
+        M::EventsSubscribe => &["topics"],
+        M::DiagLog => &["level", "message"],
+    }
 }
 
 impl BridgeRequest {
@@ -72,44 +113,44 @@ impl BridgeRequest {
     /// The parameters of `method` as their derived `Deserialize` reads them.
     fn read(method: BridgeMethod, params: Value) -> Option<Self> {
         use BridgeMethod as M;
-        let known: &[&str] = match method {
-            M::HostHello => &["sdk"],
-            M::PluginQuery => &["operation", "input"],
-            M::PluginCommand => &["operation", "input", "commandId"],
-            M::UiNavigate => &["page", "arguments", "bundleRoute"],
-            M::UiClose => &["result"],
-            M::UiSetTitle => &["title"],
-            M::UiToast => &["message", "kind"],
-            M::UiConfirm => &["title", "message", "confirmLabel", "destructive"],
-            M::UiResize => &["height"],
-            M::UiOpenExternal => &["url"],
-            M::UiSaveState => &["state"],
-            M::HostCapability => &["name", "params"],
-            M::PeopleResolve => &["userIds"],
-            M::MediaRead => &["fileId"],
-            M::StorageGet | M::StorageRemove => &["key"],
-            M::StorageSet => &["key", "value"],
-            M::StorageKeys => &["prefix"],
-            M::ClipboardWrite => &["text"],
-            M::EventsSubscribe => &["topics"],
-            M::DiagLog => &["level", "message"],
-        };
-        let mut f = Fields::new(params, known)?;
+        let mut f = Fields::new(params, parameter_fields(method))?;
         Some(match method {
             M::HostHello => Self::Hello(HelloParams {
                 sdk: f.opt_string("sdk")?,
             }),
-            M::PluginQuery => Self::PluginQuery(PluginQueryParams {
-                operation: f.string("operation")?,
-                input: f.value_or("input", empty_object),
+            M::PluginHttp => Self::PluginHttp(PluginHttpParams {
+                method: f.name("method", crate::manifest::HttpMethod::parse)?,
+                path: f.string("path")?,
+                query: f.opt_object("query")?,
+                body: f.opt_object("body")?,
+                idempotency_key: f.opt_string("idempotencyKey")?,
             }),
-            M::PluginCommand => Self::PluginCommand(PluginCommandParams {
+            M::PluginBatch => Self::PluginBatch(PluginBatchParams {
+                requests: serde_json::from_value(f.value("requests")?).ok()?,
+            }),
+            M::SealedRun => Self::SealedRun(SealedRunParams {
                 operation: f.string("operation")?,
-                input: f.value_or("input", empty_object),
-                command_id: f.opt_string("commandId")?,
+                input: match f.value("input")? {
+                    Value::Object(input) => input,
+                    _ => return None,
+                },
+                command_id: f.string("commandId")?,
+            }),
+            M::FlowStart => Self::FlowStart(FlowStartParams {
+                plugin_id: f.opt_string("pluginId")?,
+                flow: f.string("flow")?,
+                input: f.optional("input"),
+            }),
+            M::FlowComplete => Self::FlowComplete(FlowCompleteParams {
+                output: f.optional("output"),
+            }),
+            M::UiViewProtected => Self::UiViewProtected(UiViewProtectedParams {
+                file_id: f.string("fileId")?,
+                upload: f.string("upload")?,
             }),
             M::UiNavigate => Self::UiNavigate(UiNavigateParams {
                 page: f.opt_string("page")?,
+                plugin_id: f.opt_string("pluginId")?,
                 arguments: f.opt_object("arguments")?,
                 bundle_route: f.opt_string("bundleRoute")?,
             }),
@@ -183,8 +224,8 @@ impl BridgeRequest {
     pub fn method(&self) -> BridgeMethod {
         match self {
             Self::Hello(_) => BridgeMethod::HostHello,
-            Self::PluginQuery(_) => BridgeMethod::PluginQuery,
-            Self::PluginCommand(_) => BridgeMethod::PluginCommand,
+            Self::PluginHttp(_) => BridgeMethod::PluginHttp,
+            Self::PluginBatch(_) => BridgeMethod::PluginBatch,
             Self::UiNavigate(_) => BridgeMethod::UiNavigate,
             Self::UiClose(_) => BridgeMethod::UiClose,
             Self::UiSetTitle(_) => BridgeMethod::UiSetTitle,
@@ -203,6 +244,10 @@ impl BridgeRequest {
             Self::ClipboardWrite(_) => BridgeMethod::ClipboardWrite,
             Self::EventsSubscribe(_) => BridgeMethod::EventsSubscribe,
             Self::DiagLog(_) => BridgeMethod::DiagLog,
+            Self::SealedRun(_) => BridgeMethod::SealedRun,
+            Self::FlowStart(_) => BridgeMethod::FlowStart,
+            Self::FlowComplete(_) => BridgeMethod::FlowComplete,
+            Self::UiViewProtected(_) => BridgeMethod::UiViewProtected,
         }
     }
 
@@ -210,23 +255,40 @@ impl BridgeRequest {
     pub fn validate(&self) -> Result<(), BridgeErrorCode> {
         let ok = match self {
             Self::Hello(params) => params.sdk.as_deref().is_none_or(|sdk| text_ok(sdk, 64)),
-            Self::PluginQuery(params) => {
-                return operation_input_ok(&params.operation, &params.input);
+            Self::PluginHttp(params) => return params.validate(),
+            Self::PluginBatch(params) => {
+                (1..=MAX_PLUGIN_BATCH_REQUESTS).contains(&params.requests.len())
             }
-            Self::PluginCommand(params) => {
-                operation_input_ok(&params.operation, &params.input)?;
-                params.command_id.as_deref().is_none_or(id_ok)
+            Self::SealedRun(params) => {
+                operation_input_bounds(&params.operation, &params.input)?;
+                id_ok(&params.command_id)
+            }
+            Self::FlowStart(params) => {
+                bounded_flow_value(params.input.as_ref())?;
+                valid_flow_reference(params.plugin_id.as_deref(), &params.flow)
+            }
+            Self::FlowComplete(params) => return bounded_flow_value(params.output.as_ref()),
+            Self::UiViewProtected(params) => {
+                id_ok(&params.file_id) && crate::ui::valid_name(&params.upload)
             }
             Self::UiNavigate(params) => match (&params.page, &params.bundle_route) {
                 (Some(page), None) => {
                     !page.is_empty()
                         && page.len() <= 192
+                        && params.plugin_id.as_deref().is_none_or(|id| {
+                            valid_plugin_target(id)
+                                && crate::ui::valid_page_reference(Some(id), page)
+                        })
                         && params.arguments.as_ref().is_none_or(|arguments| {
                             serialized_len(&Value::Object(arguments.clone()))
                                 <= MAX_UI_ACTION_INPUT_BYTES
                         })
                 }
-                (None, Some(route)) => params.arguments.is_none() && valid_bundle_route(route),
+                (None, Some(route)) => {
+                    params.plugin_id.is_none()
+                        && params.arguments.is_none()
+                        && valid_bundle_route(route)
+                }
                 _ => false,
             },
             Self::UiClose(params) => params
@@ -251,10 +313,7 @@ impl BridgeRequest {
             Self::UiSaveState(params) => {
                 serialized_len(&params.state) <= MAX_BRIDGE_SAVED_STATE_BYTES
             }
-            Self::HostCapability(params) => params
-                .params
-                .as_ref()
-                .is_none_or(|params| params.is_object() && serialized_len(params) <= 4096),
+            Self::HostCapability(params) => params.is_valid(),
             Self::PeopleResolve(params) => {
                 !params.user_ids.is_empty()
                     && params.user_ids.len() <= MAX_BRIDGE_PEOPLE

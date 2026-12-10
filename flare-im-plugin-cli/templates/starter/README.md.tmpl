@@ -5,7 +5,7 @@
 ## 从三个入口读取内容
 
 1. **内网 gRPC**。控制台「共享服务地址」填写部署的 `product.grpc_authority`（覆盖变量 `{{prefix}}__PRODUCT__GRPC_AUTHORITY`；运行 `--check-config` 可列出缺的配置项）。{{service_example}}
-2. **App SDK**。选择了 App 页面时，`app/src/App.vue` 使用 `useFlareQuery("{{id}}.read")`，点击「刷新」会再次查询。开发宿主的 `app/dev-mocks.mjs` 可供本地预览。在真实应用中以成员身份进入已发布的页面，核对返回的文字与这个应用的配置。
+2. **App SDK**。选择了 App 页面时，`app/src/App.vue` 使用 `useFlareQuery("/read")`，点击「刷新」会再次查询。开发宿主的 `app/dev-mocks.mjs` 可供本地预览。在真实应用中以成员身份进入已发布的页面，核对返回的文字与这个应用的配置。
 3. **Admin HTTPS**。选择了后台页时，`examples/admin-page.http` 提供只读请求，可用 VS Code REST Client 运行。在本地环境设置平台 HTTPS 入口 `FLARE_ADMIN_ORIGIN`、应用编号 `FLARE_APP_ID`、具备该应用插件 `view` 权限的员工个人令牌 `FLARE_STAFF_PAT`。成功后检查响应的 `data.view` 和页面行。正常控制台使用已登录的员工会话请求同一路由，`admin/src/App.vue` 从 `useFlare().hello.arguments.page` 读取宿主传来的展示内容，员工凭据由宿主管理。
 
 存在 `app/` 或 `admin/` 时，分别在对应目录执行 `npm install --install-links`。用 `npm run dev` 打开 `/__flare/` 检查开发样例，随后运行 `npm run build`、`npm run pack` 和 `npm run verify`。打包命令把每个页面包的摘要写回同一个 manifest。App 页通过用户桥查询业务，旧客户端使用声明式后备。后台页通过 `admin.pageBundles` 绑定已授权页面，使用 `host.hello.arguments.page` 中的展示数据。写操作、二次验证和审计由控制台标准操作界面处理。

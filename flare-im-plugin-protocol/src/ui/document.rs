@@ -1,6 +1,34 @@
 //! UiDocument validation, translation and block retention.
 use super::*;
 
+fn validate_action_target(target: &UiActionTarget) -> Result<()> {
+    let bounded = |value: &Option<Value>| {
+        value.as_ref().is_none_or(|value| {
+            serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_UI_ACTION_INPUT_BYTES)
+        })
+    };
+    match target {
+        UiActionTarget::Page { page, plugin_id }
+            if !valid_page_reference(plugin_id.as_deref(), page) =>
+        {
+            Err(ProtocolError::Denied("invalid UI page target"))
+        }
+        UiActionTarget::Flow {
+            plugin_id,
+            flow,
+            input,
+        } if !crate::manifest::valid_flow_reference(plugin_id.as_deref(), flow)
+            || !bounded(input) =>
+        {
+            Err(ProtocolError::Denied("invalid UI flow target"))
+        }
+        UiActionTarget::Complete { output } if !bounded(output) => {
+            Err(ProtocolError::Denied("invalid UI flow output"))
+        }
+        _ => Ok(()),
+    }
+}
+
 impl UiDocument {
     /// The title in `locale`, with the same language fallback as resolved views
     /// (exact tag, then same language); the declared title otherwise.
@@ -112,11 +140,7 @@ impl UiDocument {
         }
         let mut ids = BTreeSet::new();
         for action in &self.actions {
-            if let UiActionTarget::Page { page, plugin_id } = &action.target
-                && !valid_page_reference(plugin_id.as_deref(), page)
-            {
-                return Err(ProtocolError::Denied("invalid UI page target"));
-            }
+            validate_action_target(&action.target)?;
             if !valid_bindings(&action.input) || !action.values.is_empty() {
                 return Err(ProtocolError::Denied("invalid UI action bindings"));
             }
@@ -164,9 +188,10 @@ impl UiDocument {
                         || c.terminal_error_codes.iter().any(|code| {
                             code.is_empty()
                                 || code.len() > 128
-                                || !code.bytes().all(|b| {
-                                    b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'
-                                })
+                                || (!is_namespaced_error_code(code)
+                                    && !code.bytes().all(|b| {
+                                        b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'
+                                    }))
                         })
                         || (c.mode == UiPageCommandMode::Observe
                             && (!action.form.is_empty()
@@ -174,9 +199,18 @@ impl UiDocument {
                                 || !c.terminal_error_codes.is_empty()))
                         || !matches!(action.target, UiActionTarget::Operation { .. })
                 })
-                || action.continuation.as_ref().is_some_and(|t| {
-                    t.validate().is_err()
-                        || !matches!(action.target, UiActionTarget::Operation { .. })
+                || action.continuation.as_ref().is_some_and(|t| match t {
+                    UiActionContinuation::Page(next) => {
+                        next.validate().is_err()
+                            || !matches!(
+                                action.target,
+                                UiActionTarget::Operation { .. } | UiActionTarget::Flow { .. }
+                            )
+                    }
+                    UiActionContinuation::Flow(next) => {
+                        next.validate().is_err()
+                            || !matches!(action.target, UiActionTarget::Operation { .. })
+                    }
                 })
                 || action.confirm.as_deref().is_some_and(|c| !valid_text(c))
                 || action
@@ -379,10 +413,22 @@ impl UiDocument {
                 return false;
             }
             keep(&action.target)
-                && action
-                    .continuation
-                    .as_mut()
-                    .is_none_or(|next| map_page(&mut next.plugin_id, &mut next.page))
+                && action.continuation.as_mut().is_none_or(|next| {
+                    let page = match next {
+                        UiActionContinuation::Page(page) => page,
+                        UiActionContinuation::Flow(flow) => {
+                            if !keep(&UiActionTarget::Flow {
+                                plugin_id: flow.plugin_id.clone(),
+                                flow: flow.flow.clone(),
+                                input: None,
+                            }) {
+                                return false;
+                            }
+                            &mut flow.next
+                        }
+                    };
+                    map_page(&mut page.plugin_id, &mut page.page)
+                })
         });
         self.retain_target_references(keep);
     }

@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 /// descriptors existed ([`base_vocabulary`]); every batch of new names adds
 /// one and is listed in the changelog. Logs and caches read it; selection
 /// looks at the sets only.
-pub const UI_VOCABULARY_VERSION: u32 = 3;
+pub const UI_VOCABULARY_VERSION: u32 = 4;
 /// Serialized size of a descriptor.
 pub const MAX_UI_DESCRIPTOR_BYTES: usize = 4096;
 /// Names in one set of a descriptor or a vocabulary.
@@ -75,7 +75,7 @@ pub fn engine_vocabulary() -> UiVocabulary {
 }
 
 /// Vocabulary version 1: what every client reads, from before descriptors.
-/// A contribution's last variant should stay within it; requirements inside
+/// A message card's last variant must stay within it; requirements inside
 /// it need not be written ([`super::UiRequires::beyond`]).
 pub fn base_vocabulary() -> UiVocabulary {
     UiVocabulary {

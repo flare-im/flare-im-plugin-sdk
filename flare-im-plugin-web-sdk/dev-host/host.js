@@ -3,6 +3,7 @@
 // operation, rate limit), with the protocol's limits and error codes.
 const HOST_BRIDGE = 1;
 const MAX_ENVELOPE_BYTES = 64 * 1024;
+const MAX_HTTP_ENVELOPE_BYTES = 1024 * 1024 + 2 * MAX_ENVELOPE_BYTES;
 const MAX_INPUT_BYTES = 16 * 1024;
 const REQUESTS_PER_SECOND = 20;
 const CONCURRENT_OPERATIONS = 4;
@@ -15,6 +16,12 @@ const MAX_CLIPBOARD_BYTES = 16 * 1024;
 const MAX_MESSAGE_BYTES = 512;
 const MAX_RESIZE_HEIGHT = 4096;
 const REQUEST_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+const BRIDGE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+const PLUGIN_TARGET = /^(@[a-z][a-z0-9_]{0,31}|[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*)$/;
+const RELATIVE_NAME = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/;
+const INPUT_NAME = /^[A-Za-z0-9_]{1,64}$/;
+const DECIMAL_REVISION = /^[0-9]{1,20}$/;
+const MAX_REVISION = 18446744073709551615n;
 const STORAGE_KEY = /^[A-Za-z0-9_.:/-]{1,128}$/;
 const encoder = new TextEncoder();
 const size = (value) => encoder.encode(JSON.stringify(value) ?? "").length;
@@ -22,14 +29,27 @@ const $ = (id) => document.getElementById(id);
 
 const config = await (await fetch("/__flare/config.json")).json();
 const { bundle, methods } = config;
+const hostMethods = new Set(config.hostMethods);
+const sealedKinds = new Set(hostMethods.has("sealed.run") ? config.sealedKinds : []);
 const approved = new Set(config.approvedPermissions ?? bundle.permissions);
 const permissions = bundle.permissions.filter((p) => approved.has(p));
-const queryOperations = new Set(config.queryOperations ?? bundle.operations);
 const transient = new Set(config.transientOperations);
-const operations = bundle.operations.filter((op) => !transient.has(op));
+const uploadSlots = new Map((bundle.uploads ?? []).map((slot) => [slot.id, slot]));
+const uploadCapabilities = new Set(["camera", "selectImage", "selectFile", "documentCapture"]);
+const uploadReads = new Set([...uploadSlots.values()].map((slot) => slot.readOperation));
+const operations = bundle.operations.filter((op) => !transient.has(op) && !uploadReads.has(op));
+const selectedFiles = new Map();
+const sealedOperations = new Map(Object.entries(config.sealedOperations));
+const protectedFiles = new Map(Object.entries(config.protectedFiles));
+const flowKey = ({ pluginId, flow }) => JSON.stringify([pluginId ?? null, flow]);
+const availableFlows = new Set(config.flowTargets.map(flowKey));
+const flows = new Set(bundle.flows.map(flowKey).filter((key) => availableFlows.has(key)));
 const offered = new Set(config.hostCapabilities ?? bundle.capabilities);
-const capabilities = bundle.capabilities.filter((c) => offered.has(c));
+const knownCapabilities = new Set(methods.nativeCapabilities);
+const capabilities = bundle.capabilities.filter((c) => knownCapabilities.has(c) && offered.has(c));
 const mockHello = (await call("hello", {})).result ?? {};
+const pluginId = config.hello.pluginId ?? mockHello.pluginId ?? "dev.plugin";
+const navigationTargets = new Set([pluginId, ...config.navigationTargets]);
 const storageKey = `flare-dev-host:${bundle.id}:storage`;
 const stateKey = `flare-dev-host:${bundle.id}:state`;
 
@@ -42,12 +62,14 @@ const state = {
   subscribed: new Set(),
   recent: [],
   running: 0,
-  commands: 0,
+  httpFault: config.httpFault,
   revoked: false,
+  flowEntry: false,
+  recoveredFlowResult: config.recoveredFlowResult,
 };
 
 // ---- UI ------------------------------------------------------------------------------------
-$("title").textContent = `${config.hello.pluginId ?? mockHello.pluginId ?? "plugin"} / ${bundle.id}`;
+$("title").textContent = `${pluginId} / ${bundle.id}`;
 for (const locale of new Set([...bundle.locales, "zh-CN", "en"])) {
   const option = document.createElement("option");
   option.textContent = locale;
@@ -70,6 +92,10 @@ $("presentation").addEventListener("change", (e) => {
 $("width").addEventListener("change", (e) => {
   const value = e.target.value;
   $("viewport").style.width = value.endsWith("%") ? value : `${value}px`;
+});
+$("http-fault").value = state.httpFault;
+$("http-fault").addEventListener("change", (event) => {
+  state.httpFault = event.target.value;
 });
 $("visibility").addEventListener("click", () => {
   state.visible = !state.visible;
@@ -120,6 +146,7 @@ function load() {
   state.greeted = false;
   state.subscribed.clear();
   state.revoked = false;
+  state.flowEntry = config.flowEntry && state.presentation === "page";
   $("closed").hidden = true;
   $("frame").src = `/?flare-dev=${Date.now()}`;
 }
@@ -140,11 +167,11 @@ function emit(event, payload, always = false) {
   post({ bridge: HOST_BRIDGE, type: "event", event, payload });
 }
 
-async function call(method, params) {
+async function call(method, params, commandId) {
   const response = await fetch("/__flare/call", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ method, params }),
+    body: JSON.stringify({ method, params, commandId, ...(["plugin.http", "plugin.batch"].includes(method) ? { locale: state.locale, fault: state.httpFault } : {}) }),
   });
   return response.json();
 }
@@ -172,10 +199,12 @@ window.addEventListener("message", async (event) => {
     }
   }
   if (!object(envelope)) return fail(null, "invalid_envelope");
-  log("in", envelope);
+
   const id = typeof envelope.id === "string" && REQUEST_ID.test(envelope.id) ? envelope.id : null;
   try {
-    if (size(envelope) > MAX_ENVELOPE_BYTES) refuse("payload_too_large");
+    const http = envelope.method === "plugin.http";
+    if (size(envelope) > (http ? MAX_HTTP_ENVELOPE_BYTES : MAX_ENVELOPE_BYTES)) refuse("payload_too_large");
+    if (!http && envelope.commandId != null) refuse("invalid_envelope");
     if (envelope.type !== "request" || !id || typeof envelope.method !== "string") refuse("invalid_envelope");
     if (!Number.isInteger(envelope.bridge) || envelope.bridge < 1) refuse("invalid_envelope");
     if (envelope.bridge > HOST_BRIDGE) refuse("unsupported_bridge");
@@ -184,16 +213,29 @@ window.addEventListener("message", async (event) => {
     const method = envelope.method;
     const info = methods.methods[method];
     if (method !== "host.hello" && !state.greeted) refuse("not_ready");
-    if (!info || info.since > envelope.bridge) refuse("method_not_found");
+    if (!Object.hasOwn(methods.methods, method) || info.since > envelope.bridge) refuse("method_not_found");
     const params = envelope.params ?? {};
+    validateNewParams(method, params);
     authorize(method, info, params);
+    if (!hostMethods.has(method) ||
+      (method === "sealed.run" && !sealedKinds.has(sealedOperations.get(params.operation).kind))) {
+      refuse("unavailable");
+    }
+    log("in", envelope);
     limit();
     if (info.operation) {
       if (state.running >= CONCURRENT_OPERATIONS) refuse("rate_limited");
       state.running++;
     }
     try {
-      respond(id, await handle(method, params));
+      if (http || method === "plugin.batch") {
+        const answer = await call(method, params, envelope.commandId);
+        if (state.revoked) refuse("revoked");
+        if (answer.error) post({ bridge: HOST_BRIDGE, id, type: "response", error: answer.error });
+        else respond(id, answer.result);
+      } else {
+        respond(id, await handle(method, params));
+      }
     } finally {
       if (info.operation) state.running--;
     }
@@ -206,19 +248,98 @@ window.addEventListener("message", async (event) => {
   }
 });
 
+function validateNewParams(method, params) {
+  const strict = (...known) => {
+    if (Object.keys(params).some((key) => !known.includes(key))) refuse("invalid_params");
+  };
+  if (method === "sealed.run") {
+    strict("operation", "input", "commandId");
+    text(params.operation, 192);
+    if (!object(params.input) || typeof params.commandId !== "string" || !BRIDGE_ID.test(params.commandId)) {
+      refuse("invalid_params");
+    }
+    if (size(params.input) > MAX_INPUT_BYTES) refuse("payload_too_large");
+  } else if (method === "flow.start") {
+    strict("pluginId", "flow", "input");
+    const flow = text(params.flow, 160);
+    if (!flow.startsWith("flow.") || !RELATIVE_NAME.test(flow)) refuse("invalid_params");
+    if (params.pluginId != null && !PLUGIN_TARGET.test(text(params.pluginId, 128))) refuse("invalid_params");
+    if (size(params.input) > MAX_INPUT_BYTES) refuse("payload_too_large");
+  } else if (method === "flow.complete") {
+    strict("output");
+    if (size(params.output) > MAX_INPUT_BYTES) refuse("payload_too_large");
+  } else if (method === "ui.viewProtected") {
+    strict("fileId", "upload");
+    if (!BRIDGE_ID.test(text(params.fileId, 128)) || !INPUT_NAME.test(text(params.upload, 64))) {
+      refuse("invalid_params");
+    }
+  } else if (method === "host.capability") {
+    validateCapabilityParams(params);
+  } else if (method === "ui.navigate" && params.pluginId != null) {
+    strict("pluginId", "page", "arguments", "bundleRoute");
+    const target = text(params.pluginId, 128);
+    const page = text(params.page, target.startsWith("@") ? 160 : 192);
+    if (!PLUGIN_TARGET.test(target) || params.bundleRoute != null ||
+      (target.startsWith("@") && (!RELATIVE_NAME.test(page) || page.startsWith("plugin.")))) {
+      refuse("invalid_params");
+    }
+  }
+}
+
+function validateCapabilityParams({ name, params }) {
+  if (!knownCapabilities.has(name)) refuse("invalid_params");
+  if (uploadCapabilities.has(name)) {
+    if (!object(params) || typeof params.upload !== "string" || !INPUT_NAME.test(params.upload) ||
+      Object.keys(params).some((key) => key !== "upload" && (name !== "documentCapture" || key !== "side")) ||
+      (params.side != null && !["front", "back", "holding"].includes(params.side))) refuse("invalid_params");
+  } else if (name === "reauthenticate") {
+    const fields = ["action", "challengeOperation", "completeOperation", "expectedRevision", "purpose"];
+    if (!object(params) || Object.keys(params).length !== fields.length ||
+      !fields.every((key) => Object.hasOwn(params, key) && typeof params[key] === "string")) {
+      refuse("invalid_params");
+    }
+    for (const value of [params.action, params.purpose]) {
+      if (!value.trim() || encoder.encode(value).length > 128 || /[\x00-\x1f\x7f-\x9f]/.test(value)) {
+        refuse("invalid_params");
+      }
+    }
+    for (const operation of [params.challengeOperation, params.completeOperation]) {
+      if (operation.length > 128 || !operation.includes(".") || !RELATIVE_NAME.test(operation)) {
+        refuse("invalid_params");
+      }
+    }
+    if (!DECIMAL_REVISION.test(params.expectedRevision) || BigInt(params.expectedRevision) > MAX_REVISION) {
+      refuse("invalid_params");
+    }
+  }
+}
+
 function authorize(method, info, params) {
   if (info.need === "capability") {
-    if (!capabilities.includes(params.name)) refuse("permission_denied");
+    if (!bundle.capabilities.includes(params.name)) refuse("permission_denied");
+    if (uploadCapabilities.has(params.name)) {
+      if (state.presentation !== "page") refuse("permission_denied");
+    } else if (!capabilities.includes(params.name)) refuse("permission_denied");
+    if (params.name === "reauthenticate" &&
+      ![params.params.challengeOperation, params.params.completeOperation]
+        .every((operation) => transient.has(operation))) {
+      refuse("permission_denied");
+    }
   } else if (info.need && !permissions.includes(info.need)) {
     refuse("permission_denied");
   }
-  if (method === "plugin.query" || method === "plugin.command") {
-    if (typeof params.operation !== "string") refuse("invalid_params");
-    if (!operations.includes(params.operation)) refuse("permission_denied");
-    if (method === "plugin.query" && !queryOperations.has(params.operation)) refuse("permission_denied");
-    if (params.input !== undefined && !object(params.input)) refuse("invalid_params");
-    if (size(params.input ?? {}) > MAX_INPUT_BYTES) refuse("payload_too_large");
+  if (method === "sealed.run") {
+    const sealed = sealedOperations.get(params.operation);
+    if (!sealed || !operations.includes(params.operation)) refuse("permission_denied");
+    if (Object.hasOwn(params.input, sealed.field)) refuse("invalid_params");
   }
+  if (method === "plugin.http" && config.httpRoutes.length === 0) refuse("not_found");
+  if (method === "flow.start" && !flows.has(flowKey(params))) refuse("permission_denied");
+  if (method === "flow.complete" && !state.flowEntry) refuse("permission_denied");
+  if (method === "ui.navigate" && params.pluginId != null && !navigationTargets.has(params.pluginId)) {
+    refuse("permission_denied");
+  }
+
 }
 
 function limit() {
@@ -245,6 +366,100 @@ async function mocked(method, params) {
   return answer.result;
 }
 
+async function mockSealedRun(params) {
+  const dialog = $("sealed-dialog");
+  const value = $("sealed-value");
+  if (dialog.open) refuse("unavailable");
+  value.inputMode = sealedOperations.get(params.operation).kind === "pin" ? "numeric" : "text";
+  dialog.returnValue = "";
+  const closed = new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
+  dialog.showModal();
+  await closed;
+  value.value = "";
+  if (dialog.returnValue !== "continue") refuse("cancelled");
+  const result = await mocked("sealed.run", params);
+  return { ...result, commandId: params.commandId };
+}
+
+function capabilityAvailable(name) {
+  return !uploadCapabilities.has(name) || state.presentation === "page";
+}
+
+function availableMethods(openingCapabilities) {
+  return Object.entries(methods.methods)
+    .filter(([method, info]) => {
+      if (!hostMethods.has(method) || (info.need && info.need !== "capability" && !permissions.includes(info.need))) {
+        return false;
+      }
+      switch (method) {
+        case "plugin.http":
+          return config.httpRoutes.length > 0;
+        case "plugin.batch":
+          return config.httpRoutes.some((route) => route.method === "GET");
+        case "sealed.run":
+          return operations.some((op) => sealedKinds.has(sealedOperations.get(op)?.kind));
+        case "flow.start":
+          return flows.size > 0;
+        case "flow.complete":
+          return state.flowEntry;
+        case "host.capability":
+          return openingCapabilities.length > 0;
+        default:
+          return true;
+      }
+    })
+    .map(([method]) => method);
+}
+
+function pickUpload(accept, capture) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = accept.join(",");
+  if (capture) input.setAttribute("capture", "environment");
+  return new Promise((resolve) => {
+    input.addEventListener("change", () => resolve(input.files?.[0]), { once: true });
+    input.addEventListener("cancel", () => resolve(undefined), { once: true });
+    input.click();
+  });
+}
+
+async function mockCapability(params) {
+  if (!capabilities.includes(params.name)) refuse("unavailable");
+  const { name } = params;
+  if (!uploadCapabilities.has(name)) {
+    const result = await mocked("host.capability", params);
+    if (name !== "reauthenticate") {
+      if (result == null) refuse("unavailable");
+      return result;
+    }
+    if (!object(result) || !Object.hasOwn(result, "data")) refuse("internal");
+    return { data: result.data };
+  }
+  const slot = uploadSlots.get(params.params.upload);
+  if (!slot ||
+    (name === "documentCapture" && (!slot.protected || !slot.accept.includes("image/jpeg"))) ||
+    (["selectImage", "camera"].includes(name) && slot.accept.some((mime) => !mime.startsWith("image/")))) {
+    refuse("permission_denied");
+  }
+  const accept = name === "documentCapture" ? ["image/jpeg"] : slot.accept;
+  let file;
+  let result = await mocked("host.capability", params);
+  if (result == null) {
+    file = await pickUpload(accept, name === "camera" || name === "documentCapture");
+    if (!file) refuse("cancelled");
+    result = { fileId: `dev-${window.crypto.randomUUID()}`, contentType: file.type, size: file.size };
+  }
+  if (state.revoked) refuse("revoked");
+  const { fileId, contentType, size } = result;
+  if (typeof fileId !== "string" || !BRIDGE_ID.test(fileId)) refuse("internal");
+  if (!accept.includes(contentType) || !Number.isSafeInteger(size) || size <= 0 || size > slot.maxBytes) {
+    refuse("invalid_params");
+  }
+  if (slot.protected) protectedFiles.set(fileId, { upload: slot.id, contentType });
+  else if (file) selectedFiles.set(fileId, file);
+  return { fileId, contentType, size };
+}
+
 async function handle(method, params) {
   switch (method) {
     case "host.hello": {
@@ -255,9 +470,10 @@ async function handle(method, params) {
       } catch {
         savedState = undefined;
       }
+      const openingCapabilities = capabilities.filter(capabilityAvailable);
       return {
         bridge: HOST_BRIDGE,
-        pluginId: "dev.plugin",
+        pluginId,
         version: "0.0.0-dev",
         contributionId: `${bundle.id}.page`,
         route: "/",
@@ -268,16 +484,28 @@ async function handle(method, params) {
         theme: theme(),
         presentation: state.presentation,
         permissions,
-        capabilities,
+        capabilities: openingCapabilities,
+        methods: availableMethods(openingCapabilities),
+        sealedKinds: [...sealedKinds],
         ...(savedState === undefined ? {} : { savedState }),
       };
     }
-    case "plugin.query":
+    case "sealed.run":
+      return mockSealedRun(params);
+    case "flow.start":
+      if (!window.confirm(`Start simulated journey ${params.flow}?`)) return { status: "cancelled" };
       return mocked(method, params);
-    case "plugin.command": {
-      const commandId = params.commandId ?? `cmd-${++state.commands}`;
-      const result = await mocked(method, { ...params, commandId });
-      return { ...result, commandId };
+    case "flow.complete":
+      state.flowEntry = false;
+      toast("Simulated journey completed", "success");
+      return null;
+    case "ui.viewProtected": {
+      const slot = uploadSlots.get(params.upload);
+      const file = protectedFiles.get(params.fileId);
+      if (!slot?.protected || !slot.readOperation || file?.upload !== slot.id) refuse("permission_denied");
+      if (!file.contentType.startsWith("image/")) refuse("unavailable");
+      window.alert("Simulated protected image viewer");
+      return null;
     }
     case "people.resolve": {
       if (!Array.isArray(params.userIds) || params.userIds.length > MAX_PEOPLE) refuse("invalid_params");
@@ -285,12 +513,24 @@ async function handle(method, params) {
     }
     case "media.read":
       text(params.fileId, 128);
+      if (protectedFiles.has(params.fileId)) refuse("not_found");
+      if (selectedFiles.has(params.fileId)) {
+        const file = selectedFiles.get(params.fileId);
+        if (file.size > 4 * 1024 * 1024) refuse("payload_too_large");
+        const url = await new Promise((resolve, reject) => {
+          const reader = new window.FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+        return { url, contentType: file.type, size: file.size };
+      }
       return mocked(method, params);
     case "host.capability":
-      return mocked(method, params);
+      return mockCapability(params);
     case "ui.navigate":
       if (!params.page === !params.bundleRoute) refuse("invalid_params");
-      toast(`navigate → ${params.page ?? params.bundleRoute}`, "info");
+      toast(`navigate → ${params.pluginId ? `${params.pluginId} / ` : ""}${params.page ?? params.bundleRoute}`, "info");
       return null;
     case "ui.close":
       close(params.result === undefined ? "ui.close" : `ui.close with ${JSON.stringify(params.result).slice(0, 80)}`);
@@ -360,6 +600,10 @@ async function handle(method, params) {
     case "events.subscribe":
       if (!Array.isArray(params.topics) || params.topics.some((t) => !methods.events.includes(t))) refuse("invalid_params");
       for (const topic of params.topics) state.subscribed.add(topic);
+      if (state.subscribed.has("flow.result") && state.recoveredFlowResult) {
+        emit("flow.result", state.recoveredFlowResult);
+        state.recoveredFlowResult = undefined;
+      }
       return null;
     case "diag.log":
       console[["debug", "info", "warn", "error"].includes(params.level) ? params.level : "log"](`[bundle] ${String(params.message).slice(0, 1024)}`);

@@ -10,14 +10,14 @@ export const MAX_WEB_BUNDLE_PATH_BYTES = 256;
 export const BUNDLE_MANIFEST_ENTRY = "bundle.json";
 export const FILE_TYPES = ["html", "js", "css", "json", "woff2", "png", "svg", "webp"];
 export const BRIDGE_PERMISSIONS = [
-  "plugin.query",
-  "plugin.command",
+  "plugin.http",
   "ui.navigate",
   "ui.openExternal",
   "people.resolve",
   "media.read",
   "storage",
   "clipboard",
+  "flow",
 ];
 
 const encoder = new TextEncoder();
@@ -53,7 +53,7 @@ export function bundleName(name) {
 /** Checks `bundle.json` the way `BundleManifest::validate` does, as far as it can without the plugin manifest. */
 export function checkBundleManifest(manifest) {
   const problems = [];
-  const allowed = new Set(["id", "entry", "bridge", "permissions", "operations", "capabilities", "locales"]);
+  const allowed = new Set(["id", "entry", "bridge", "permissions", "operations", "flows", "uploads", "capabilities", "locales"]);
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return ["bundle.json is not an object"];
   for (const key of Object.keys(manifest)) if (!allowed.has(key)) problems.push(`bundle.json: unknown field ${key}`);
   if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(manifest.id)) problems.push("bundle.json: id is [a-z0-9][a-z0-9-]{0,63}");
@@ -66,10 +66,65 @@ export function checkBundleManifest(manifest) {
   const operations = manifest.operations ?? [];
   if (!Array.isArray(operations) || operations.length > 64) problems.push("bundle.json: at most 64 operations");
   if (new Set(operations).size !== operations.length) problems.push("bundle.json: duplicate operation");
+  const flows = manifest.flows ?? [];
+  if (!Array.isArray(flows) || flows.length > 64) {
+    problems.push("bundle.json: at most 64 flows");
+  } else {
+    const seen = new Set();
+    for (const ref of flows) {
+      if (!isFlowRef(ref)) {
+        problems.push("bundle.json: expected a relative flow.<name> and optional pluginId or @alias");
+        continue;
+      }
+      const key = JSON.stringify([ref.pluginId ?? null, ref.flow]);
+      if (seen.has(key)) problems.push("bundle.json: duplicate flow");
+      seen.add(key);
+    }
+  }
+  const uploads = manifest.uploads ?? [];
+  if (!Array.isArray(uploads) || uploads.length > 32) {
+    problems.push("bundle.json: at most 32 upload slots");
+  } else {
+    const seen = new Set();
+    for (const slot of uploads) {
+      if (!isUploadSlot(slot) || seen.has(slot.id)) {
+        problems.push("bundle.json: invalid or duplicate upload slot");
+        continue;
+      }
+      seen.add(slot.id);
+    }
+  }
   const locales = manifest.locales ?? [];
   if (!Array.isArray(locales) || locales.length > 32) problems.push("bundle.json: at most 32 locales");
   if (new Set(locales).size !== locales.length) problems.push("bundle.json: duplicate locale");
   return problems;
+}
+
+function isUploadSlot(slot) {
+  const id = (value) => typeof value === "string" && /^[A-Za-z0-9_]{1,64}$/.test(value);
+  const operation = (value) => typeof value === "string" && value.length <= 128 &&
+    /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(value);
+  return slot && typeof slot === "object" && !Array.isArray(slot) &&
+    Object.keys(slot).every((key) => ["id", "accept", "maxBytes", "protected", "upload", "readOperation"].includes(key)) &&
+    id(slot.id) && typeof slot.protected === "boolean" && Number.isInteger(slot.maxBytes) &&
+    slot.maxBytes >= 1 && slot.maxBytes <= 5 * 1024 * 1024 &&
+    Array.isArray(slot.accept) && slot.accept.length > 0 && slot.accept.length <= 8 &&
+    slot.accept.every((mime) => typeof mime === "string" && mime.length <= 128 &&
+      /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(mime)) &&
+    new Set(slot.accept).size === slot.accept.length &&
+    slot.upload && Object.keys(slot.upload).length === 3 &&
+    operation(slot.upload.prepareOperation) && operation(slot.upload.completeOperation) &&
+    slot.upload.prepareOperation !== slot.upload.completeOperation &&
+    id(slot.upload.purpose) && operation(slot.readOperation);
+}
+
+function isFlowRef(ref) {
+  return ref && typeof ref === "object" && !Array.isArray(ref) &&
+    Object.keys(ref).every((key) => key === "flow" || key === "pluginId") &&
+    typeof ref.flow === "string" && ref.flow.length <= 160 &&
+    /^flow(?:\.[a-z][a-z0-9_-]*)+$/.test(ref.flow) &&
+    (ref.pluginId == null || (typeof ref.pluginId === "string" && ref.pluginId.length <= 128 &&
+      /^(@[a-z][a-z0-9_]{0,31}|[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*)$/.test(ref.pluginId)));
 }
 
 const EVENT_ATTRIBUTE = /<[a-z][^>]*\s(on[a-z]+)\s*=/i;

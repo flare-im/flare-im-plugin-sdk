@@ -193,7 +193,7 @@ fn upload_manifest() -> Value {
             .as_array_mut()
             .unwrap()
             .push(json!({
-            "id":id,"mode":mode,"idempotent":true,"timeoutMs":5000,
+            "id":id,"http":{"method":if mode == "query" {"GET"} else {"POST"},"path":format!("/{}", id.replace("_","-"))},"idempotent":true,"timeoutMs":5000,
             "inputSchema":{"type":"object"},"outputSchema":{"type":"object"},
             "permissionIds":["example.poll.read"]}));
     }

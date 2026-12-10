@@ -291,7 +291,7 @@ fn composer_manifest() -> PluginManifest {
         "displayName": "Poll", "publisher": {"publisherId": "example", "displayName": "Example"},
         "runtime": {"kind": "client"},
         "capabilities": [{"id": "example.poll", "operations": [{
-            "id": "create", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
+            "id": "create", "http":{"method":"POST","path":"/create"}, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
             "permissionIds": ["example.poll.use"], "idempotent": true, "timeoutMs": 1000
         }]}],
         "permissions": [{"id": "example.poll.use", "description": "use", "dataScopes": [], "riskLevel": "low"}],
@@ -330,7 +330,13 @@ fn composer_catalog(configuration: Value) -> UiCatalog {
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
             query_operations: Default::default(),
+            http_routes: Default::default(),
+            errors: Vec::new(),
             transient_operations: Default::default(),
+            sealed_operations: Default::default(),
+            flow_targets: Default::default(),
+            navigation_targets: Default::default(),
+            dependency_aliases: Default::default(),
             operations: manifest.operation_ids(),
             configuration: manifest
                 .client_visible_configuration(&configuration)
@@ -342,7 +348,6 @@ fn composer_catalog(configuration: Value) -> UiCatalog {
             extensions: manifest.client_extensions,
         }],
         unavailable: vec![],
-        payment_provider: None,
     }
 }
 fn composer_view(catalog: &UiCatalog, payload: Value) -> ResolvedPluginView {
@@ -915,7 +920,13 @@ fn paged_detail_resolves_through_the_catalog_and_pages_admin_rows() {
         valid_until_ms: 10000,
         plugins: vec![ClientPlugin {
             query_operations: Default::default(),
+            http_routes: Default::default(),
+            errors: Vec::new(),
             transient_operations: Default::default(),
+            sealed_operations: Default::default(),
+            flow_targets: Default::default(),
+            navigation_targets: Default::default(),
+            dependency_aliases: Default::default(),
             operations: manifest.operation_ids(),
             plugin_id: manifest.plugin_id.clone(),
             version: manifest.version.clone(),
@@ -925,7 +936,6 @@ fn paged_detail_resolves_through_the_catalog_and_pages_admin_rows() {
             configuration: Default::default(),
         }],
         unavailable: vec![],
-        payment_provider: None,
     };
     let message = PluginMessage {
         plugin_id: "example.poll".into(),

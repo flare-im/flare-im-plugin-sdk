@@ -4,9 +4,9 @@ use flare_im_core_protocol_grpc::capability::{
     extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_runtime::{HostSettings, PluginRuntimeHost};
+use flare_im_plugin_runtime::{HostSettings, PluginGrpcListener, PluginRuntimeHost};
 use serde_json::Value;
-use std::{collections::BTreeSet, future::Future, net::SocketAddr, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, future::Future, sync::Arc, time::Duration};
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -59,11 +59,12 @@ pub fn ensure_release(
 /// listener until SIGINT/SIGTERM, then drain within 30 seconds.
 pub async fn serve<S: ExtensionPluginService>(
     runtime: PluginRuntimeHost,
-    listen: SocketAddr,
+    listener: PluginGrpcListener,
     service: S,
 ) -> Result<(), flare_im_plugin_runtime::ServeError> {
+    let (server, listen) = listener.into_parts();
     flare_im_plugin_runtime::serve_bounded(runtime.clone(), Duration::from_secs(30), |stop| {
-        tonic::transport::Server::builder()
+        server
             .timeout(Duration::from_secs(30))
             .concurrency_limit_per_connection(64)
             .max_concurrent_streams(Some(64))

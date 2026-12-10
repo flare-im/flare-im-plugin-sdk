@@ -1,7 +1,7 @@
 {
   "id": "dashboard",
   "bridge": 1,
-  "permissions": ["plugin.query"],
+  "permissions": ["plugin.http"],
   "operations": ["acme.poll.dash"],
   "locales": ["en"]
 }

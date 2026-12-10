@@ -9,9 +9,21 @@ pub const DEFAULT_UI_ORDER: i32 = 1000;
 pub struct UiContribution {
     pub kind: UiContributionKind,
     pub id: String,
+    #[serde(default, skip_serializing_if = "is_unversioned")]
     pub schema_version: u32,
+    #[serde(default, skip_serializing_if = "is_empty_document")]
     pub schema: crate::ui::UiDocument,
+    #[serde(default)]
     pub required_permissions: Vec<String>,
+    /// Flow only: the id of a page contribution of this plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// Flow only: the JSON Schema for the caller's input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_schema: Option<Value>,
+    /// Flow only: the JSON Schema for the result's output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_schema: Option<Value>,
     /// Name in the design kit's icon registry. Presentation only: a kit that
     /// does not know the name shows its generic plugin icon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -152,6 +164,14 @@ pub struct ManifestWarning {
     pub reason: String,
 }
 
+fn is_unversioned(version: &u32) -> bool {
+    *version == 0
+}
+
+pub(super) fn is_empty_document(document: &crate::ui::UiDocument) -> bool {
+    document == &crate::ui::UiDocument::default()
+}
+
 fn default_ui_order() -> i32 {
     DEFAULT_UI_ORDER
 }
@@ -201,6 +221,8 @@ pub enum UiContributionKind {
     AccountEntry,
     /// An exact, approved scan route resolved by this plugin's query.
     ScanHandler,
+    /// A user journey launched through one of this plugin's pages.
+    Flow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -260,6 +282,7 @@ impl UiContributionKind {
         Self::Page,
         Self::AccountEntry,
         Self::ScanHandler,
+        Self::Flow,
     ];
     /// The wire name (`message-content`, ...).
     pub fn name(self) -> &'static str {
@@ -271,6 +294,7 @@ impl UiContributionKind {
             Self::Page => "page",
             Self::AccountEntry => "account-entry",
             Self::ScanHandler => "scan-handler",
+            Self::Flow => "flow",
         }
     }
 }

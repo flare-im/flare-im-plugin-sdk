@@ -14,6 +14,7 @@
             "im.group.member.read"
           ],
           "id": "create",
+          "http": { "method": "POST", "path": "/create" },
           "idempotent": true,
           "inputSchema": {
             "$defs": {
@@ -243,6 +244,7 @@
             "im.group.member.read"
           ],
           "id": "claim",
+          "http": { "method": "POST", "path": "/claim" },
           "idempotent": true,
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -510,6 +512,7 @@
             "im.conversation.read"
           ],
           "id": "details",
+          "http": { "method": "GET", "path": "/details" },
           "idempotent": true,
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -774,6 +777,7 @@
         },
         {
           "id": "wallet",
+          "http": { "method": "GET", "path": "/wallet" },
           "idempotent": true,
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -799,6 +803,7 @@
         },
         {
           "id": "history",
+          "http": { "method": "GET", "path": "/history" },
           "idempotent": true,
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -832,6 +837,7 @@
         },
         {
           "id": "reconcile",
+          "http": { "method": "POST", "path": "/reconcile" },
           "idempotent": true,
           "inputSchema": {
             "$defs": {

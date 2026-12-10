@@ -1,3 +1,5 @@
+export { PluginHttpError, type PluginHttpOptions, type PluginRead } from "./api";
+export { pluginErrorCode, pluginFailure } from "./feedback";
 export {
   BRIDGE_CONCURRENT_OPERATIONS,
   DEFAULT_TIMEOUT_MS,
@@ -8,6 +10,7 @@ export {
   MAX_BRIDGE_MEDIA_BYTES,
   MAX_BRIDGE_PEOPLE,
   SDK_VERSION,
+  api,
   connect,
   errorFromWire,
   isBridgeError,

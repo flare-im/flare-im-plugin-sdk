@@ -7,7 +7,7 @@ use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     invocation::*,
     manifest::{
-        ClientPlatform, OperationMode, UNBOUND_REASON_POST_FAILED, UNBOUND_REASON_RECALLED,
+        ClientPlatform, UNBOUND_REASON_POST_FAILED, UNBOUND_REASON_RECALLED,
         UiContribution, UiContributionKind,
     },
     runtime::configuration_digest,
@@ -32,6 +32,8 @@ fn system_claims() -> PluginSystemCallClaims {
         entity: "poll-7".into(),
         reason: UNBOUND_REASON_RECALLED.into(),
         request_id: "req-1".into(),
+        jti: "ticket-id".into(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
         issued_at_ms: 1000,
         expires_at_ms: 2000,
     }
@@ -66,6 +68,8 @@ fn system_tickets_verify_only_as_system_tickets() {
         actor_id: "u1".into(),
         operation: "plugin.poll.lifecycle.unbound".into(),
         request_id: "req-2".into(),
+        jti: "ticket-id".into(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
         conversation_id: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -90,6 +94,8 @@ fn system_tickets_verify_only_as_system_tickets() {
         permission: "plugin:plugin.poll:manage".into(),
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-3".into(),
+        jti: "ticket-id".into(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
         reason: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -210,9 +216,7 @@ fn platform_manifest() -> Value {
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
             "timeoutMs": 5000
         });
-        if let Some(mode) = mode {
-            operation["mode"] = json!(mode);
-        }
+        operation["http"] = json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
         operations.push(operation);
     }
     manifest["clientExtensions"]["contributions"]
@@ -226,16 +230,10 @@ fn platform_manifest() -> Value {
 }
 
 #[test]
-fn operation_mode_defaults_to_command_and_round_trips() {
+fn http_method_defines_operation_mode_and_round_trips() {
     let manifest = parse(&platform_manifest()).unwrap();
-    assert_eq!(
-        manifest.operation("example.poll.vote").unwrap().mode,
-        OperationMode::Command
-    );
-    assert_eq!(
-        manifest.operation("example.poll.view").unwrap().mode,
-        OperationMode::Query
-    );
+    assert!(manifest.operation("example.poll.vote").unwrap().is_command());
+    assert!(manifest.operation("example.poll.view").unwrap().is_query());
     let raw = serde_json::to_value(&manifest).unwrap();
     let vote = raw["capabilities"][0]["operations"]
         .as_array()
@@ -243,9 +241,9 @@ fn operation_mode_defaults_to_command_and_round_trips() {
         .iter()
         .find(|o| o["id"] == "vote")
         .unwrap();
-    assert!(vote.get("mode").is_none(), "command is not serialized");
+    assert_eq!(vote["http"]["method"], "POST");
     let mut bad = platform_manifest();
-    bad["capabilities"][0]["operations"][0]["mode"] = json!("read");
+    bad["capabilities"][0]["operations"][0]["http"]["method"] = json!("READ");
     assert!(parse(&bad).is_err());
 }
 
@@ -931,6 +929,11 @@ fn entity_lifecycle_needs_an_entity_card_and_a_declared_operation() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].field.contains("example.poll.card"));
 
+    for op in manifest["capabilities"][0]["operations"].as_array_mut().unwrap() {
+        if op["id"] == "unbound" {
+            op.as_object_mut().unwrap().remove("http");
+        }
+    }
     manifest["clientExtensions"]["contributions"][card]["entityLifecycle"] =
         json!({"unbound": "example.poll.unbound"});
     let parsed = parse(&manifest).unwrap();
@@ -970,8 +973,14 @@ fn admin_manifest() -> Value {
         .as_array_mut()
         .unwrap()
     {
+        let audience = if matches!(op["id"].as_str(), Some("list" | "remove")) {
+            "staff"
+        } else {
+            "user"
+        };
+        op["http"]["audience"] = json!(audience);
         if op["id"] == "list" {
-            op["mode"] = json!("query");
+            op["http"]["method"] = json!("GET");
         }
     }
     manifest["configurationSchema"] = json!({
@@ -986,8 +995,8 @@ fn admin_manifest() -> Value {
              "defaultRoles": ["tenant_owner"]}
         ],
         "operations": [
-            {"id": "example.poll.list", "mode": "query", "permission": "read"},
-            {"id": "example.poll.remove", "mode": "command", "permission": "manage",
+            {"id": "example.poll.list", "permission": "read"},
+            {"id": "example.poll.remove", "permission": "manage",
              "requiresReason": true, "auditTarget": "/pollId"}
         ],
         "navigation": [
@@ -1302,7 +1311,7 @@ fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
     assert!(reject(&|a| a["permissions"][0]["label"] = json!({})));
     assert!(
         reject(&|a| a["operations"][0]["mode"] = json!("command")),
-        "mode must match"
+        "explicit mode is rejected"
     );
     assert!(reject(
         &|a| a["operations"][0]["id"] = json!("example.poll.nope")
@@ -1317,7 +1326,7 @@ fn the_admin_section_declares_permissions_operations_pages_and_lifecycle() {
         reject(&|a| a["operations"]
             .as_array_mut()
             .unwrap()
-            .push(json!({"id": "example.poll.details", "mode": "command", "permission": "read"}))),
+            .push(json!({"id": "example.poll.details", "permission": "read"}))),
         "the card's detail is a user operation"
     );
     assert!(reject(&|a| a["navigation"][0]["page"] = json!("missing")));
@@ -1529,12 +1538,13 @@ fn admin_operations_have_a_separate_bounded_capacity_in_the_contract_and_schema(
             let id = format!("admin_extra_{index}");
             let mut operation = template.clone();
             operation["id"] = json!(id);
+            operation["http"]["path"] = json!(format!("/admin-extra-{index}"));
             raw["capabilities"][0]["operations"]
                 .as_array_mut()
                 .unwrap()
                 .push(operation);
             raw["admin"]["operations"].as_array_mut().unwrap().push(
-                json!({"id":format!("example.poll.{id}"),"mode":"query","permission":"read"}),
+                json!({"id":format!("example.poll.{id}"),"permission":"read"}),
             );
         }
         raw
@@ -1635,6 +1645,8 @@ fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
         permission: permission.into(),
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-1".into(),
+        jti: "ticket-id".into(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
         reason: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -1694,7 +1706,13 @@ fn catalog(platforms: Value, unavailable: Value) -> UiCatalog {
         valid_until_ms: 10_000,
         plugins: vec![ClientPlugin {
             query_operations: Default::default(),
+            http_routes: Default::default(),
+            errors: Vec::new(),
             transient_operations: Default::default(),
+            sealed_operations: Default::default(),
+            flow_targets: Default::default(),
+            navigation_targets: Default::default(),
+            dependency_aliases: Default::default(),
             operations: manifest.operation_ids(),
             plugin_id: manifest.plugin_id,
             version: manifest.version,
@@ -1704,7 +1722,6 @@ fn catalog(platforms: Value, unavailable: Value) -> UiCatalog {
             configuration: Default::default(),
         }],
         unavailable: serde_json::from_value(unavailable).unwrap(),
-        payment_provider: None,
     }
 }
 fn context(app: &str, now_ms: i64) -> UiRenderContext<'_> {

@@ -22,7 +22,7 @@ fn plugin_manifest() -> PluginManifest {
         .push(json!({
             "id": "dash", "idempotent": true, "inputSchema": {"type": "object"},
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
-            "timeoutMs": 5000, "mode": "query"
+            "timeoutMs": 5000, "http":{"method":"GET","path":"/dash"}
         }));
     manifest["clientExtensions"]["contributions"]
         .as_array_mut()
@@ -45,7 +45,7 @@ fn plugin_manifest() -> PluginManifest {
 fn bundle_manifest() -> BundleManifest {
     serde_json::from_value(json!({
         "id": "dashboard", "bridge": 1,
-        "permissions": ["plugin.query"], "operations": ["example.poll.dash"],
+        "permissions": ["plugin.http"], "operations": ["example.poll.dash"],
         "locales": ["en"]
     }))
     .unwrap()

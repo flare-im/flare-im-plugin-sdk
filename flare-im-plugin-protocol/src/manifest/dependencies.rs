@@ -10,7 +10,7 @@ use thiserror::Error;
 pub struct DependencyChoice {
     #[schemars(regex(pattern = r"^[a-z][a-z0-9_]{0,31}$"))]
     pub alias: String,
-    #[schemars(length(min = 2, max = 8))]
+    #[schemars(length(min = 1, max = 8))]
     pub one_of: Vec<DependencyMember>,
     #[serde(default)]
     pub optional: bool,
@@ -117,7 +117,13 @@ impl PluginManifest {
             .find(|choice| choice.alias == alias)
     }
 
-    /// Check a declaration that uses a relative page or operation name.
+    pub(super) fn declares_direct_dependency(&self, plugin_id: &str) -> bool {
+        self.dependencies
+            .iter()
+            .any(|dependency| dependency.plugin_id == plugin_id)
+    }
+
+    /// Check a declaration that uses a relative page, flow or operation name.
     pub fn declares_relative_target(&self, alias: &str, suffix: &str) -> bool {
         valid_relative_suffix(suffix)
             && self.dependency_choice(alias).is_some_and(|choice| {

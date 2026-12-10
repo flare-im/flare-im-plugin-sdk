@@ -139,6 +139,7 @@ const methods = bridge["x-flare-bridge-methods"];
 const events = bridge["x-flare-bridge-events"];
 const errorKeys = bridge["x-flare-bridge-error-keys"];
 const version = bridge["x-flare-bridge-version"];
+const maxBatchRequests = bridge.$defs.PluginBatchParams.properties.requests.maxItems;
 for (const [name, method] of Object.entries(methods)) {
   for (const ref of [method.params, method.result]) {
     if (ref && !defs.has(ref)) throw new Error(`${name} names unknown type ${ref}`);
@@ -153,6 +154,7 @@ out.push(
 );
 out.push("/* eslint-disable */\n");
 out.push(`/** The bridge version this SDK speaks. */\nexport const BRIDGE_VERSION = ${version} as const;\n`);
+out.push(`/** Maximum GETs in one batch. */\nexport const MAX_PLUGIN_BATCH_REQUESTS = ${maxBatchRequests} as const;\n`);
 for (const name of [...defs.keys()].sort()) out.push(declaration(name, defs.get(name)));
 out.push(declaration("BridgeEnvelope", { ...envelope, description: bridge.description }));
 out.push(declaration("BundleManifest", bundleManifest));
@@ -199,12 +201,19 @@ out.push(
     .join("\n")}\n};\n`,
 );
 
+const native = defs.get("NativeCapability");
+const nativeCapabilities = (native.oneOf ?? [native]).flatMap((variant) => variant.enum ?? [variant.const]);
+if (!nativeCapabilities.every((name) => typeof name === "string")) {
+  throw new Error("NativeCapability must contain only wire names");
+}
 write(join(root, "src", "types.gen.ts"), out.join("\n"));
 write(
   join(root, "dev-host", "bridge-methods.gen.json"),
   `${JSON.stringify(
     {
       version,
+      maxBatchRequests,
+      nativeCapabilities,
       methods: Object.fromEntries(
         sortedMethods.map((name) => [
           name,

@@ -44,7 +44,7 @@ fn manifest(assets: Value) -> Vec<u8> {
         "displayName": "Package", "publisher": {"publisherId": "example", "displayName": "Example"},
         "runtime": {"kind": "client"},
         "capabilities": [{"id": "example.pkg", "operations": [{
-            "id": "run", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
+            "id": "run", "http": {"method":"POST","path":"/run"}, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
             "permissionIds": ["example.pkg.use"], "idempotent": true, "timeoutMs": 1000
         }]}],
         "permissions": [{"id": "example.pkg.use", "description": "use", "dataScopes": [], "riskLevel": "low"}],

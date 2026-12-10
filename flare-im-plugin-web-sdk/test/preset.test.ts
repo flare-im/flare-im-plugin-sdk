@@ -7,7 +7,7 @@ import vue from "@vitejs/plugin-vue";
 import { build } from "vite";
 import { describe, expect, it } from "vitest";
 
-import { checkEntryHtml, checkFiles, flareBundle, flareVueOptions, isBundlePath, scanScript } from "../vite-preset/index.mjs";
+import { checkBundleManifest, checkEntryHtml, checkFiles, flareBundle, flareVueOptions, isBundlePath, scanScript } from "../vite-preset/index.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "fixtures", "app");
@@ -34,6 +34,21 @@ function verifyWithCli(path: string) {
       });
   return run;
 }
+
+it("validates slot ids, MIME lists and byte bounds while building", () => {
+  const route = {
+    prepareOperation: "example.notice.prepare", completeOperation: "example.notice.complete", purpose: "proof",
+  };
+  const slot = {
+    id: "proof", accept: ["image/jpeg", "application/pdf"], maxBytes: 5242880,
+    protected: true, upload: route, readOperation: "example.notice.read_own",
+  };
+  const manifest = { id: "board", bridge: 1, uploads: [slot] };
+  expect(checkBundleManifest(manifest)).toEqual([]);
+  for (const uploads of [[slot, slot], [{ ...slot, maxBytes: 10485760 }], [{ ...slot, accept: ["image/*"] }]]) {
+    expect(checkBundleManifest({ ...manifest, uploads })).toContain("bundle.json: invalid or duplicate upload slot");
+  }
+});
 
 describe("vite preset", () => {
   it("builds a Vue bundle that passes the bundle rules and the protocol's check", async () => {
@@ -71,6 +86,17 @@ describe("vite preset", () => {
     const run = verifyWithCli(dist);
     expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
     expect(run.stdout).toContain("bundle dashboard");
+  });
+
+  it("accepts named flow references and refuses malformed and duplicate ones", () => {
+    const manifest = { id: "dashboard", bridge: 1, permissions: ["flow"],
+      flows: [{ flow: "flow.review" }, { pluginId: "@funds", flow: "flow.pay" }],
+      capabilities: ["documentCapture", "reauthenticate"] };
+    expect(checkBundleManifest(manifest)).toEqual([]);
+    expect(checkBundleManifest({ ...manifest, flows: [{ flow: "plugin.example.flow.review" }] }))
+      .toContain("bundle.json: expected a relative flow.<name> and optional pluginId or @alias");
+    expect(checkBundleManifest({ ...manifest, flows: [{ flow: "flow.review" }, { flow: "flow.review" }] }))
+      .toContain("bundle.json: duplicate flow");
   });
 
   it("refuses what a bundle may not hold", () => {

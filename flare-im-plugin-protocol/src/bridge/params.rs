@@ -1,5 +1,6 @@
 //! Method parameters and results, and the event payloads the host sends.
 use super::*;
+use crate::manifest::SealedKind;
 
 /// `host.hello` parameters.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -34,41 +35,76 @@ pub struct HelloResult {
     /// The granted capabilities ([`BridgeGrant::capabilities`]).
     #[serde(default)]
     pub capabilities: BTreeSet<NativeCapability>,
+    /// The bridge methods authorized for this opening and supported by the host.
+    pub methods: BTreeSet<BridgeMethod>,
+    /// Secret input kinds the host's sealed panel supports.
+    pub sealed_kinds: BTreeSet<SealedKind>,
     /// What the bundle saved with `ui.saveState` before the host destroyed
     /// it in the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_state: Option<Value>,
 }
 
-/// `plugin.query` parameters.
+/// `sealed.run` parameters. The host supplies the sealed field itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginQueryParams {
-    /// Wire id of a query operation of the plugin.
+pub struct SealedRunParams {
     pub operation: String,
-    /// An object, at most [`MAX_UI_ACTION_INPUT_BYTES`] serialized.
-    #[serde(default = "empty_object")]
-    pub input: Value,
+    pub input: Map<String, Value>,
+    pub command_id: String,
 }
 
-/// `plugin.command` parameters.
+/// `flow.start` parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginCommandParams {
-    pub operation: String,
-    #[serde(default = "empty_object")]
-    pub input: Value,
-    /// The id of an earlier attempt whose result is unknown, to recover it
-    /// from the host's command log; new commands leave it out and the host
-    /// generates one.
+pub struct FlowStartParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command_id: Option<String>,
+    pub plugin_id: Option<String>,
+    pub flow: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<Value>,
 }
 
-/// `plugin.query` and `plugin.command` result.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FlowCompleteParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FlowStatus {
+    Completed,
+    Cancelled,
+    Failed,
+}
+
+/// A journey's conclusion, delivered by `flow.start` or `flow.result`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginOperationResult {
+pub struct FlowResult {
+    pub status: FlowStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
+}
+
+/// Open an owner-authorized image in the host using the bundle's protected slot.
+/// Historical images can be opened after a restart or on another device.
+/// PDFs and other non-image content cannot be previewed and return `unavailable`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiViewProtectedParams {
+    pub file_id: String,
+    /// The protected slot whose owner-scoped query authorizes this image.
+    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    pub upload: String,
+}
+
+/// `sealed.run` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SealedRunResult {
     /// The operation's `data`. A `data.message` of a command is posted by
     /// the host as for a declarative action.
     pub data: Value,
@@ -77,17 +113,16 @@ pub struct PluginOperationResult {
     pub command_id: Option<String>,
 }
 
-pub(crate) fn empty_object() -> Value {
-    Value::Object(Map::new())
-}
-
 /// `ui.navigate` parameters: exactly one of `page` and `bundleRoute`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiNavigateParams {
-    /// A page contribution id of this plugin.
+    /// A page contribution id, or a relative page name for an alias target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    /// Omit for this plugin, or name a declared dependency or an `@alias`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
     /// Page arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arguments: Option<Map<String, Value>>,
@@ -191,14 +226,159 @@ pub struct UiSaveStateParams {
     pub state: Value,
 }
 
-/// `host.capability` parameters: the capability and its parameters as a
-/// declarative action gives them ([`crate::ui::NativeParams`]).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// `host.capability` parameters, selected by the capability name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HostCapabilityParams {
     pub name: NativeCapability,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
+}
+
+const MAX_HOST_CAPABILITY_PARAMS_BYTES: usize = 4096;
+const MAX_REVISION_DECIMAL_BYTES: usize = 20;
+const OPERATION_ID_PATTERN: &str = r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$";
+const REVISION_PATTERN: &str = r"^[0-9]{1,20}$";
+
+/// The bound input of a declarative reauthenticate action, sent by a web bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReauthenticateParams {
+    #[schemars(length(min = 1, max = MAX_BRIDGE_ID_BYTES))]
+    pub action: String,
+    #[schemars(length(max = MAX_BRIDGE_ID_BYTES), regex(pattern = OPERATION_ID_PATTERN))]
+    pub challenge_operation: String,
+    #[schemars(length(max = MAX_BRIDGE_ID_BYTES), regex(pattern = OPERATION_ID_PATTERN))]
+    pub complete_operation: String,
+    /// An unsigned revision in decimal, as the declarative action receives it.
+    #[schemars(regex(pattern = REVISION_PATTERN))]
+    pub expected_revision: String,
+    #[schemars(length(min = 1, max = MAX_BRIDGE_ID_BYTES))]
+    pub purpose: String,
+}
+
+impl ReauthenticateParams {
+    fn is_valid(&self) -> bool {
+        let operation_ok = |id: &str| {
+            id.len() <= MAX_BRIDGE_ID_BYTES
+                && id.contains('.')
+                && crate::manifest::is_identifier(id)
+        };
+        let text_ok = |text: &str| {
+            !text.trim().is_empty()
+                && text.len() <= MAX_BRIDGE_ID_BYTES
+                && !text.chars().any(char::is_control)
+        };
+        text_ok(&self.action)
+            && text_ok(&self.purpose)
+            && operation_ok(&self.challenge_operation)
+            && operation_ok(&self.complete_operation)
+            && self.expected_revision.len() <= MAX_REVISION_DECIMAL_BYTES
+            && self
+                .expected_revision
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+            && self.expected_revision.parse::<u64>().is_ok()
+    }
+}
+
+/// The signed upload slot used by a picker or capture capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BridgeUploadParams {
+    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    pub upload: String,
+}
+
+/// Capture uses the same slot plus an optional side for the host prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BridgeDocumentCaptureParams {
+    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    pub upload: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<crate::ui::UiDocumentSide>,
+}
+
+impl HostCapabilityParams {
+    pub fn upload(&self) -> Option<BridgeDocumentCaptureParams> {
+        let value = self.params.as_ref()?;
+        let params = match self.name {
+            NativeCapability::DocumentCapture => BridgeDocumentCaptureParams::deserialize(value).ok()?,
+            NativeCapability::Camera | NativeCapability::SelectImage | NativeCapability::SelectFile => {
+                let params = BridgeUploadParams::deserialize(value).ok()?;
+                BridgeDocumentCaptureParams { upload: params.upload, side: None }
+            }
+            _ => return None,
+        };
+        crate::ui::valid_name(&params.upload).then_some(params)
+    }
+
+    /// Read the typed input of a reauthenticate request, with all field bounds checked.
+    pub fn reauthenticate(&self) -> Option<ReauthenticateParams> {
+        if self.name != NativeCapability::Reauthenticate {
+            return None;
+        }
+        let params = ReauthenticateParams::deserialize(self.params.as_ref()?).ok()?;
+        params.is_valid().then_some(params)
+    }
+
+    pub(super) fn is_valid(&self) -> bool {
+        self.params.as_ref().is_none_or(|params| {
+            params.is_object()
+                && serde_json::to_vec(params)
+                    .is_ok_and(|bytes| bytes.len() <= MAX_HOST_CAPABILITY_PARAMS_BYTES)
+        }) && match self.name {
+            NativeCapability::Reauthenticate => self.reauthenticate().is_some(),
+            NativeCapability::Camera | NativeCapability::SelectImage |
+            NativeCapability::SelectFile | NativeCapability::DocumentCapture => self.upload().is_some(),
+            _ => true,
+        }
+    }
+}
+
+impl JsonSchema for HostCapabilityParams {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "HostCapabilityParams".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        use NativeCapability::{Camera, DocumentCapture, Reauthenticate, SelectFile, SelectImage};
+        let named_schema = |capability: NativeCapability, params: schemars::Schema| {
+            schemars::json_schema!({
+                "type": "object",
+                "properties": {"name": {"const": capability.name()}, "params": params},
+                "required": ["name", "params"],
+                "additionalProperties": false
+            })
+        };
+        let other_capabilities: Vec<_> = NativeCapability::ALL
+            .iter()
+            .copied()
+            .filter(|name| !matches!(name, Reauthenticate | Camera | DocumentCapture | SelectFile | SelectImage))
+            .map(NativeCapability::name)
+            .collect();
+        let upload = generator.subschema_for::<BridgeUploadParams>();
+        schemars::json_schema!({
+            "description": "Host capability parameters, selected by name.",
+            "oneOf": [
+                named_schema(Reauthenticate, generator.subschema_for::<ReauthenticateParams>()),
+                named_schema(DocumentCapture, generator.subschema_for::<BridgeDocumentCaptureParams>()),
+                named_schema(Camera, upload.clone()),
+                named_schema(SelectImage, upload.clone()),
+                named_schema(SelectFile, upload),
+                {
+                    "type": "object",
+                    "properties": {
+                        "name": {"enum": other_capabilities},
+                        "params": {"type": ["object", "null"], "additionalProperties": true}
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                }
+            ]
+        })
+    }
 }
 
 /// A QR code captured by the host. The wire carries a format and bounded plain text.
@@ -215,11 +395,20 @@ pub enum BridgeScanFormat {
     Qr,
 }
 
+/// A completed slot upload. File bytes and URLs never reach the bundle here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BridgeUploadResult {
+    pub file_id: String,
+    pub content_type: String,
+    pub size: u64,
+}
+
 /// The value returned by `host.capability`; the requested capability determines its shape.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum HostCapabilityResult {
-    File(crate::ui::UiFileReference),
+    File(BridgeUploadResult),
     Scan(BridgeScanResult),
     Location {
         location: crate::ui::UiLocationValue,
@@ -407,4 +596,59 @@ pub struct EntityStatePayload {
     pub entity: String,
     pub version: u64,
     pub values: Map<String, Value>,
+}
+
+/// Event topics.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+pub enum BridgeEvent {
+    /// [`BridgeTheme`].
+    #[serde(rename = "theme.changed")]
+    ThemeChanged,
+    /// [`LocaleChangedPayload`].
+    #[serde(rename = "locale.changed")]
+    LocaleChanged,
+    /// [`VisibilityChangedPayload`].
+    #[serde(rename = "visibility.changed")]
+    VisibilityChanged,
+    /// `{}`: the plugin's catalog entry changed; re-read what depends on it.
+    #[serde(rename = "catalog.changed")]
+    CatalogChanged,
+    /// [`LifecycleRevokedPayload`]; always delivered, subscribed or not. The
+    /// host closes the bundle right after.
+    #[serde(rename = "lifecycle.revoked")]
+    LifecycleRevoked,
+    /// [`EntityStatePayload`]: shared state of one of this plugin's entities.
+    #[serde(rename = "entity.state")]
+    EntityState,
+    /// The [`FlowResult`] of a journey recovered after an interruption.
+    #[serde(rename = "flow.result")]
+    FlowResult,
+}
+
+impl BridgeEvent {
+    pub const ALL: &'static [Self] = &[
+        Self::ThemeChanged,
+        Self::LocaleChanged,
+        Self::VisibilityChanged,
+        Self::CatalogChanged,
+        Self::LifecycleRevoked,
+        Self::EntityState,
+        Self::FlowResult,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ThemeChanged => "theme.changed",
+            Self::LocaleChanged => "locale.changed",
+            Self::VisibilityChanged => "visibility.changed",
+            Self::CatalogChanged => "catalog.changed",
+            Self::LifecycleRevoked => "lifecycle.revoked",
+            Self::EntityState => "entity.state",
+            Self::FlowResult => "flow.result",
+        }
+    }
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|event| event.name() == name)
+    }
 }

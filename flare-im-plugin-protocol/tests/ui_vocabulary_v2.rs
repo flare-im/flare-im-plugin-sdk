@@ -753,11 +753,6 @@ fn native_targets_take_the_parameters_of_their_capability() {
     assert!(native(rtc(json!(["audio", "video"])), json!([])));
     assert!(!native(rtc(json!([])), json!([])));
     assert!(!native(rtc(json!(["audio", "audio"])), json!([])));
-    // A payment confirmation starts from an operation result, never a button.
-    assert!(!native(
-        json!({"kind": "native", "capability": "paymentConfirmation"}),
-        json!([])
-    ));
     // The wire keeps a plain native target as it was.
     let plain = UiActionTarget::native(NativeCapability::Camera);
     assert_eq!(
@@ -840,17 +835,7 @@ fn a_location_input_takes_a_fix_of_its_precision() {
 }
 
 #[test]
-fn a_payment_confirmation_order_comes_from_a_result() {
-    let data = json!({"confirmation": {
-        "orderId": "o_1", "amount": "8.88", "currency": "CNY", "payee": "张三",
-        "title": "红包", "expiresAtMs": 2000, "operation": "example.poll.pay"}});
-    let order = PaymentConfirmationOrder::from_result("example.poll", &data).unwrap();
-    assert!(order.is_open(1999) && !order.is_open(2000));
-    assert!(PaymentConfirmationOrder::from_result("other.plugin", &data).is_none());
-    let mut bad = data.clone();
-    bad["confirmation"]["amount"] = json!("8.8.8");
-    assert!(PaymentConfirmationOrder::from_result("example.poll", &bad).is_none());
-    assert!(NativeCapability::PaymentConfirmation.is_sensitive());
+fn consent_is_required_for_document_capture() {
     assert!(!NativeCapability::SelectImage.needs_consent());
     assert!(NativeCapability::DocumentCapture.needs_consent());
 }
@@ -926,7 +911,7 @@ fn manifest_value() -> Value {
         operations.push(json!({
             "id": id, "idempotent": true, "inputSchema": {"type": "object"},
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
-            "timeoutMs": 5000, "mode": mode, "ownerScoped": owner
+            "timeoutMs": 5000, "http":{"method":if mode == "query" {"GET"} else {"POST"},"path":format!("/{}", id.replace("_","-"))}, "ownerScoped": owner
         }));
     }
     manifest["assets"] = json!([{"path": "assets/img/banner.png",

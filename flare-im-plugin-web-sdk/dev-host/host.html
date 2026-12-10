@@ -15,7 +15,16 @@
         <select id="presentation"><option>page</option><option>detail</option><option value="composerForm">composer form</option></select>
       </label>
       <label>Width <select id="width"><option value="390">phone</option><option value="768">tablet</option><option value="100%">full</option></select></label>
-      <button id="visibility" type="button">Hide</button>
+      <label>HTTP fault
+          <select id="http-fault">
+            <option value="none">None</option>
+            <option value="offline">Offline</option>
+            <option value="timeout">Timeout</option>
+            <option value="unauthenticated">Unauthenticated</option>
+            <option value="revoked">Revoked</option>
+          </select>
+        </label>
+        <button id="visibility" type="button">Hide</button>
       <button id="catalog" type="button">Catalog changed</button>
       <button id="revoke" type="button">Revoke</button>
       <button id="reload" type="button">Reload</button>
@@ -31,6 +40,15 @@
         <ol id="log"></ol>
       </aside>
     </main>
+    <dialog id="sealed-dialog" aria-labelledby="sealed-title">
+      <form method="dialog">
+        <h2 id="sealed-title">Simulated sealed input</h2>
+        <p>Use a test value. The mock host discards it.</p>
+        <label>Test value <input id="sealed-value" type="password" autocomplete="off" required /></label>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="continue">Continue</button>
+      </form>
+    </dialog>
     <script type="module" src="/__flare/host.js"></script>
   </body>
 </html>

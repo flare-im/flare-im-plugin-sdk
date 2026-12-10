@@ -366,6 +366,19 @@ const UI_ACTION_TARGET: &[(&str, &str)] = &[
         "page with a null plugin",
         r#"{"kind":"page","page":"detail","pluginId":null}"#,
     ),
+    (
+        "flow with an alias",
+        r#"{"kind":"flow","pluginId":"@catalog","flow":"flow.choose","input":{"filter":"all"}}"#,
+    ),
+    (
+        "complete",
+        r#"{"kind":"complete","output":{"status":"chosen"}}"#,
+    ),
+    ("flow requires a name", r#"{"kind":"flow"}"#),
+    (
+        "complete rejects extra fields",
+        r#"{"kind":"complete","other":true}"#,
+    ),
     ("native", r#"{"kind":"native","capability":"selectImage"}"#),
     ("kind last", r#"{"operation":"x.op","kind":"operation"}"#),
     (

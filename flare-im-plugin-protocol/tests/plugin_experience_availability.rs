@@ -1,7 +1,5 @@
 //! Plugin experience: an action shown disabled with its reason
-//! (`disabledWhen` + `disabledReason`, docs/plugin-experience.md R2.5) and a
-//! payment order that says what the payer lacks (`shortfall` + `topUp`, 4.3).
-//! Documents and orders without them read and resolve as before.
+//! (`disabledWhen` + `disabledReason`, docs/plugin-experience.md R2.5).
 use flare_im_plugin_sdk_protocol::{
     manifest::UiContribution,
     ui::{lenient::Prepared, *},
@@ -171,67 +169,4 @@ fn a_tolerant_read_keeps_a_disabled_action() {
     read.schema.validate().unwrap();
     let view = read.resolve(&json!({"balanceLow": true}), "zh-CN", "u1");
     assert_eq!(view.actions[0].disabled_reason.as_deref(), Some("余额不足"));
-}
-
-fn order() -> Value {
-    json!({"orderId": "o_1", "amount": "26.64", "currency": "CNY", "payee": "红包",
-        "title": "发送红包", "expiresAtMs": 2000, "operation": "x.wallet.payments.confirm"})
-}
-fn read_order(order: Value) -> Option<PaymentConfirmationOrder> {
-    PaymentConfirmationOrder::from_result("x.wallet", &json!({"confirmation": order}))
-}
-
-#[test]
-fn an_order_may_say_what_the_payer_lacks_and_where_to_top_up() {
-    let mut short = order();
-    short["shortfall"] = json!("6.64");
-    short["topUp"] =
-        json!({"kind": "page", "page": "x.wallet.page.recharge", "pluginId": "x.wallet"});
-    let read = read_order(short.clone()).unwrap();
-    assert_eq!(read.shortfall.as_deref(), Some("6.64"));
-    assert_eq!(
-        read.top_up,
-        Some(UiActionTarget::Page {
-            page: "x.wallet.page.recharge".into(),
-            plugin_id: Some("x.wallet".into())
-        })
-    );
-    assert_eq!(
-        serde_json::to_value(&read).unwrap(),
-        short,
-        "carried as sent"
-    );
-
-    // An old order reads and writes back exactly as it came.
-    let old = read_order(order()).unwrap();
-    assert!(old.shortfall.is_none() && old.top_up.is_none());
-    assert_eq!(serde_json::to_value(&old).unwrap(), order());
-
-    let with = |key: &str, value: Value| {
-        let mut o = order();
-        o[key] = value;
-        read_order(o)
-    };
-    for bad in ["0", "0.00", "-1", "1.2.3", "06.64", "", "abc"] {
-        assert!(with("shortfall", json!(bad)).is_none(), "shortfall {bad:?}");
-    }
-    assert!(with("shortfall", json!(6.64)).is_none(), "a decimal string");
-    assert!(with("shortfall", json!("0.01")).is_some());
-    assert!(
-        with(
-            "topUp",
-            json!({"kind": "page", "page": "x.wallet.page.recharge"})
-        )
-        .is_some(),
-        "the order's own plugin"
-    );
-    for bad in [
-        json!({"kind": "operation", "operation": "x.wallet.recharge"}),
-        json!({"kind": "native", "capability": "selectImage"}),
-        json!({"kind": "page", "page": ""}),
-        json!({"kind": "page", "page": "p", "pluginId": ""}),
-        json!({"kind": "page", "page": "p", "input": {}}),
-    ] {
-        assert!(with("topUp", bad.clone()).is_none(), "topUp {bad}");
-    }
 }

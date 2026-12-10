@@ -26,8 +26,8 @@
 //! An unreadable contribution is not dropped silently: it becomes an upgrade
 //! placeholder built from its identity ([`Prepared::Upgrade`]).
 use super::{
-    UiAction, UiActionTarget, UiBlock, UiDocument, UiFieldFormat, UiInput, UiTranslation,
-    UiUpgrade, UiVocabulary, valid_text,
+    UiAction, UiActionContinuation, UiActionTarget, UiBlock, UiDocument, UiFieldFormat, UiInput,
+    UiTranslation, UiUpgrade, UiVocabulary, valid_text,
 };
 use crate::manifest::{DEFAULT_UI_ORDER, UiContribution, UiContributionKind, is_ui_icon_name};
 use serde_json::{Map, Value};
@@ -131,7 +131,7 @@ fn prepare_document(document: &mut Value, vocabulary: &UiVocabulary) -> Option<(
     if let Some(Value::Array(actions)) = document.get_mut("actions") {
         actions.retain(|action| {
             let runnable = crate::json::from_value::<UiAction>(action.clone())
-                .is_ok_and(|action| target_known(&action.target, vocabulary));
+                .is_ok_and(|action| action_known(&action, vocabulary));
             let id = action.get("id").and_then(Value::as_str);
             if !runnable && let Some(id) = id {
                 dropped.insert(id.to_owned());
@@ -245,11 +245,19 @@ fn degrade_format(object: &mut Value, key: &str, vocabulary: &UiVocabulary) {
     }
 }
 
-/// Whether this client can run an action with `target`.
-pub(crate) fn target_known(target: &UiActionTarget, vocabulary: &UiVocabulary) -> bool {
+/// Whether this client can run the action and its continuation.
+pub(crate) fn action_known(action: &UiAction, vocabulary: &UiVocabulary) -> bool {
+    target_known(&action.target, vocabulary)
+        && (!matches!(action.continuation, Some(UiActionContinuation::Flow(_)))
+            || vocabulary.actions.contains("flow"))
+}
+
+fn target_known(target: &UiActionTarget, vocabulary: &UiVocabulary) -> bool {
     match target {
         UiActionTarget::Operation { .. } => vocabulary.actions.contains("operation"),
         UiActionTarget::Page { .. } => vocabulary.actions.contains("page"),
+        UiActionTarget::Flow { .. } => vocabulary.actions.contains("flow"),
+        UiActionTarget::Complete { .. } => vocabulary.actions.contains("complete"),
         UiActionTarget::Native { capability, .. } => {
             vocabulary.actions.contains("native") && vocabulary.native.contains(capability.name())
         }
@@ -361,6 +369,9 @@ fn placeholder(raw: &Map<String, Value>, kind: UiContributionKind) -> Option<UiC
         source: None,
         tabs: Vec::new(),
         scan: None,
+        entry: None,
+        input_schema: None,
+        output_schema: None,
         preview: None,
         variants: Vec::new(),
         min_client: BTreeMap::new(),

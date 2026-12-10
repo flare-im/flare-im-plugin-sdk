@@ -9,8 +9,8 @@
 //!   "contractVersion": 1,
 //!   "permissions": [{"id": "read", "label": {"zh-CN": "查看投票"}, "risk": "low",
 //!                    "defaultRoles": ["tenant_owner", "tenant_admin"]}],
-//!   "operations": [{"id": "plugin.poll.admin.list", "mode": "query", "permission": "read"},
-//!                  {"id": "plugin.poll.admin.close", "mode": "command", "permission": "manage",
+//!   "operations": [{"id": "plugin.poll.admin.list", "permission": "read"},
+//!                  {"id": "plugin.poll.admin.close", "permission": "manage",
 //!                   "requiresReason": true, "auditTarget": "/pollId"}],
 //!   "navigation": [{"id": "polls", "section": "plugins", "label": {"zh-CN": "投票"},
 //!                   "icon": "poll", "order": 110, "page": "polls"}],
@@ -33,7 +33,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::manifest::{OperationMode, PluginManifest, RiskLevel, UninstallBehavior};
+use crate::manifest::{PluginManifest, RiskLevel, UninstallBehavior};
 use crate::ui::{
     MAX_UI_ACTION_INPUT_BYTES, ReferenceTarget, ResolvedPluginView, UiAction, UiActionTarget,
     UiBlock, UiDetail, UiDocument, UiDocumentLimits, UiReference, resolve_document,
@@ -114,8 +114,6 @@ pub struct AdminPermission {
 pub struct AdminOperation {
     /// Wire operation declared in `capabilities`.
     pub id: String,
-    /// Must equal the capability operation's `mode`.
-    pub mode: OperationMode,
     /// One of [`PluginAdmin::permissions`]: the staff ticket must carry its code.
     pub permission: String,
     /// Authority required for this operation. An application grant never grants tenant work.
@@ -179,6 +177,9 @@ pub struct AdminNavigation {
     /// Ascending position in its section (default 1000).
     #[serde(default = "default_order", skip_serializing_if = "is_default_order")]
     pub order: i32,
+    /// Optional directory below the plugin's operations or analytics directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<AdminNavigationGroup>,
     /// One of [`PluginAdmin::pages`].
     pub page: String,
     /// A workspace's independently authorized pages. Empty keeps a single-page entry.
@@ -186,6 +187,14 @@ pub struct AdminNavigation {
     pub pages: Vec<AdminNavigationPage>,
     #[serde(default, skip_serializing_if = "AdminAudience::is_tenant")]
     pub audience: AdminAudience,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdminNavigationGroup {
+    #[schemars(regex(pattern = r"^[a-z][a-z0-9_]{0,31}$"))]
+    pub id: String,
+    pub label: AdminLabel,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -496,6 +505,27 @@ fn segment(id: &str) -> bool {
 fn label(label: &AdminLabel) -> bool {
     valid_caption(label, MAX_ADMIN_LABEL_BYTES)
 }
+
+fn validate_navigation_groups(navigation: &[AdminNavigation]) -> Result<()> {
+    let mut labels = BTreeMap::new();
+    for entry in navigation {
+        let Some(group) = &entry.group else { continue };
+        ensure(
+            entry.section != AdminSection::Plugins,
+            "navigation groups require the operations or analytics section",
+        )?;
+        ensure(
+            segment(&group.id) && !group.id.contains('-') && label(&group.label),
+            "invalid navigation group id or label",
+        )?;
+        ensure(
+            *labels.entry(&group.id).or_insert(&group.label) == &group.label,
+            "navigation group labels must match for the same id",
+        )?;
+    }
+    Ok(())
+}
+
 fn valid_caption(label: &AdminLabel, max_bytes: usize) -> bool {
     !label.is_empty()
         && label.len() <= 16
@@ -782,12 +812,9 @@ impl PluginAdmin {
                     .all(|other| other.scope == op.scope),
                 "one staff permission cannot mix application and tenant authority",
             )?;
-            let declared = manifest
-                .operation(&op.id)
-                .ok_or_else(|| invalid("operation must be a declared capability operation"))?;
             ensure(
-                declared.mode == op.mode,
-                "operation mode must match its declaration",
+                manifest.operation(&op.id).is_some(),
+                "operation must be a declared capability operation",
             )?;
             ensure(
                 permission(&op.permission),
@@ -804,6 +831,7 @@ impl PluginAdmin {
             admin_ops.is_disjoint(&user_ops),
             "an admin operation is used by a client contribution",
         )?;
+        validate_navigation_groups(&self.navigation)?;
         ensure(
             unique(self.navigation.iter().map(|n| n.id.as_str()))
                 && self.navigation.iter().all(|n| {
@@ -864,7 +892,7 @@ impl PluginAdmin {
                 "invalid admin form presentation",
             )?;
             ensure(
-                page.row_navigation.valid_for(page, self),
+                page.row_navigation.valid_for(page, self, manifest),
                 "invalid admin row navigation",
             )?;
             ensure(
@@ -937,12 +965,15 @@ impl PluginAdmin {
                 )?;
                 ensure(
                     document.actions.iter().all(|a| a.continuation.as_ref().is_none_or(|next| {
+                        let crate::ui::UiActionContinuation::Page(next) = next else {
+                            return false;
+                        };
                         opens_pages
                             && next.plugin_id.is_none()
                             && next.action_id.is_none()
                             && next.run.is_none()
                             && matches!(&a.target, UiActionTarget::Operation { operation }
-                                if self.operation(operation).is_some_and(|op| op.mode == OperationMode::Command))
+                                if manifest.operation(operation).is_some_and(|op| op.is_command()))
                             && self.navigation.iter().any(|entry| entry.contains_page(&next.page))
                             && self.accepts_page_filters(&page.id, &next.page, &next.input)
                     })),
@@ -1001,9 +1032,8 @@ impl PluginAdmin {
                         && page.widgets.iter().all(|w| {
                             label(&w.label)
                                 && crate::ui::valid_path(&w.path)
-                                && self
-                                    .operation(&w.source)
-                                    .is_some_and(|op| op.mode == OperationMode::Query)
+                                && admin_ops.contains(&w.source)
+                                && manifest.operation(&w.source).is_some_and(|op| op.is_query())
                         }),
                     "a dashboard has 1..=12 widgets reading admin queries",
                 )?,
@@ -1059,8 +1089,8 @@ impl PluginAdmin {
             .and_then(|uninstall| uninstall.check.as_deref())
         {
             ensure(
-                self.operation(check)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                self.operation(check).is_some()
+                    && manifest.operation(check).is_some_and(|op| op.is_query()),
                 "uninstall check must be an admin query operation",
             )?;
         }
@@ -1072,7 +1102,7 @@ impl PluginAdmin {
             ensure(reference.is_valid(), "invalid reference")?;
             match reference.target() {
                 Some(ReferenceTarget::Own) => ensure(
-                    reference.served_by(self),
+                    reference.served_by(manifest),
                     "a reference reads an admin query operation",
                 )?,
                 Some(ReferenceTarget::Plugin(plugin)) => ensure(

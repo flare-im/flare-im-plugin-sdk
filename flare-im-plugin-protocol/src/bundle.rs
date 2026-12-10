@@ -22,15 +22,16 @@
 //! ([`check_archive`], [`unpack_archive`], [`write_archive`]), so a client
 //! that never opens an archive (the browser engine reads unpacked files)
 //! does not compile a zip reader.
-use std::collections::BTreeSet;
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
+#[cfg(feature = "bundle-archive")]
 use crate::PluginManifest;
-use crate::bridge::{BRIDGE_VERSION, BridgePermission};
-use crate::ui::NativeCapability;
+
+mod manifest;
+pub use manifest::{BundleManifest, BundleUploadSlot, WebBundleDecl};
 
 /// File extension of a web bundle.
 pub const WEB_BUNDLE_EXTENSION: &str = "fwb";
@@ -54,6 +55,10 @@ pub const MAX_BUNDLE_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_WEB_BUNDLES: usize = 8;
 /// Operations one `bundle.json` lists.
 pub const MAX_BUNDLE_OPERATIONS: usize = 64;
+/// Journey references one `bundle.json` lists.
+pub const MAX_BUNDLE_FLOWS: usize = 64;
+/// Upload slots in a bundle.
+pub const MAX_BUNDLE_UPLOADS: usize = 32;
 /// Locales one `bundle.json` lists.
 pub const MAX_BUNDLE_LOCALES: usize = 32;
 /// Mirror addresses of one catalog entry.
@@ -73,107 +78,6 @@ pub const WEB_BUNDLE_FILE_TYPES: &[(&str, &str)] = &[
     ("svg", "image/svg+xml"),
     ("webp", "image/webp"),
 ];
-
-/// A web bundle of a plugin version: in the manifest
-/// (`clientExtensions.webBundles`) its identity, digest, size and bridge;
-/// in the client catalog also where to fetch it and what the application granted
-/// (`urls`, `files`, `permissions`, set by Core only).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WebBundleDecl {
-    /// `[a-z0-9][a-z0-9-]{0,63}`, what [`crate::ui::UiBundleRef::id`] names.
-    pub id: String,
-    /// SHA-256 of the `.fwb` file, 64 lowercase hex digits.
-    #[schemars(regex(pattern = r"^[0-9a-f]{64}$"))]
-    pub sha256: String,
-    /// Bytes of the `.fwb` file, at most [`MAX_WEB_BUNDLE_BYTES`].
-    pub size: u64,
-    /// The bridge version the bundle speaks at least, `1..=BRIDGE_VERSION`;
-    /// equal to `bundle.json`'s.
-    pub bridge: u32,
-    /// The bundle sells digital goods or services: Core never selects it for
-    /// a client under App Store rules (no in-app purchase capability yet).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub digital_goods: bool,
-    /// Catalog only: `https` addresses of the `.fwb` file on the application's
-    /// mirrors, in failover order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = MAX_WEB_BUNDLE_URLS))]
-    pub urls: Vec<String>,
-    /// Catalog only, Web and Tauri: `https` base address (ending in `/`) of
-    /// the unpacked files, a file at `<files><path>`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files: Option<String>,
-    /// Catalog only: the bridge permissions the application approved for this
-    /// bundle. Absent grants none.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub permissions: BTreeSet<BridgePermission>,
-}
-
-impl WebBundleDecl {
-    /// What a manifest may declare: a valid id, a hex digest, a size within
-    /// [`MAX_WEB_BUNDLE_BYTES`], a bridge this protocol knows, and none of
-    /// the catalog fields.
-    pub fn validate_declared(&self) -> Result<(), BundleError> {
-        if !crate::ui::valid_bundle_id(&self.id) {
-            return Err(BundleError::InvalidDeclaration("id"));
-        }
-        if !is_sha256_hex(&self.sha256) {
-            return Err(BundleError::InvalidDeclaration("sha256"));
-        }
-        if self.size == 0 || self.size > MAX_WEB_BUNDLE_BYTES {
-            return Err(BundleError::InvalidDeclaration("size"));
-        }
-        if !(1..=BRIDGE_VERSION).contains(&self.bridge) {
-            return Err(BundleError::InvalidDeclaration("bridge"));
-        }
-        if !self.urls.is_empty() || self.files.is_some() || !self.permissions.is_empty() {
-            return Err(BundleError::InvalidDeclaration(
-                "catalog-only field in a manifest",
-            ));
-        }
-        Ok(())
-    }
-
-    /// What a client accepts from the catalog: the declared form with at
-    /// least one and at most [`MAX_WEB_BUNDLE_URLS`] `https` addresses and,
-    /// when present, an `https` files base ending in `/`. The bridge may be
-    /// above this protocol's (Core matched it with the host's).
-    pub fn validate_catalog(&self) -> Result<(), BundleError> {
-        if !crate::ui::valid_bundle_id(&self.id)
-            || !is_sha256_hex(&self.sha256)
-            || self.size == 0
-            || self.size > MAX_WEB_BUNDLE_BYTES
-            || self.bridge == 0
-        {
-            return Err(BundleError::InvalidDeclaration("catalog entry"));
-        }
-        if self.urls.is_empty()
-            || self.urls.len() > MAX_WEB_BUNDLE_URLS
-            || !self.urls.iter().all(|url| is_https_url(url))
-        {
-            return Err(BundleError::InvalidDeclaration("urls"));
-        }
-        if self
-            .files
-            .as_deref()
-            .is_some_and(|files| !is_https_url(files) || !files.ends_with('/'))
-        {
-            return Err(BundleError::InvalidDeclaration("files"));
-        }
-        Ok(())
-    }
-
-    /// The declaration as the manifest holds it: without the catalog fields.
-    pub fn declared(&self) -> Self {
-        Self {
-            urls: Vec::new(),
-            files: None,
-            permissions: BTreeSet::new(),
-            ..self.clone()
-        }
-    }
-}
 
 /// `https://` followed by a host, at most [`MAX_WEB_BUNDLE_URL_BYTES`], no
 /// credentials, whitespace or control characters.
@@ -200,150 +104,6 @@ pub fn is_sha256_hex(value: &str) -> bool {
 /// [`BundleFile::sha256`] hold it.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
-}
-
-/// `bundle.json`: what the bundle opens, the bridge it speaks and what of the
-/// bridge and the plugin it asks for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BundleManifest {
-    /// The declaration's id.
-    pub id: String,
-    /// The entry document, the only HTML file (default `index.html`).
-    #[serde(default = "default_entry")]
-    pub entry: String,
-    /// The bridge version it speaks at least; the declaration's.
-    pub bridge: u32,
-    /// Bridge permissions it asks for; the application approves them.
-    #[serde(default)]
-    pub permissions: BTreeSet<BridgePermission>,
-    /// Wire ids of the plugin operations it calls: user operations of the
-    /// manifest, never transient ones.
-    #[serde(default)]
-    #[schemars(length(max = MAX_BUNDLE_OPERATIONS))]
-    pub operations: BTreeSet<String>,
-    /// Host capabilities it starts with `host.capability`: a subset of the
-    /// manifest's `clientExtensions.nativeCapabilities`.
-    #[serde(default)]
-    pub capabilities: BTreeSet<NativeCapability>,
-    /// Locales it ships texts for (`zh-CN`, `en`).
-    #[serde(default)]
-    #[schemars(length(max = MAX_BUNDLE_LOCALES))]
-    pub locales: Vec<String>,
-}
-
-fn default_entry() -> String {
-    DEFAULT_BUNDLE_ENTRY.to_owned()
-}
-
-impl BundleManifest {
-    /// Reads `bundle.json`: at most [`MAX_BUNDLE_MANIFEST_BYTES`], strict
-    /// fields, then [`Self::validate`].
-    pub fn from_json(bytes: &[u8]) -> Result<Self, BundleError> {
-        if bytes.len() > MAX_BUNDLE_MANIFEST_BYTES {
-            return Err(BundleError::InvalidBundleManifest(
-                "bundle.json is too large",
-            ));
-        }
-        let manifest: Self = serde_json::from_slice::<serde_json::Value>(bytes)
-            .and_then(crate::json::from_value)
-            .map_err(|_| BundleError::InvalidBundleManifest("invalid bundle.json"))?;
-        manifest.validate()?;
-        Ok(manifest)
-    }
-
-    /// The rules that need nothing else: a valid id, an HTML entry at a
-    /// bundle path, a bridge this protocol knows, bounded operation and
-    /// locale lists of well-formed names.
-    pub fn validate(&self) -> Result<(), BundleError> {
-        if !crate::ui::valid_bundle_id(&self.id) {
-            return Err(BundleError::InvalidBundleManifest("id"));
-        }
-        if !is_bundle_path(&self.entry) || extension(&self.entry) != Some("html") {
-            return Err(BundleError::InvalidBundleManifest("entry"));
-        }
-        if !(1..=BRIDGE_VERSION).contains(&self.bridge) {
-            return Err(BundleError::UnsupportedBridge(self.bridge));
-        }
-        if self.operations.len() > MAX_BUNDLE_OPERATIONS
-            || !self.operations.iter().all(|operation| {
-                !operation.is_empty()
-                    && operation.len() <= 192
-                    && operation
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-            })
-        {
-            return Err(BundleError::InvalidBundleManifest("operations"));
-        }
-        let mut locales = BTreeSet::new();
-        if self.locales.len() > MAX_BUNDLE_LOCALES
-            || !self.locales.iter().all(|locale| {
-                !locale.is_empty()
-                    && locale.len() <= 35
-                    && locale
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                    && locales.insert(locale.to_ascii_lowercase())
-            })
-        {
-            return Err(BundleError::InvalidBundleManifest("locales"));
-        }
-        Ok(())
-    }
-
-    /// [`Self::validate`], and the rules against the declaration and the
-    /// plugin manifest: the declaration's id and bridge, operations that are
-    /// user operations of the manifest and not transient, capabilities the
-    /// manifest declares as `nativeCapabilities`.
-    pub fn validate_for(
-        &self,
-        decl: &WebBundleDecl,
-        manifest: &PluginManifest,
-    ) -> Result<(), BundleError> {
-        self.validate()?;
-        if self.id != decl.id {
-            return Err(BundleError::DeclarationMismatch("id"));
-        }
-        if self.bridge != decl.bridge {
-            return Err(BundleError::DeclarationMismatch("bridge"));
-        }
-        // A staff presentation receives only its authorized page model. All staff writes
-        // stay in the console's audited action path, with its permission and MFA checks.
-        if manifest
-            .admin
-            .as_ref()
-            .is_some_and(|admin| admin.page_bundles.values().any(|id| id == &self.id))
-            && !(self.operations.is_empty()
-                && self.permissions.is_empty()
-                && self.capabilities.is_empty())
-        {
-            return Err(BundleError::InvalidBundleManifest(
-                "staff pages cannot request app bridge permissions, operations or native capabilities",
-            ));
-        }
-        let user_operations = manifest.user_operation_ids();
-        for operation in &self.operations {
-            if !user_operations.contains(operation) {
-                return Err(BundleError::UndeclaredOperation(operation.clone()));
-            }
-            if manifest.operation(operation).is_some_and(|op| op.transient) {
-                return Err(BundleError::TransientOperation(operation.clone()));
-            }
-        }
-        for capability in &self.capabilities {
-            if !manifest
-                .client_extensions
-                .native_capabilities
-                .contains(capability)
-            {
-                return Err(BundleError::UndeclaredCapability(
-                    capability.name().to_owned(),
-                ));
-            }
-        }
-        Ok(())
-    }
 }
 
 /// One file of a checked bundle.
@@ -445,6 +205,13 @@ pub enum BundleError {
     TransientOperation(String),
     #[error("bundle capability is not declared by the manifest: {0}")]
     UndeclaredCapability(String),
+    #[error(
+        "bundle flow is not declared or is outside the manifest dependencies: {plugin_id:?} {flow}"
+    )]
+    UndeclaredFlow {
+        plugin_id: Option<String>,
+        flow: String,
+    },
     #[error("entry document refused: {0:?}")]
     Html(HtmlViolation),
 }
@@ -470,6 +237,7 @@ impl BundleError {
             Self::UndeclaredOperation(_) => "undeclared_operation",
             Self::TransientOperation(_) => "transient_operation",
             Self::UndeclaredCapability(_) => "undeclared_capability",
+            Self::UndeclaredFlow { .. } => "undeclared_flow",
             Self::Html(_) => "unsafe_entry_html",
         }
     }

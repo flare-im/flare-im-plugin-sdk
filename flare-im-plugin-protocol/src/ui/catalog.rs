@@ -1,5 +1,78 @@
-//! The client catalog: plugins, payment providers and tickets, unavailable plugins and plugin messages.
+//! The client catalog: plugins, unavailable plugins and plugin messages.
 use super::*;
+
+/// A conditional catalog read. The first read sends an explicit null digest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiCatalogRequest {
+    #[serde(deserialize_with = "deserialize_descriptor")]
+    pub descriptor: ClientUiDescriptor,
+    #[serde(deserialize_with = "deserialize_catalog_digest")]
+    pub digest: Option<String>,
+}
+
+fn deserialize_descriptor<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<ClientUiDescriptor, D::Error> {
+    ClientUiDescriptor::from_value(&Value::deserialize(deserializer)?)
+        .map_err(serde::de::Error::custom)
+}
+
+fn deserialize_catalog_digest<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    let digest = Option::<String>::deserialize(deserializer)?;
+    if digest
+        .as_deref()
+        .is_some_and(|digest| !crate::manifest::is_sha256_digest(digest))
+    {
+        return Err(serde::de::Error::custom("invalid catalog digest"));
+    }
+    Ok(digest)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum UiCatalogResponse {
+    Unchanged(UiCatalogUnchanged),
+    Full(UiCatalogFull),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiCatalogFull {
+    pub digest: String,
+    pub catalog: UiCatalog,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiCatalogUnchanged {
+    #[serde(deserialize_with = "deserialize_unchanged")]
+    unchanged: bool,
+    pub version: u64,
+    pub valid_until_ms: i64,
+}
+
+impl UiCatalogUnchanged {
+    pub fn new(version: u64, valid_until_ms: i64) -> Self {
+        Self {
+            unchanged: true,
+            version,
+            valid_until_ms,
+        }
+    }
+}
+
+fn deserialize_unchanged<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<bool, D::Error> {
+    if bool::deserialize(deserializer)? {
+        Ok(true)
+    } else {
+        Err(serde::de::Error::custom("expected unchanged: true"))
+    }
+}
 
 /// A plugin as clients read it in the [`UiCatalog`].
 ///
@@ -15,19 +88,39 @@ pub struct ClientPlugin {
     pub grant_revision: u64,
     pub extensions: ClientExtensions,
     pub operations: BTreeSet<String>,
+    /// Signed HTTP bindings of approved operations, keyed by wire operation.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub http_routes: BTreeMap<String, crate::manifest::HttpBinding>,
+    /// Public error declarations from this plugin's approved manifest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<crate::manifest::PluginErrorDeclaration>,
     /// Authorized operations whose signed descriptor is read-only. Missing
     /// metadata from an older Core never grants command-observation authority.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub query_operations: BTreeSet<String>,
     /// Authorized operations only a native host flow may call, never a
-    /// declared action or a bundle command: the operations the signed
-    /// manifest marks `transient` (a `paymentConfirmation` order's
-    /// `operation` must be one), and, for a plugin that declares the
+    /// bundle command: the operations the signed manifest marks `transient`
+    /// (reauthentication uses this set), and, for
+    /// a plugin that declares the
     /// `reauthenticate` capability, its approved commands whose signed input
     /// schema has no command identity. Missing from an older Core: no order
     /// can be confirmed and no reauthentication can run.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub transient_operations: BTreeSet<String>,
+    /// Confidential fields of authorized commands, from the signed manifest.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sealed_operations: BTreeMap<String, crate::manifest::SealedField>,
+    /// Journey references this plugin may use in this catalog. Keep the caller's
+    /// reference spelling (including aliases and omitted self plugin ids).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub flow_targets: BTreeSet<crate::manifest::FlowRef>,
+    /// Reachable dependency plugin IDs and resolved aliases for navigation.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub navigation_targets: BTreeSet<String>,
+    /// Bindings that resolved in this application's catalog. Keys omit the
+    /// leading `@` and values are concrete plugin IDs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dependency_aliases: BTreeMap<String, String>,
     /// The client-visible subset of the application configuration
     /// ([`crate::PluginManifest::client_visible_configuration`]).
     #[serde(default, skip_serializing_if = "Map::is_empty")]
@@ -49,6 +142,14 @@ pub fn composer_data(configuration: &Map<String, Value>) -> Value {
     Value::Object(data)
 }
 impl ClientPlugin {
+    /// The signed user route of an operation approved in this projection.
+    pub fn user_http_route(&self, operation: &str) -> Option<&crate::manifest::HttpBinding> {
+        self.http_routes.get(operation).filter(|route| {
+            route.audience == crate::manifest::HttpAudience::User
+                && self.operations.contains(operation)
+        })
+    }
+
     /// The catalog entry of the web bundle `id`
     /// ([`ClientExtensions::web_bundles`]: listed only when a selected
     /// variant opens it, with `urls`, `files` and the approved bridge
@@ -88,67 +189,17 @@ pub struct UiCatalog {
     /// nothing. A plugin in neither list resolves as `not_installed`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unavailable: Vec<UiUnavailablePlugin>,
-    /// Who checks the payment credential a host's payment confirmation
-    /// collects ([`UiPaymentProvider`]); `None` when this deployment names
-    /// none or the viewer cannot reach it, and then no order is confirmed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub payment_provider: Option<UiPaymentProvider>,
 }
-/// The plugin a deployment names (Core configuration, never a manifest) to
-/// hold its users' payment credentials, and the transient operation of it
-/// that checks one.
-///
-/// A host's payment confirmation never hands the credential to the plugin
-/// that asked for the payment. The engine sends it, with the order exactly as
-/// the engine recorded it from that plugin's operation result, to
-/// `operation`: [`PaymentTicketRequest`] in, [`PaymentTicket`] out. The
-/// provider answers with a one-time ticket bound to the order, the viewer and
-/// the asking plugin, and only that ticket reaches the order's own transient
-/// operation (`{orderId, ticket}`). The asking plugin's server redeems the
-/// ticket with the provider before it treats the order as paid.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UiPaymentProvider {
-    pub plugin_id: String,
-    /// One of the provider's [`ClientPlugin::transient_operations`].
-    pub operation: String,
-}
-/// What the engine sends [`UiPaymentProvider::operation`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PaymentTicketRequest {
-    /// The plugin whose operation returned the order.
-    pub plugin_id: String,
-    pub order_id: String,
-    pub amount: String,
-    pub currency: String,
-    pub payee: String,
-    pub expires_at_ms: i64,
-    /// The host's proof, as the confirmation sheet collected it (at most
-    /// 4 KiB serialized).
-    pub confirmation: Map<String, Value>,
-}
-/// The provider's answer: a ticket the order's transient operation receives
-/// as `ticket`, valid once and until `expires_at_ms`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PaymentTicket {
-    /// Opaque, `1..=`[`MAX_PAYMENT_TICKET_BYTES`] bytes of `[A-Za-z0-9_-]`.
-    pub ticket: String,
-    pub expires_at_ms: i64,
-}
-/// Longest [`PaymentTicket::ticket`].
-pub const MAX_PAYMENT_TICKET_BYTES: usize = 256;
-impl PaymentTicket {
-    /// Whether the ticket reads as one.
-    pub fn is_valid(ticket: &str) -> bool {
-        !ticket.is_empty()
-            && ticket.len() <= MAX_PAYMENT_TICKET_BYTES
-            && ticket
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+
+impl UiCatalog {
+    /// The visible content of this application can stay identical across lease or version changes.
+    pub fn digest(&self) -> Result<String> {
+        let content = serde_json::to_vec(&(&self.app_id, &self.plugins, &self.unavailable))
+            .map_err(|_| ProtocolError::InvalidJson)?;
+        Ok(crate::runtime::digest_bytes(&content))
     }
 }
+
 /// A plugin listed in [`UiCatalog::unavailable`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

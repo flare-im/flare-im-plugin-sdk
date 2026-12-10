@@ -15,7 +15,7 @@ impl PluginManifest {
         for document in documents {
             for action in &document.actions {
                 let declared = match &action.target {
-                    // A transient operation runs only behind a host confirmation.
+                    // A transient operation runs only through host reauthentication.
                     UiActionTarget::Operation { operation } => {
                         self.operation(operation).is_some_and(|op| !op.transient)
                     }
@@ -23,6 +23,13 @@ impl PluginManifest {
                         plugin_id.as_deref().unwrap_or(&self.plugin_id),
                         page,
                     ),
+                    UiActionTarget::Flow {
+                        plugin_id, flow, ..
+                    } => self.declares_flow_target(plugin_id.as_deref(), flow),
+                    UiActionTarget::Complete { .. } => {
+                        contribution.kind == UiContributionKind::Page
+                            && self.is_flow_entry(&contribution.id)
+                    }
                     UiActionTarget::Native { capability, .. } => self
                         .client_extensions
                         .native_capabilities
@@ -55,7 +62,7 @@ impl PluginManifest {
                     crate::ui::UiBlock::Qr(qr) => ensure(
                         qr.refresh_operation.as_ref().is_none_or(|operation| {
                             self.operation(operation)
-                                .is_some_and(|op| op.mode == OperationMode::Query)
+                                .is_some_and(|op| op.is_query())
                         }),
                         "clientExtensions.blocks.qr.refreshOperation",
                         "must be a declared query operation",
@@ -87,7 +94,10 @@ impl PluginManifest {
     /// availability on composer-action, detail on message-content, the single page action and
     /// summary of account-entry, the source of a page, rows on page documents
     /// (console pages live in the manifest's `admin` section).
-    fn validate_contribution_surface(&self, contribution: &UiContribution) -> Result<()> {
+    pub(super) fn validate_contribution_surface(
+        &self,
+        contribution: &UiContribution,
+    ) -> Result<()> {
         use crate::ui::UiActionTarget;
         let kind = contribution.kind;
         ensure(
@@ -99,7 +109,7 @@ impl PluginManifest {
             scan.validate()?;
             ensure(
                 self.operation(&scan.resolve)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                    .is_some_and(|op| op.is_query()),
                 "clientExtensions.contributions.scan.resolve",
                 "must be a declared query operation",
             )?;
@@ -174,7 +184,7 @@ impl PluginManifest {
             availability.validate()?;
             ensure(
                 self.operation(&availability.operation)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                    .is_some_and(|op| op.is_query()),
                 "clientExtensions.contributions.availability.operation",
                 "must be a declared query operation",
             )?;
@@ -201,7 +211,7 @@ impl PluginManifest {
             viewer.validate()?;
             ensure(
                 self.operation(&viewer.operation)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                    .is_some_and(|op| op.is_query()),
                 "clientExtensions.contributions.viewerState.operation",
                 "must be a declared query operation",
             )?;
@@ -244,7 +254,7 @@ impl PluginManifest {
             summary.validate()?;
             ensure(
                 self.operation(&summary.operation)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                    .is_some_and(|op| op.is_query()),
                 "clientExtensions.contributions.summary.operation",
                 "must be a declared query operation",
             )?;
@@ -261,12 +271,9 @@ impl PluginManifest {
                             .schema
                             .inputs
                             .iter()
-                            .all(|input| input.kind != crate::ui::UiInputKind::Password)
-                        && contribution.schema.presentation.as_ref().is_none_or(|p| {
-                            p.renderer != "payment.confirm" && p.renderer != "redPacket.pay"
-                        }),
+                            .all(|input| input.kind != crate::ui::UiInputKind::Password),
                     "clientExtensions.contributions.source.refreshMs",
-                    "automatic refresh cannot coexist with paging, filters, passwords or payment confirmation",
+                    "automatic refresh cannot coexist with paging, filters or password inputs",
                 )?;
             }
             ensure(
@@ -279,7 +286,7 @@ impl PluginManifest {
             )?;
             ensure(
                 self.operation(&source.operation)
-                    .is_some_and(|op| op.mode == OperationMode::Query),
+                    .is_some_and(|op| op.is_query()),
                 "clientExtensions.contributions.source.operation",
                 "must be a declared query operation",
             )?;
@@ -328,7 +335,7 @@ impl PluginManifest {
                                 && self.user_operation_ids().contains(operation)
                                 && self
                                     .operation(operation)
-                                    .is_some_and(|op| op.mode == OperationMode::Command),
+                                    .is_some_and(|op| op.is_command()),
                             "clientExtensions.inputs.file.upload",
                             "file uploads require command operations declared by the same plugin",
                         )?;
@@ -351,6 +358,23 @@ impl PluginManifest {
                     "clientExtensions.actions.form",
                     "password inputs cannot enter durable commands",
                 )?;
+                if let UiActionTarget::Operation { operation } = &action.target
+                    && let Some(sealed) =
+                        self.operation(operation).and_then(|op| op.sealed.as_ref())
+                {
+                    ensure(
+                        action.command.is_none()
+                            && !action.form.contains(&sealed.field)
+                            && !action.input.contains_key(&sealed.field)
+                            && !document.all_blocks().any(|block| {
+                                matches!(block, crate::ui::UiBlock::Choices(choices)
+                                    if choices.action.as_deref() == Some(&action.id)
+                                        && choices.input_name() == sealed.field)
+                            }),
+                        "clientExtensions.actions.form",
+                        "sealed fields forbid form inputs, bindings and durable commands",
+                    )?;
+                }
                 if let Some(command) = &action.command {
                     ensure(
                         command.slot.starts_with(&format!("{}.", self.plugin_id)),
@@ -360,13 +384,24 @@ impl PluginManifest {
                     if command.mode == crate::ui::UiPageCommandMode::Observe {
                         ensure(
                             matches!(&action.target, UiActionTarget::Operation { operation }
-                                if self.operation(operation).is_some_and(|op| op.mode == OperationMode::Query)),
-                            "clientExtensions.actions.command.mode",
+                                if self.operation(operation).is_some_and(|op| op.is_query())),
+                            "clientExtensions.actions.command",
                             "observe requires a declared query operation",
                         )?;
                     }
                 }
                 if let Some(t) = &action.continuation {
+                    let t = match t {
+                        crate::ui::UiActionContinuation::Page(page) => page,
+                        crate::ui::UiActionContinuation::Flow(flow) => {
+                            ensure(
+                                self.declares_flow_target(flow.plugin_id.as_deref(), &flow.flow),
+                                "clientExtensions.actions.continuation.flow",
+                                "target flow must be declared",
+                            )?;
+                            &flow.next
+                        }
+                    };
                     let target = t.plugin_id.as_deref().unwrap_or(&self.plugin_id);
                     ensure(
                         self.declares_page_target(target, &t.page)
@@ -413,7 +448,7 @@ impl PluginManifest {
                         UiActionTarget::Operation { operation } => self.operation(operation),
                         _ => None,
                     })
-                    .is_some_and(|op| op.mode == OperationMode::Query && op.owner_scoped);
+                    .is_some_and(|op| op.is_query() && op.owner_scoped);
                 ensure(
                     page && index == 0 && owner_read,
                     "clientExtensions.blocks.protected-media",

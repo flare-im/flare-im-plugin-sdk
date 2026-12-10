@@ -1,5 +1,18 @@
 {
   "version": 1,
+  "maxBatchRequests": 8,
+  "nativeCapabilities": [
+    "selectImage",
+    "selectFile",
+    "camera",
+    "microphone",
+    "clipboardWrite",
+    "scanCode",
+    "reauthenticate",
+    "documentCapture",
+    "locationOnce",
+    "rtcSession"
+  ],
   "methods": {
     "clipboard.write": {
       "need": "clipboard",
@@ -14,6 +27,16 @@
     "events.subscribe": {
       "need": null,
       "operation": false,
+      "since": 1
+    },
+    "flow.complete": {
+      "need": null,
+      "operation": false,
+      "since": 1
+    },
+    "flow.start": {
+      "need": "flow",
+      "operation": true,
       "since": 1
     },
     "host.capability": {
@@ -36,13 +59,18 @@
       "operation": false,
       "since": 1
     },
-    "plugin.command": {
-      "need": "plugin.command",
+    "plugin.batch": {
+      "need": "plugin.http",
       "operation": true,
       "since": 1
     },
-    "plugin.query": {
-      "need": "plugin.query",
+    "plugin.http": {
+      "need": "plugin.http",
+      "operation": true,
+      "since": 1
+    },
+    "sealed.run": {
+      "need": "plugin.http",
       "operation": true,
       "since": 1
     },
@@ -105,11 +133,17 @@
       "need": null,
       "operation": false,
       "since": 1
+    },
+    "ui.viewProtected": {
+      "need": "media.read",
+      "operation": true,
+      "since": 1
     }
   },
   "events": [
     "catalog.changed",
     "entity.state",
+    "flow.result",
     "lifecycle.revoked",
     "locale.changed",
     "theme.changed",
@@ -124,13 +158,16 @@
     "method_not_found": "plugin.bridge.methodNotFound",
     "not_found": "plugin.bridge.notFound",
     "not_ready": "plugin.bridge.notReady",
+    "offline": "plugin.bridge.offline",
     "operation_failed": "plugin.bridge.operationFailed",
+    "outcome_unknown": "plugin.bridge.outcomeUnknown",
     "payload_too_large": "plugin.bridge.payloadTooLarge",
     "permission_denied": "plugin.bridge.permissionDenied",
     "quota_exceeded": "plugin.bridge.quotaExceeded",
     "rate_limited": "plugin.bridge.rateLimited",
     "revoked": "plugin.bridge.revoked",
     "timeout": "plugin.bridge.timeout",
+    "unauthenticated": "plugin.bridge.unauthenticated",
     "unavailable": "plugin.bridge.unavailable",
     "unsupported_bridge": "plugin.bridge.unsupportedBridge"
   }

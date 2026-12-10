@@ -12,7 +12,7 @@ use serde_json::Value;
 
 pub struct PluginSource {
     pub manifest: PluginManifest,
-    /// The bytes on disk.
+    /// The manifest JSON supplied for validation.
     pub manifest_json: Vec<u8>,
     /// By package path.
     pub assets: BTreeMap<String, Vec<u8>>,
@@ -60,8 +60,16 @@ impl PluginSource {
 pub fn load(dir: &Path) -> Result<PluginSource> {
     let path = dir.join(MANIFEST_ENTRY);
     let manifest_json = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-    let manifest = PluginManifest::from_json(&manifest_json)
-        .with_context(|| format!("{} is not a valid manifest", path.display()))?;
+    load_with_manifest(dir, manifest_json)
+}
+
+pub(crate) fn load_with_manifest(dir: &Path, manifest_json: Vec<u8>) -> Result<PluginSource> {
+    let manifest = PluginManifest::from_json(&manifest_json).with_context(|| {
+        format!(
+            "{} is not a valid manifest",
+            dir.join(MANIFEST_ENTRY).display()
+        )
+    })?;
     let mut assets = BTreeMap::new();
     let root = dir.join("assets");
     if root.is_dir() {

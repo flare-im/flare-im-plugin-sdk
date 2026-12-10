@@ -11,7 +11,7 @@ Start with [Build your own plugin](https://github.com/flare-im/flare-im-plugin-r
 Install it from this repository:
 
 ```sh
-cargo install --path flare-im-plugin-sdk-cli
+cargo install --path flare-im-plugin-cli
 ```
 
 | Command | What it does |
@@ -45,7 +45,7 @@ Most plugin UI is declarative: blocks, inputs and actions in the manifest that t
 
 - Start from [template/web-bundle](template/web-bundle/). The main entry of `@flareim/plugin-sdk-web` exports the framework-independent typed bridge client. Plain JavaScript or TypeScript, React, Vue, and Svelte can call `connect()` and use the same `client.device`, `client.plugin`, `client.ui`, `client.storage`, and event APIs. Vue projects can use `useFlare()` from `@flareim/plugin-sdk-web/vue`. The SDK also includes CSS theme variables, Web Components, and the `defineFlareBundleConfig` Vite preset.
 - `vite` serves a mock host at `/__flare/` that checks envelopes, permissions and rates in the same order as the engine. Handlers in `dev-mocks.mjs` answer queries and commands, and may forward them to a lab stack.
-- The bundle's `bundle.json` names its entry, bridge version, bridge permissions (`plugin.query`, `plugin.command`, `ui.navigate`, `ui.openExternal`, `people.resolve`, `media.read`, `storage`, `clipboard`), the manifest operations it calls (never a transient one) and the host capabilities it uses. The granted set is `bundle.json` intersected with what the application approved.
+- The bundle's `bundle.json` names its entry, bridge version, bridge permissions (`plugin.http`, `ui.navigate`, `ui.openExternal`, `people.resolve`, `media.read`, `storage`, `clipboard`), the manifest operations it calls (never a transient one) and the host capabilities it uses. The granted set is `bundle.json` intersected with what the application approved.
 - Limits: 10 MiB packed, 20 MiB unpacked, 512 files, 4 MiB per file; lowercase paths; html (the entry only), js, css, json, woff2, png, svg and webp. The entry has no inline or external scripts, no event attributes and no `javascript:` addresses. The preset fails the build on `eval`, `new Function` or an external `import()`.
 - Declare the bundle in the manifest (`clientExtensions.webBundles`) and open it from a contribution variant that lists a declarative fallback after it. `flare-plugin bundle pack` fills in the digest and size.
 - Platform staff upload the `.fwb`, and a second reviewer approves it before any application can apply the version. Withdrawing a bundle closes pages already open and is final for that version.
@@ -53,3 +53,12 @@ Most plugin UI is declarative: blocks, inputs and actions in the manifest that t
 - `client.media.read(fileId)` resolves to `{url: "blob:…", contentType, size}`: the host answers with a `data:` address of at most 4 MiB (`MAX_BRIDGE_MEDIA_BYTES`), which the SDK turns into a `blob:` address. Call `URL.revokeObjectURL` when done; `mediaBlob(result)` gives the Blob.
 
 The [bundle schema](schema/plugin_web_bundle.schema.json) and [bridge schema](schema/plugin_bridge.schema.json) are generated from `flare-im-plugin-sdk-protocol`; after a protocol change run `npm run gen` in `flare-im-plugin-web-sdk`.
+
+Generate the namespaced Web client from a validated plugin manifest:
+
+```sh
+flare-plugin generate-web-client <plugin-dir>
+flare-plugin generate-web-client <plugin-dir> --check
+```
+
+Import the named functions from `sdk/web/generated/client.ts` and pass the connected bridge client. The generated GET request builders can be passed to `client.api.batch`. Sealed functions call `client.sealed.run` without exposing the confidential input or allocating a command ID in the page. `--check` verifies drift without writing. Use `--manifest` to point the generator at an exported platform manifest. The mock host uses that manifest via its `pluginManifest` option.

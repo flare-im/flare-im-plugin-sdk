@@ -1,13 +1,13 @@
 use flare_im_plugin_sdk_protocol::{
     PluginManifest,
-    manifest::TargetRef,
+    manifest::{ChoiceError, TargetRef},
     runtime::digest_bytes,
     service::{PluginServiceRequest, ServiceTarget},
 };
 use serde_json::{Value, json};
 
 const BASELINE_MANIFEST_DIGEST: &str =
-    "sha256:cd513e65c04db6a716df61ff40baba014c69fffc2f4f8aa8d0eb91194edae903";
+    "sha256:15e4de8afee279d2f32301d7aee91c4cd56d6b03d586fa059387288e074eea54";
 const MANIFEST: &[u8] = include_bytes!("fixtures/plugin-ui-manifest.json");
 
 #[test]
@@ -46,12 +46,32 @@ fn choices_and_conflicts_use_their_camel_case_fields() {
 }
 
 #[test]
+fn singleton_alias_selects_the_reachable_provider_without_application_configuration() {
+    let mut source: Value = serde_json::from_slice(MANIFEST).unwrap();
+    source["dependencyChoices"] =
+        json!([{"alias":"ledger", "oneOf":[choice()["oneOf"][0].clone()]}]);
+    let manifest = PluginManifest::from_json(&serde_json::to_vec(&source).unwrap()).unwrap();
+    assert_eq!(
+        manifest.resolve_choice("ledger", |_| Some("1.1.0")),
+        Ok("plugin.example.ledger")
+    );
+    assert_eq!(
+        manifest.resolve_choice("ledger", |_| None),
+        Err(ChoiceError::Missing("ledger".into()))
+    );
+    assert_eq!(
+        manifest.resolve_choice("ledger", |_| Some("2.0.0")),
+        Err(ChoiceError::VersionMismatch("ledger".into()))
+    );
+}
+
+#[test]
 fn invalid_alias_members_conflicts_and_edge_counts_are_rejected() {
     let mut source: Value = serde_json::from_slice(MANIFEST).unwrap();
     source["dependencyChoices"] = json!([choice()]);
     for choices in [
         json!([choice(), choice()]),
-        json!([{"alias":"ledger", "oneOf":[choice()["oneOf"][0].clone()]}]),
+        json!([{"alias":"ledger", "oneOf":[]}]),
         json!([{"alias":"ledger", "oneOf":vec![choice()["oneOf"][0].clone(); 2]}]),
         json!([{"alias":"ledger", "oneOf":(0..9).map(|i| json!({
             "pluginId":format!("plugin.example.member_{i}"),"versionRange":"^1"

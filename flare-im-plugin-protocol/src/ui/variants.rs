@@ -21,15 +21,14 @@
 //! a card binds the same entity with the same permissions everywhere. A
 //! field the variant leaves out is the base contribution's; `bundle` is
 //! only ever a variant's.
+mod validation;
+
 use super::{
-    ClientUiDescriptor, UiActionTarget, UiBlock, UiDetail, UiDocument, UiEntryAvailability,
-    UiEntrySummary, UiFieldFormat, UiPageSource, UiTranslation, UiViewerState, UiVocabulary,
-    base_vocabulary, lenient::target_known,
+    ClientUiDescriptor, UiActionContinuation, UiActionTarget, UiBlock, UiDetail, UiDocument,
+    UiEntryAvailability, UiEntrySummary, UiFieldFormat, UiPageSource, UiTranslation, UiViewerState,
+    UiVocabulary, base_vocabulary, lenient::action_known,
 };
-use crate::{
-    ProtocolError, Result,
-    manifest::{UiContribution, UiContributionKind},
-};
+use crate::manifest::{UiContribution, UiContributionKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -375,6 +374,8 @@ fn target_kind(target: &UiActionTarget) -> &'static str {
         UiActionTarget::Operation { .. } => "operation",
         UiActionTarget::Page { .. } => "page",
         UiActionTarget::Native { .. } => "native",
+        UiActionTarget::Flow { .. } => "flow",
+        UiActionTarget::Complete { .. } => "complete",
     }
 }
 
@@ -494,6 +495,9 @@ impl UiContribution {
                 requires
                     .actions
                     .insert(target_kind(&action.target).to_owned());
+                if matches!(action.continuation, Some(UiActionContinuation::Flow(_))) {
+                    requires.actions.insert("flow".to_owned());
+                }
                 if let UiActionTarget::Native { capability, .. } = &action.target {
                     requires.native.insert(capability.name().to_owned());
                 }
@@ -718,6 +722,9 @@ impl UiContribution {
             source: None,
             tabs: Vec::new(),
             scan: None,
+            entry: None,
+            input_schema: None,
+            output_schema: None,
             preview: None,
             variants: Vec::new(),
             min_client: BTreeMap::new(),
@@ -728,67 +735,6 @@ impl UiContribution {
             }),
             bundle: None,
         }
-    }
-
-    /// The publication rules of variants and the catalog-only fields:
-    /// - `variant` and `upgrade` are set by Core only, and `bundle` belongs
-    ///   to a variant: none of the three in a manifest;
-    /// - at most [`MAX_UI_VARIANTS`] variants with unique valid ids, each
-    ///   with valid `requires` that state at least what its content uses
-    ///   beyond the base vocabulary ([`UiContributionVariant::missing_requires`]);
-    /// - a bundle only on a page, composer-action or message-content
-    ///   variant, valid, never on the last variant (a declarative variant
-    ///   follows it), and `requires.bundle` only with a bundle of that id;
-    /// - `minClient` builds at most `i64::MAX`.
-    ///
-    /// Each expansion is then checked like any contribution by the manifest.
-    pub(crate) fn validate_variants(&self) -> Result<()> {
-        let refuse = |reason: &'static str| Err(ProtocolError::Denied(reason));
-        if self.variant.is_some() || self.upgrade.is_some() || self.bundle.is_some() {
-            return refuse("catalog-only contribution field in a manifest");
-        }
-        if self
-            .min_client
-            .values()
-            .any(|build| *build > i64::MAX as u64)
-        {
-            return refuse("invalid contribution minClient");
-        }
-        if self.variants.len() > MAX_UI_VARIANTS {
-            return refuse("too many contribution variants");
-        }
-        let bundle_kind = matches!(
-            self.kind,
-            UiContributionKind::Page
-                | UiContributionKind::ComposerAction
-                | UiContributionKind::MessageContent
-        );
-        let mut ids = BTreeSet::new();
-        for (index, variant) in self.variants.iter().enumerate() {
-            let last = index + 1 == self.variants.len();
-            let valid_id = !variant.id.is_empty()
-                && variant.id.len() <= 32
-                && variant
-                    .id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b));
-            if !valid_id || !ids.insert(variant.id.as_str()) || !variant.requires.is_valid() {
-                return refuse("invalid contribution variant");
-            }
-            match (&variant.bundle, &variant.requires.bundle) {
-                (Some(bundle), needed)
-                    if bundle_kind
-                        && !last
-                        && bundle.is_valid()
-                        && needed.as_ref().is_none_or(|n| n.id == bundle.id) => {}
-                (None, None) => {}
-                _ => return refuse("invalid contribution variant bundle"),
-            }
-            if !variant.missing_requires(self).is_empty() {
-                return refuse("contribution variant requires less than it uses");
-            }
-        }
-        Ok(())
     }
 }
 
@@ -807,7 +753,7 @@ fn strip_document(document: &mut UiDocument, vocabulary: &UiVocabulary) {
         document
             .actions
             .iter()
-            .filter(|action| !target_known(&action.target, vocabulary))
+            .filter(|action| !action_known(action, vocabulary))
             .map(|action| action.id.clone()),
     );
     if !dropped.is_empty() {

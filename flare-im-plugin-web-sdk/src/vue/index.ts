@@ -1,140 +1,10 @@
-// A thin Vue 3 layer over the bridge client and the Web Components.
-//
-//   import { mountFlareApp } from "@flareim/plugin-sdk-web/vue";
-//   mountFlareApp(App, "#app");
-//
-// Templates are compiled at build time (the CSP has no 'unsafe-eval'); the Vite preset keeps
-// Vue on its runtime build and tells the compiler that `flare-*` tags are custom elements.
-import {
-  type App,
-  type Component,
-  type InjectionKey,
-  type PropType,
-  type Ref,
-  createApp,
-  defineComponent,
-  h,
-  inject,
-  onScopeDispose,
-  ref,
-  shallowRef,
-  watch,
-} from "vue";
-
-import { type ConnectOptions, FlareBridgeClient, FlareBridgeError, connect } from "../bridge";
+// Vue wrappers for the SDK’s Web Components.
+import { defineComponent, h, inject, type PropType } from "vue";
 import "../components";
 import type { SegmentOption } from "../components/segmented";
-import type { BridgeTheme, HelloResult, RevokeReason } from "../types.gen";
+import { FLARE_CONTEXT, type FlareContext } from "./runtime";
 
-export interface FlareContext {
-  client: FlareBridgeClient;
-  hello: HelloResult;
-  theme: Ref<BridgeTheme>;
-  locale: Ref<string>;
-  visible: Ref<boolean>;
-  /** Set when the host is about to close this opening (`lifecycle.revoked`). */
-  revoked: Ref<RevokeReason | null>;
-}
-
-export const FLARE_CONTEXT: InjectionKey<FlareContext> = Symbol("flare-plugin-context");
-
-/** The Vue plugin that provides the context; `app.use(createFlare(client))`. */
-export function createFlare(client: FlareBridgeClient) {
-  const hello = client.context;
-  const context: FlareContext = {
-    client,
-    hello,
-    theme: shallowRef(client.theme ?? hello.theme),
-    locale: ref(client.locale ?? hello.locale),
-    visible: ref(true),
-    revoked: ref(null),
-  };
-  const stops = [
-    client.on("theme.changed", (theme) => (context.theme.value = theme)),
-    client.on("locale.changed", ({ locale }) => (context.locale.value = locale)),
-    client.on("visibility.changed", ({ visible }) => (context.visible.value = visible)),
-    client.on("lifecycle.revoked", ({ reason }) => (context.revoked.value = reason)),
-  ];
-  return {
-    install(app: App) {
-      app.provide(FLARE_CONTEXT, context);
-      app.config.globalProperties.$flare = client;
-      const unmount = app.unmount.bind(app);
-      app.unmount = () => {
-        for (const stop of stops) stop();
-        unmount();
-      };
-    },
-  };
-}
-
-export function useFlare(): FlareContext {
-  const context = inject(FLARE_CONTEXT);
-  if (!context) throw new FlareBridgeError("not_ready");
-  return context;
-}
-
-export interface QueryState<T> {
-  data: Ref<T | undefined>;
-  error: Ref<FlareBridgeError | undefined>;
-  loading: Ref<boolean>;
-  refresh: () => Promise<void>;
-}
-
-/**
- * Runs a query operation now, again when `input` changes, and on `catalog.changed`. The last
- * answer wins; an earlier one still in flight is dropped.
- */
-export function useFlareQuery<T = unknown>(
-  operation: string,
-  input: () => Record<string, unknown> = () => ({}),
-): QueryState<T> {
-  const { client } = useFlare();
-  const data = shallowRef<T>();
-  const error = shallowRef<FlareBridgeError>();
-  const loading = ref(false);
-  let generation = 0;
-  let controller: AbortController | undefined;
-  const refresh = async () => {
-    const mine = ++generation;
-    controller?.abort();
-    controller = new AbortController();
-    loading.value = true;
-    try {
-      const result = await client.plugin.query<T>(operation, input(), { signal: controller.signal });
-      if (mine === generation) {
-        data.value = result;
-        error.value = undefined;
-      }
-    } catch (failure) {
-      if (mine === generation) {
-        error.value = failure instanceof FlareBridgeError ? failure : new FlareBridgeError("internal");
-      }
-    } finally {
-      if (mine === generation) loading.value = false;
-    }
-  };
-  watch(input, refresh, { deep: true, immediate: true });
-  const stop = client.on("catalog.changed", () => void refresh());
-  onScopeDispose(() => {
-    stop();
-    controller?.abort();
-  });
-  return { data, error, loading, refresh };
-}
-
-/** Connects, installs the context and mounts `root`. Rejects when no host answers. */
-export async function mountFlareApp(
-  root: Component,
-  selector: string | Element = "#app",
-  options: ConnectOptions = {},
-): Promise<{ app: App; client: FlareBridgeClient }> {
-  const client = await connect(options);
-  const app = createApp(root);
-  app.use(createFlare(client));
-  app.mount(selector);
-  return { app, client };
-}
+export * from "./runtime";
 
 const on = (value: boolean | undefined) => (value ? "" : undefined);
 
@@ -270,4 +140,4 @@ function useFlareOptional(): Partial<FlareContext> {
 /** For `app.config.compilerOptions` or the Vue plugin's `template.compilerOptions`. */
 export const isFlareCustomElement = (tag: string) => tag.startsWith("flare-");
 
-export { FlareBridgeClient, FlareBridgeError, connect };
+export { FlareBridgeClient, FlareBridgeError, connect } from "../bridge";
