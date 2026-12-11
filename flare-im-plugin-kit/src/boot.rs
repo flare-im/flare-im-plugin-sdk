@@ -79,7 +79,9 @@ pub async fn serve<S: ExtensionPluginService>(
 
 /// Run `task` every `period` while the runtime admits work. Each run holds a
 /// process admission, so draining waits for it; a failed run is logged and
-/// retried on the next tick.
+/// retried on the next tick. A round refused because the runtime is at its
+/// in-flight limit is skipped; only draining (or an unavailable runtime) ends
+/// the worker.
 pub fn spawn_periodic<F, Fut>(
     runtime: PluginRuntimeHost,
     name: &'static str,
@@ -95,12 +97,42 @@ where
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            let Ok(_work) = runtime.admit_work() else {
-                break;
+            let _work = match runtime.admit_work() {
+                Ok(work) => work,
+                Err(status) if !worker_stops_on(&status) => {
+                    eprintln!(
+                        "plugin background work {name} skipped this round: {}",
+                        status.message()
+                    );
+                    continue;
+                }
+                Err(_) => break,
             };
             if let Err(error) = task().await {
                 eprintln!("plugin background work {name} failed: {error}");
             }
         }
     })
+}
+
+/// Whether an admission refusal ends a periodic worker. The in-flight limit
+/// (`RESOURCE_EXHAUSTED`) is transient: the worker skips the round. Draining
+/// and an unavailable runtime (`UNAVAILABLE`) end it.
+fn worker_stops_on(status: &tonic::Status) -> bool {
+    status.code() != tonic::Code::ResourceExhausted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worker_stops_on;
+    use tonic::Status;
+
+    #[test]
+    fn a_full_runtime_skips_the_round_and_draining_stops_the_worker() {
+        assert!(!worker_stops_on(&Status::resource_exhausted(
+            "plugin concurrency limit"
+        )));
+        assert!(worker_stops_on(&Status::unavailable("plugin draining")));
+        assert!(worker_stops_on(&Status::unavailable("runtime unavailable")));
+    }
 }
