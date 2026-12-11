@@ -127,6 +127,12 @@ pub fn archive(dir: &Path) -> Result<Built> {
 /// Checks a build directory or a `.fwb` file: the structure, the entry document and the scripts,
 /// and with `plugin` the operations, capabilities and journeys against its manifest (`check_archive`).
 pub fn verify(path: &Path, plugin: Option<&Path>) -> Result<Verified> {
+    let source = plugin.map(source::load).transpose()?;
+    verify_with(path, source.as_ref())
+}
+
+/// [`verify`] against a manifest already loaded, such as a layered plugin's `sdk/` template.
+pub fn verify_with(path: &Path, plugin: Option<&source::PluginSource>) -> Result<Verified> {
     let bytes = if path.is_dir() {
         archive(path)?.bytes
     } else {
@@ -137,8 +143,7 @@ pub fn verify(path: &Path, plugin: Option<&Path>) -> Result<Verified> {
     let unpacked =
         unpack_archive(&bytes, &sha256, size).map_err(|e| anyhow!("{e} ({})", e.code()))?;
     let id = unpacked.manifest.id.clone();
-    if let Some(plugin) = plugin {
-        let source = source::load(plugin)?;
+    if let Some(source) = plugin {
         let declared = source
             .manifest
             .client_extensions
@@ -219,7 +224,10 @@ fn with_bundle(manifest_json: &[u8], built: &Built) -> Result<Option<Vec<u8>>> {
         ("flows", serde_json::to_value(&built.manifest.flows)?),
         ("uploads", serde_json::to_value(&built.manifest.uploads)?),
     ] {
-        let value = values.as_array().filter(|items| !items.is_empty()).map(|_| &values);
+        let value = values
+            .as_array()
+            .filter(|items| !items.is_empty())
+            .map(|_| &values);
         if decl.get(key) != value {
             changed = true;
             if let Some(value) = value {
@@ -579,15 +587,42 @@ mod tests {
                    "properties": properties})
         }
         let file_ref = schema(&[("fileId", "string")]);
-        let operations = manifest["capabilities"][0]["operations"].as_array_mut().unwrap();
+        let operations = manifest["capabilities"][0]["operations"]
+            .as_array_mut()
+            .unwrap();
         for (id, mode, input, output) in [
-            ("prepare", "command",
-                schema(&[("commandId", "string"), ("purpose", "string"), ("fileName", "string"),
-                    ("contentType", "string"), ("sizeBytes", "integer"), ("sha256", "string")]),
-                schema(&[("fileId", "string"), ("uploadUrl", "string"), ("ready", "boolean"),
-                    ("contentType", "string"), ("sizeBytes", "integer"), ("sha256", "string")])),
-            ("complete", "command", schema(&[("commandId", "string"), ("fileId", "string")]), file_ref.clone()),
-            ("read_own", "query", file_ref, schema(&[("readUrl", "string")])),
+            (
+                "prepare",
+                "command",
+                schema(&[
+                    ("commandId", "string"),
+                    ("purpose", "string"),
+                    ("fileName", "string"),
+                    ("contentType", "string"),
+                    ("sizeBytes", "integer"),
+                    ("sha256", "string"),
+                ]),
+                schema(&[
+                    ("fileId", "string"),
+                    ("uploadUrl", "string"),
+                    ("ready", "boolean"),
+                    ("contentType", "string"),
+                    ("sizeBytes", "integer"),
+                    ("sha256", "string"),
+                ]),
+            ),
+            (
+                "complete",
+                "command",
+                schema(&[("commandId", "string"), ("fileId", "string")]),
+                file_ref.clone(),
+            ),
+            (
+                "read_own",
+                "query",
+                file_ref,
+                schema(&[("readUrl", "string")]),
+            ),
         ] {
             operations.push(json!({
                 "id": id, "idempotent": true, "inputSchema": input, "outputSchema": output,
@@ -608,19 +643,33 @@ mod tests {
         slot["id"] = json!("other");
         let valid = json!([first.clone(), slot]);
         let write = |uploads: &Value| {
-            fs::write(dist.join("bundle.json"), serde_json::to_vec(&json!({
-                "id": "dashboard", "bridge": 1, "uploads": uploads,
-            })).unwrap()).unwrap();
+            fs::write(
+                dist.join("bundle.json"),
+                serde_json::to_vec(&json!({
+                    "id": "dashboard", "bridge": 1, "uploads": uploads,
+                }))
+                .unwrap(),
+            )
+            .unwrap();
         };
         write(&valid);
         pack(&dist, &plugin, Some(&out)).unwrap();
         let signed = fs::read(&path).unwrap();
         let updated: Value = serde_json::from_slice(&signed).unwrap();
-        assert_eq!(updated["clientExtensions"]["webBundles"][0]["uploads"], valid);
+        assert_eq!(
+            updated["clientExtensions"]["webBundles"][0]["uploads"],
+            valid
+        );
         assert!(verify(&out, Some(&plugin)).is_ok());
 
         write(&json!([valid[1], valid[0]]));
-        assert!(verify(&dist, Some(&plugin)).err().unwrap().to_string().contains("declaration_mismatch"));
+        assert!(
+            verify(&dist, Some(&plugin))
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("declaration_mismatch")
+        );
         for (field, value) in [
             ("maxBytes", json!(10485760)),
             ("accept", json!(["image/*"])),

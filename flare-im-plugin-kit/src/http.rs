@@ -574,7 +574,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires FLARE_PLUGIN_TEST_ADMIN_URL for a disposable database"]
+    #[ignore = "PostgreSQL: flare-plugin test --pg"]
     async fn command_replays_atomically_and_rejects_a_different_body() {
         use crate::migration::{KIT_GRANTS_SQL, KIT_SQL, Migration, Migrations};
         const BUSINESS_SQL: &str =
@@ -585,9 +585,8 @@ mod tests {
             name: "counter.initial",
             sql: &[KIT_SQL, BUSINESS_SQL],
         }];
-        let url = std::env::var("FLARE_PLUGIN_TEST_ADMIN_URL").unwrap();
         let migrations = Migrations::new("counter", MIGRATIONS, &[KIT_GRANTS_SQL, GRANTS]).unwrap();
-        let database = crate::test_support::TestDatabase::provision(&url, "counter", &migrations)
+        let database = crate::test_support::TestDatabase::provision(&[&migrations])
             .await
             .unwrap();
         let counter = Counter(database.runtime.clone());

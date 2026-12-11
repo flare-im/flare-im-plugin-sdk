@@ -274,6 +274,32 @@ pub struct AdminPage {
     /// `dashboard` only (`1..=12`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<AdminWidget>,
+    /// Sample results `flare-plugin check` resolves this page against, at
+    /// most [`crate::manifest::MAX_UI_PREVIEW_BYTES`] in all. Never read at
+    /// run time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<AdminPagePreview>,
+}
+
+/// What [`AdminPage::preview`] holds: one result of each operation the page reads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdminPagePreview {
+    /// A result of the page's source operation (the rows source of a list): an object.
+    pub data: Value,
+    /// A result of the detail operation: an object, for a page with a `detail` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Value>,
+}
+
+impl AdminPagePreview {
+    fn valid_for(&self, page: &AdminPage) -> bool {
+        self.data.is_object()
+            && self.detail.as_ref().is_none_or(Value::is_object)
+            && (self.detail.is_none() || page.detail.is_some())
+            && serde_json::to_vec(self)
+                .is_ok_and(|bytes| bytes.len() <= crate::manifest::MAX_UI_PREVIEW_BYTES)
+    }
 }
 
 impl AdminPage {
@@ -912,6 +938,12 @@ impl PluginAdmin {
                 permission(&page.permission),
                 "page permission must be declared",
             )?;
+            ensure(
+                page.preview
+                    .as_ref()
+                    .is_none_or(|preview| preview.valid_for(page)),
+                "page preview must hold objects of at most 8 KiB, detail only with a page detail",
+            )?;
             // The console folds row actions past a few into a menu, so an
             // admin page takes more of them than a client surface.
             page.document
@@ -971,19 +1003,24 @@ impl PluginAdmin {
                     "page actions call admin operations or open another admin page with its filters",
                 )?;
                 ensure(
-                    document.actions.iter().all(|a| a.continuation.as_ref().is_none_or(|next| {
-                        let crate::ui::UiActionContinuation::Page(next) = next else {
-                            return false;
-                        };
-                        opens_pages
-                            && next.plugin_id.is_none()
-                            && next.action_id.is_none()
-                            && next.run.is_none()
-                            && matches!(&a.target, UiActionTarget::Operation { operation }
+                    document.actions.iter().all(|a| {
+                        a.continuation.as_ref().is_none_or(|next| {
+                            let crate::ui::UiActionContinuation::Page(next) = next else {
+                                return false;
+                            };
+                            opens_pages
+                                && next.plugin_id.is_none()
+                                && next.action_id.is_none()
+                                && next.run.is_none()
+                                && matches!(&a.target, UiActionTarget::Operation { operation }
                                 if manifest.operation(operation).is_some_and(|op| op.is_command()))
-                            && self.navigation.iter().any(|entry| entry.contains_page(&next.page))
-                            && self.accepts_page_filters(&page.id, &next.page, &next.input)
-                    })),
+                                && self
+                                    .navigation
+                                    .iter()
+                                    .any(|entry| entry.contains_page(&next.page))
+                                && self.accepts_page_filters(&page.id, &next.page, &next.input)
+                        })
+                    }),
                     "admin continuations from commands open a declared staff page with its filters",
                 )?;
                 ensure(
@@ -1040,7 +1077,9 @@ impl PluginAdmin {
                             label(&w.label)
                                 && crate::ui::valid_path(&w.path)
                                 && admin_ops.contains(&w.source)
-                                && manifest.operation(&w.source).is_some_and(|op| op.is_query())
+                                && manifest
+                                    .operation(&w.source)
+                                    .is_some_and(|op| op.is_query())
                         }),
                     "a dashboard has 1..=12 widgets reading admin queries",
                 )?,

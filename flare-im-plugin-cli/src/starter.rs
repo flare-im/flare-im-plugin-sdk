@@ -43,6 +43,10 @@ const WEB: &[(&str, &str)] = &[
         "vite.config.ts",
         include_str!("../../template/web-bundle/vite.config.ts"),
     ),
+    (
+        "test/dev-mocks.test.mjs",
+        include_str!("../../template/web-bundle/test/dev-mocks.test.mjs"),
+    ),
 ];
 
 fn query(id: &str, permission: &str, output: Value) -> Value {

@@ -628,6 +628,17 @@
           "description": "One of [`PluginAdmin::permissions`]: needed to see the page.",
           "type": "string"
         },
+        "preview": {
+          "description": "Sample results `flare-plugin check` resolves this page against, at\nmost [`crate::manifest::MAX_UI_PREVIEW_BYTES`] in all. Never read at\nrun time.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminPagePreview"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rowNavigation": {
           "description": "Optional presentation of this list's existing row links.",
           "$ref": "#/$defs/AdminRowNavigation"
@@ -670,6 +681,22 @@
           "type": "string",
           "const": "dashboard"
         }
+      ]
+    },
+    "AdminPagePreview": {
+      "description": "What [`AdminPage::preview`] holds: one result of each operation the page reads.",
+      "type": "object",
+      "properties": {
+        "data": {
+          "description": "A result of the page's source operation (the rows source of a list): an object."
+        },
+        "detail": {
+          "description": "A result of the detail operation: an object, for a page with a `detail` only."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "data"
       ]
     },
     "AdminPermission": {

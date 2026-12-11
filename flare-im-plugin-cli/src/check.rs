@@ -4,7 +4,8 @@ use std::fmt::Write;
 
 use flare_im_plugin_sdk_protocol::manifest::{PluginKind, UiContribution, UiContributionKind};
 use flare_im_plugin_sdk_protocol::ui::{
-    UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat, UiRequires, base_vocabulary,
+    ResolvedPluginView, UI_VOCABULARY_VERSION, UiBlock, UiDocument, UiField, UiFieldFormat,
+    UiRequires, base_vocabulary,
 };
 use serde_json::Value;
 
@@ -37,28 +38,39 @@ fn describe(requires: &UiRequires) -> String {
 }
 
 /// Why `preview` is not enough to render `contribution` (one presentation, variants already
-/// expanded): a field whose path the preview lacks, a block that reads nothing the preview holds.
-/// The sample is what the market renders, so each presentation must be fully fed by it.
+/// expanded). The sample is what the market renders, so each presentation must be fully fed by it.
 pub(crate) fn preview_problems(contribution: &UiContribution, preview: &Value) -> Vec<String> {
-    let view = contribution.resolve(preview, "", "");
+    document_problems(
+        &contribution.schema,
+        &contribution.resolve(preview, "", ""),
+        preview,
+    )
+}
+
+/// Why `data` is not enough for `view`, the resolution of `document` against it: a field whose
+/// path `data` lacks, a block that reads nothing `data` holds.
+pub(crate) fn document_problems(
+    document: &UiDocument,
+    view: &ResolvedPluginView,
+    data: &Value,
+) -> Vec<String> {
     let mut found = Vec::new();
     if !view.available {
         found.push("the preview does not resolve".to_owned());
         return found;
     }
-    for field in &contribution.schema.fields {
-        if preview.pointer(&field.path).is_none_or(Value::is_null) {
+    for field in &document.fields {
+        if data.pointer(&field.path).is_none_or(Value::is_null) {
             found.push(format!(
                 "field {} reads {}, which the preview does not hold",
                 field.label, field.path
             ));
         }
     }
-    let shown: Vec<&str> = contribution
-        .schema
+    let shown: Vec<&str> = document
         .blocks
         .iter()
-        .filter(|block| !block.is_hidden_by(preview, ""))
+        .filter(|block| !block.is_hidden_by(data, ""))
         .map(|block| block.kind_name())
         .collect();
     if view.blocks.len() < shown.len() {
@@ -102,6 +114,9 @@ pub fn errors(source: &PluginSource) -> Vec<String> {
                 ));
             }
         }
+    }
+    if let Some(admin) = &source.manifest.admin {
+        found.extend(crate::admin::errors(admin));
     }
     found
 }
@@ -223,6 +238,9 @@ pub fn warnings(source: &PluginSource) -> Vec<String> {
             ));
         }
     }
+    if let Some(admin) = &manifest.admin {
+        found.extend(crate::admin::warnings(admin));
+    }
     if !source.asset_table_is_current() {
         found.push(
             "assets in the manifest differ from assets/: pack will sign the table of assets/"
@@ -250,6 +268,9 @@ pub fn report(source: &PluginSource) -> String {
         manifest.version,
         source.assets.len()
     );
+    if let Some(admin) = &manifest.admin {
+        text.push_str(&crate::admin::navigation(admin));
+    }
     for error in errors(source) {
         let _ = writeln!(text, "error: {error}");
     }

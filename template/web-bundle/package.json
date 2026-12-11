@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
-    "verify": "flare-plugin bundle verify dist --plugin ..",
-    "pack": "flare-plugin bundle pack dist --plugin .."
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build"
   },
   "dependencies": {
     "@flareim/plugin-sdk-web": "^1.0.0",
@@ -16,6 +16,7 @@
     "@vitejs/plugin-vue": "^6.0.7",
     "typescript": "~5.6.2",
     "vite": "^6.4.3",
+    "vitest": "^3.2.6",
     "vue-tsc": "^2.1.10"
   }
 }

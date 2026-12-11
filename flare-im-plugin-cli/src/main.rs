@@ -1,13 +1,16 @@
 //! The `flare-plugin` command. Each subcommand is one module.
+mod admin;
 mod bundle;
 mod check;
 mod client;
 mod dev;
 mod pack;
+mod pg;
 mod publish;
 mod scaffold;
 mod source;
 mod starter;
+mod test;
 
 use std::path::PathBuf;
 
@@ -42,6 +45,24 @@ enum Command {
     },
     /// Validate a plugin directory and report its derived kind
     Check { dir: PathBuf },
+    /// Run every check a plugin directory has: manifest, contract and its exports, server tests
+    /// and page package; a part the directory lacks is N/A. Exits 1 when any check fails
+    Test {
+        dir: PathBuf,
+        /// Also run the server's PostgreSQL tests (its ignored tests)
+        #[arg(long)]
+        pg: bool,
+        /// Also build each page package and verify the bundle against the manifest
+        #[arg(long)]
+        web: bool,
+        /// An account that may create databases and roles; without it `--pg` starts a private
+        /// cluster with initdb and pg_ctl
+        #[arg(long, env = "FLARE_PLUGIN_TEST_ADMIN_URL", hide_env_values = true)]
+        pg_admin_url: Option<String>,
+        /// The directory of initdb and pg_ctl when they are not on PATH
+        #[arg(long)]
+        pg_bin: Option<PathBuf>,
+    },
     /// Generate the typed Web client at sdk/web/generated/client.ts
     GenerateWebClient {
         dir: PathBuf,
@@ -158,6 +179,36 @@ enum Kind {
     Hook,
 }
 
+fn new(
+    kind: Kind,
+    name: &str,
+    pages: Option<starter::Pages>,
+    read_from: Option<String>,
+) -> Result<()> {
+    anyhow::ensure!(
+        read_from.is_none() || matches!(kind, Kind::Plugin),
+        "--read-from is supported on plugin starters"
+    );
+    let parent = std::env::current_dir()?;
+    let created = match kind {
+        Kind::Plugin => match pages {
+            Some(pages) => starter::project(&parent, name, false, pages, read_from.as_deref())?,
+            None => scaffold::plugin(&parent, name)?,
+        },
+        Kind::Metaservice => starter::project(
+            &parent,
+            name,
+            true,
+            pages.unwrap_or(starter::Pages::None),
+            None,
+        )?,
+        Kind::Hook if pages.is_some() => anyhow::bail!("hooks do not have plugin pages"),
+        Kind::Hook => scaffold::hook(&parent, name)?,
+    };
+    println!("created {}", created.display());
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::New {
@@ -165,31 +216,7 @@ fn main() -> Result<()> {
             name,
             pages,
             read_from,
-        } => {
-            anyhow::ensure!(
-                read_from.is_none() || matches!(kind, Kind::Plugin),
-                "--read-from is supported on plugin starters"
-            );
-            let parent = std::env::current_dir()?;
-            let created = match kind {
-                Kind::Plugin => match pages {
-                    Some(pages) => {
-                        starter::project(&parent, &name, false, pages, read_from.as_deref())?
-                    }
-                    None => scaffold::plugin(&parent, &name)?,
-                },
-                Kind::Metaservice => starter::project(
-                    &parent,
-                    &name,
-                    true,
-                    pages.unwrap_or(starter::Pages::None),
-                    None,
-                )?,
-                Kind::Hook if pages.is_some() => anyhow::bail!("hooks do not have plugin pages"),
-                Kind::Hook => scaffold::hook(&parent, &name)?,
-            };
-            println!("created {}", created.display());
-        }
+        } => new(kind, &name, pages, read_from)?,
         Command::Check { dir } => {
             let source = source::load(&dir)?;
             print!("{}", check::report(&source));
@@ -197,9 +224,35 @@ fn main() -> Result<()> {
                 anyhow::bail!("the plugin is not ready to publish");
             }
         }
-        Command::GenerateWebClient { dir, manifest, check } => {
+        Command::Test {
+            dir,
+            pg,
+            web,
+            pg_admin_url,
+            pg_bin,
+        } => {
+            let options = test::Options {
+                dir,
+                pg,
+                web,
+                pg_admin_url,
+                pg_bin,
+            };
+            if !test::run_all(&options)? {
+                anyhow::bail!("some checks failed");
+            }
+        }
+        Command::GenerateWebClient {
+            dir,
+            manifest,
+            check,
+        } => {
             let path = client::generate(&dir, manifest.as_deref(), check)?;
-            println!("{} {}", if check { "checked" } else { "wrote" }, path.display());
+            println!(
+                "{} {}",
+                if check { "checked" } else { "wrote" },
+                path.display()
+            );
         }
         Command::Pack {
             dir,

@@ -10,7 +10,7 @@ description = "Shared server skeleton of Flare business plugins: runtime wiring,
 # Unverified callers for tests of the plugins built on this kit. Never enable
 # it in a release build.
 testing = []
-test-support = ["testing"]
+test-support = ["testing", "flare-im-plugin-runtime/test-support"]
 object-staging = ["dep:async-trait", "dep:aws-sdk-s3", "dep:url"]
 # The HTTP server of `runtime`, for a plugin that serves HTTP beside gRPC.
 http = ["flare-im-server-runtime/http"]
@@ -35,3 +35,7 @@ uuid = { version = "1", features = ["v4"] }
 async-trait = { version = "0.1", optional = true }
 aws-sdk-s3 = { version = "1.157.0", default-features = false, features = ["sigv4a", "default-https-client", "rt-tokio"], optional = true }
 url = { version = "2", optional = true }
+
+[dev-dependencies]
+# The kit's own PostgreSQL tests use `test_support` without the feature.
+flare-im-plugin-runtime = { path = "../../flare-im-plugin-runtime/flare-im-plugin-host", features = ["test-support"] }

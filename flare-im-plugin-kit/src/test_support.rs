@@ -11,7 +11,7 @@ use tonic::transport::{Channel, Endpoint};
 use uuid::Uuid;
 
 mod postgres;
-pub use postgres::TestDatabase;
+pub use postgres::{ADMIN_URL, ScratchDatabase, TestDatabase};
 
 /// Route a service integration test to its explicitly registered gRPC endpoint.
 pub struct ServiceChannelFixture {

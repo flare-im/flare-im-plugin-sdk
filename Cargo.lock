@@ -1342,6 +1342,7 @@ dependencies = [
  "ed25519-dalek",
  "flare-im-plugin-sdk-protocol",
  "reqwest",
+ "serde",
  "serde_json",
  "tempfile",
  "uuid",

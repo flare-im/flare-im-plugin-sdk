@@ -86,7 +86,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         plugin_id: ID, version: env!("CARGO_PKG_VERSION"), operations: &[{{operations}}],
     }, validate_config).await?;
     let listen = section.listen.unwrap_or_else(config::default_listen::<Plugin>);
-    boot::serve(runtime.clone(), listen, PageService(runtime{{bridge_arg}})).await?;
+    let listener = host.grpc_listener(listen).await?;
+    boot::serve(runtime.clone(), listener, PageService(runtime{{bridge_arg}})).await?;
     Ok(())
 }
 

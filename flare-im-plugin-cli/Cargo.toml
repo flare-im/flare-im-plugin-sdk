@@ -21,9 +21,10 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = "1"
 # Filling the asset table keeps the publisher's key order.
 serde_json = { version = "1", features = ["preserve_order"] }
+# `test` exports contracts and starts PostgreSQL in temporary directories.
+tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 
-[dev-dependencies]
-tempfile = "3"

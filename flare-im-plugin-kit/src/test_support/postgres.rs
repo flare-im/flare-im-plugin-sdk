@@ -3,107 +3,88 @@ use crate::{
     database::{self, PoolSettings},
     migration::Migrations,
 };
-use sqlx::{
-    AssertSqlSafe, PgPool,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
-use uuid::Uuid;
+pub use flare_im_plugin_runtime::test_support::{ADMIN_URL, ScratchDatabase};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 
-/// One disposable database and restricted login. Use an admin URL whose
-/// account may create databases and roles. Call `cleanup` after the test.
+/// One disposable database: each schema migrated by the owner and granted to a runtime role of
+/// its own, as in production. Every test gets its own database, so tests run in parallel.
+/// Call `cleanup` at the end of the test; a test that fails leaves its database to the cluster.
 pub struct TestDatabase {
-    admin: PgPool,
-    name: String,
-    role: String,
+    scratch: ScratchDatabase,
+    /// The schema owner, with `search_path` set to the schemas in the order given.
     pub owner: PgPool,
+    /// The runtime role of the first schema.
     pub runtime: PgPool,
+    runtimes: Vec<(String, PgPool)>,
 }
 
 impl TestDatabase {
-    pub async fn provision(
-        admin_url: &str,
-        schema: &str,
-        migrations: &Migrations,
-    ) -> Result<Self, KitError> {
-        let options: PgConnectOptions = admin_url.parse()?;
-        let admin = PgPoolOptions::new()
-            .max_connections(2)
-            .connect_with(options.clone())
-            .await?;
-        let nonce = Uuid::new_v4().simple().to_string();
-        let name = format!("flare_plugin_test_{nonce}");
-        let role = format!("flare_plugin_rt_{nonce}");
-        let password = Uuid::new_v4().simple().to_string();
-        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}")))
-            .execute(&admin)
-            .await?;
-        let pools = Self::open(&admin, options, &name, &role, &password, schema, migrations).await;
-        match pools {
-            Ok((owner, runtime)) => Ok(Self {
-                admin,
-                name,
-                role,
+    /// Panics without [`ADMIN_URL`]: a PostgreSQL test run on purpose must not pass by doing nothing.
+    pub async fn provision(schemas: &[&Migrations]) -> Result<Self, KitError> {
+        assert!(!schemas.is_empty(), "provision at least one schema");
+        let mut scratch = ScratchDatabase::create().await?;
+        match Self::open(&mut scratch, schemas).await {
+            Ok((owner, runtimes)) => Ok(Self {
+                scratch,
                 owner,
-                runtime,
+                runtime: runtimes[0].1.clone(),
+                runtimes,
             }),
             Err(error) => {
-                drop_fixture(&admin, &name, &role).await?;
+                scratch.drop().await?;
                 Err(error)
             }
         }
     }
 
     async fn open(
-        admin: &PgPool,
-        options: PgConnectOptions,
-        name: &str,
-        role: &str,
-        password: &str,
-        schema: &str,
-        migrations: &Migrations,
-    ) -> Result<(PgPool, PgPool), KitError> {
-        sqlx::query(AssertSqlSafe(format!(
-            "COMMENT ON DATABASE {name} IS 'flare-plugin-owned/v1'"
-        )))
-        .execute(admin)
-        .await?;
-        sqlx::query(AssertSqlSafe(format!(
-            "CREATE ROLE {role} LOGIN PASSWORD '{password}'"
-        )))
-        .execute(admin)
-        .await?;
-        let options = options.database(name);
+        scratch: &mut ScratchDatabase,
+        schemas: &[&Migrations],
+    ) -> Result<(PgPool, Vec<(String, PgPool)>), KitError> {
+        let options = scratch.options.clone();
+        let search_path: Vec<&str> = schemas.iter().map(|m| m.schema()).collect();
         let owner = PgPoolOptions::new()
-            .max_connections(2)
-            .connect_with(options.clone())
-            .await?;
-        migrations.apply(&owner).await?;
-        migrations.grant(&owner, role).await?;
-        let runtime_options = database::bind_options(
-            options.username(role).password(password),
-            PoolSettings::new(schema),
-        )?;
-        let runtime = PgPoolOptions::new()
             .max_connections(4)
-            .connect_with(runtime_options)
+            .connect_with(
+                options
+                    .clone()
+                    .options([("search_path", search_path.join(","))]),
+            )
             .await?;
-        migrations.check(&runtime).await?;
-        Ok((owner, runtime))
+        let mut runtimes = Vec::new();
+        for migrations in schemas {
+            let (role, password) = scratch.create_role().await?;
+            migrations.apply(&owner).await?;
+            migrations.grant(&owner, &role).await?;
+            let runtime_options = database::bind_options(
+                options.clone().username(&role).password(&password),
+                PoolSettings::new(migrations.schema()),
+            )?;
+            // Concurrency tests hold many connections at once.
+            let runtime = PgPoolOptions::new()
+                .max_connections(16)
+                .connect_with(runtime_options)
+                .await?;
+            migrations.check(&runtime).await?;
+            runtimes.push((migrations.schema().to_owned(), runtime));
+        }
+        Ok((owner, runtimes))
+    }
+
+    /// The runtime role of `schema`, one of the schemas provisioned.
+    pub fn runtime_of(&self, schema: &str) -> &PgPool {
+        self.runtimes
+            .iter()
+            .find(|(name, _)| name == schema)
+            .map(|(_, pool)| pool)
+            .unwrap_or_else(|| panic!("schema {schema} was not provisioned"))
     }
 
     pub async fn cleanup(self) -> Result<(), KitError> {
-        self.runtime.close().await;
+        for (_, runtime) in &self.runtimes {
+            runtime.close().await;
+        }
         self.owner.close().await;
-        drop_fixture(&self.admin, &self.name, &self.role).await
+        Ok(self.scratch.drop().await?)
     }
-}
-
-async fn drop_fixture(admin: &PgPool, name: &str, role: &str) -> Result<(), KitError> {
-    sqlx::query(AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)")))
-        .execute(admin)
-        .await?;
-    sqlx::query(AssertSqlSafe(format!("DROP ROLE IF EXISTS {role}")))
-        .execute(admin)
-        .await?;
-    Ok(())
 }
