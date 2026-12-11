@@ -65,6 +65,20 @@ fn operation_continues_to_an_aliased_flow_and_opens_a_page_only_when_completed()
     continuation(&mut raw)["pluginId"] = Value::Null;
     continuation(&mut raw)["flow"] = json!("flow.verify");
     parse(&raw).unwrap();
+
+    // The completed journey approves the page's finishing action: it runs on landing.
+    let mut raw = prepare();
+    continuation(&mut raw)["next"]["run"] = json!("done");
+    let parsed = parse(&raw).unwrap();
+    let Some(UiActionContinuation::Flow(flow)) =
+        &parsed.contribution(ENTRY).unwrap().schema.actions[0].continuation
+    else {
+        panic!("expected a flow continuation");
+    };
+    assert_eq!(
+        flow.resolve_next(&data, &completed).unwrap().unwrap()["run"],
+        json!("done")
+    );
 }
 
 #[test]
@@ -100,7 +114,10 @@ fn continuation_rejects_invalid_destinations_and_bindings() {
     continuation(&mut raw)["page"] = json!(ENTRY);
     assert!(parse(&raw).is_err());
     let mut raw = prepare();
-    continuation(&mut raw)["next"]["run"] = json!("verify");
+    continuation(&mut raw)["next"]["run"] = json!("missing");
+    assert!(parse(&raw).is_err());
+    let mut raw = prepare();
+    continuation(&mut raw)["next"]["actionId"] = json!("verify");
     assert!(parse(&raw).is_err());
     let mut raw = prepare();
     page(&mut raw)["schema"]["actions"][0]["target"] = json!({"kind":"flow","flow":"flow.verify"});

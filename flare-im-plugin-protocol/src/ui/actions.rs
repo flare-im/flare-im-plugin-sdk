@@ -135,7 +135,9 @@ pub struct UiFlowTransition {
     pub input: BTreeMap<String, String>,
     /// Open this page after completion. Paths start in `/operation` (the
     /// initiating operation's result data) or `/output` (the journey output).
-    /// The target is relative to the initiating plugin. No automatic action.
+    /// The target is relative to the initiating plugin. `run` may name the
+    /// page's action that finishes the work (a send after the payment): the
+    /// completed journey is the viewer's approval. Never `actionId`.
     pub next: UiPageTransition,
 }
 impl UiFlowTransition {
@@ -155,7 +157,6 @@ impl UiFlowTransition {
                 .input
                 .values()
                 .all(|path| path.starts_with("/operation/") || path.starts_with("/output/"))
-            || self.next.run.is_some()
             || self.next.action_id.is_some()
         {
             return Err(ProtocolError::Denied("invalid flow transition"));

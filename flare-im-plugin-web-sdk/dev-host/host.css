@@ -21,7 +21,13 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; backgrou
 .bar strong { margin-right: auto; }
 .stage { flex: 1; display: flex; min-height: 0; }
 .viewport { position: relative; width: 390px; max-width: 100%; margin: 12px; border: 1px solid var(--line); background: var(--panel); }
-iframe { display: block; width: 100%; height: 100%; border: 0; }
+.viewport { display: flex; flex-direction: column; }
+/* A page opening sits under the host's navigation bar, as in every app host; sheets frame themselves. */
+.hostbar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.hostbar[hidden] { display: none; }
+.hostbar button { width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 20px; cursor: pointer; }
+.hostbar strong { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+iframe { display: block; width: 100%; flex: 1; min-height: 0; height: 100%; border: 0; }
 .log { flex: 1; min-width: 280px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
 .log-head { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .log ol { list-style: none; margin: 0; padding: 0; overflow: auto; }

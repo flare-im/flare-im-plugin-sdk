@@ -4629,7 +4629,7 @@
           "default": {}
         },
         "next": {
-          "description": "Open this page after completion. Paths start in `/operation` (the\ninitiating operation's result data) or `/output` (the journey output).\nThe target is relative to the initiating plugin. No automatic action.",
+          "description": "Open this page after completion. Paths start in `/operation` (the\ninitiating operation's result data) or `/output` (the journey output).\nThe target is relative to the initiating plugin. `run` may name the\npage's action that finishes the work (a send after the payment): the\ncompleted journey is the viewer's approval. Never `actionId`.",
           "$ref": "#/$defs/UiPageTransition"
         },
         "pluginId": {

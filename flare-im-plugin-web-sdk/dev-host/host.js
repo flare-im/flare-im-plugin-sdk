@@ -85,6 +85,7 @@ $("locale").addEventListener("change", (e) => {
   state.locale = e.target.value;
   emit("locale.changed", { locale: state.locale });
 });
+$("host-back").addEventListener("click", () => close("host back"));
 $("presentation").addEventListener("change", (e) => {
   state.presentation = e.target.value;
   load();
@@ -147,6 +148,8 @@ function load() {
   state.subscribed.clear();
   state.revoked = false;
   state.flowEntry = config.flowEntry && state.presentation === "page";
+  $("hostbar").hidden = state.presentation !== "page";
+  $("host-title").textContent = "";
   $("closed").hidden = true;
   $("frame").src = `/?flare-dev=${Date.now()}`;
 }
@@ -536,7 +539,7 @@ async function handle(method, params) {
       close(params.result === undefined ? "ui.close" : `ui.close with ${JSON.stringify(params.result).slice(0, 80)}`);
       return null;
     case "ui.setTitle":
-      $("title").textContent = text(params.title, MAX_MESSAGE_BYTES);
+      $("host-title").textContent = text(params.title, MAX_MESSAGE_BYTES);
       return null;
     case "ui.toast":
       toast(text(params.message, MAX_MESSAGE_BYTES), params.kind ?? "info");

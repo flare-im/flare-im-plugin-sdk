@@ -16,6 +16,31 @@ export interface FlareContext {
 
 export const FLARE_CONTEXT: InjectionKey<FlareContext> = Symbol("flare-plugin-context");
 
+/**
+ * A page opening sits inside the host's navigation bar: the host draws the title and the back key, so the bundle
+ * draws neither and hands its title over. A component library finds this under the shared `Symbol.for` key without
+ * depending on the SDK (the Flare Kit's `FlarePluginScreen` and `FlarePluginPage` do).
+ */
+export interface FlareHostChrome {
+  setTitle(title: string): void;
+}
+
+export const FLARE_HOST_CHROME: InjectionKey<FlareHostChrome> = Symbol.for("flare.plugin.hostChrome");
+
+function hostChrome(client: FlareBridgeClient): FlareHostChrome | undefined {
+  if (client.context.presentation !== "page") return undefined;
+  const titled = client.context.methods.includes("ui.setTitle");
+  let last = "";
+  return {
+    setTitle(title) {
+      const value = title.trim();
+      if (!titled || !value || value === last) return;
+      last = value;
+      void client.ui.setTitle(value).catch(() => { last = ""; });
+    },
+  };
+}
+
 /** The Vue plugin that provides the context; `app.use(createFlare(client))`. */
 export function createFlare(client: FlareBridgeClient) {
   const hello = client.context;
@@ -36,6 +61,8 @@ export function createFlare(client: FlareBridgeClient) {
   return {
     install(app: App) {
       app.provide(FLARE_CONTEXT, context);
+      const chrome = hostChrome(client);
+      if (chrome) app.provide(FLARE_HOST_CHROME, chrome);
       app.config.globalProperties.$flare = client;
       const unmount = app.unmount.bind(app);
       app.unmount = () => {

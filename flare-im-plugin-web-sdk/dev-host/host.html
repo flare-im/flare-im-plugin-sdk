@@ -31,6 +31,10 @@
     </header>
     <main class="stage">
       <div id="viewport" class="viewport">
+        <div id="hostbar" class="hostbar" role="navigation" aria-label="Host navigation">
+          <button id="host-back" type="button" aria-label="Back">&#8592;</button>
+          <strong id="host-title"></strong>
+        </div>
         <iframe id="frame" title="plugin bundle" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
         <div id="toasts" class="toasts" aria-live="polite"></div>
         <div id="closed" class="closed" hidden></div>
