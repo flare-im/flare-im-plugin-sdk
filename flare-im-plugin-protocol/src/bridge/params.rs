@@ -304,10 +304,17 @@ impl HostCapabilityParams {
     pub fn upload(&self) -> Option<BridgeDocumentCaptureParams> {
         let value = self.params.as_ref()?;
         let params = match self.name {
-            NativeCapability::DocumentCapture => BridgeDocumentCaptureParams::deserialize(value).ok()?,
-            NativeCapability::Camera | NativeCapability::SelectImage | NativeCapability::SelectFile => {
+            NativeCapability::DocumentCapture => {
+                BridgeDocumentCaptureParams::deserialize(value).ok()?
+            }
+            NativeCapability::Camera
+            | NativeCapability::SelectImage
+            | NativeCapability::SelectFile => {
                 let params = BridgeUploadParams::deserialize(value).ok()?;
-                BridgeDocumentCaptureParams { upload: params.upload, side: None }
+                BridgeDocumentCaptureParams {
+                    upload: params.upload,
+                    side: None,
+                }
             }
             _ => return None,
         };
@@ -330,8 +337,10 @@ impl HostCapabilityParams {
                     .is_ok_and(|bytes| bytes.len() <= MAX_HOST_CAPABILITY_PARAMS_BYTES)
         }) && match self.name {
             NativeCapability::Reauthenticate => self.reauthenticate().is_some(),
-            NativeCapability::Camera | NativeCapability::SelectImage |
-            NativeCapability::SelectFile | NativeCapability::DocumentCapture => self.upload().is_some(),
+            NativeCapability::Camera
+            | NativeCapability::SelectImage
+            | NativeCapability::SelectFile
+            | NativeCapability::DocumentCapture => self.upload().is_some(),
             _ => true,
         }
     }
@@ -355,7 +364,12 @@ impl JsonSchema for HostCapabilityParams {
         let other_capabilities: Vec<_> = NativeCapability::ALL
             .iter()
             .copied()
-            .filter(|name| !matches!(name, Reauthenticate | Camera | DocumentCapture | SelectFile | SelectImage))
+            .filter(|name| {
+                !matches!(
+                    name,
+                    Reauthenticate | Camera | DocumentCapture | SelectFile | SelectImage
+                )
+            })
             .map(NativeCapability::name)
             .collect();
         let upload = generator.subschema_for::<BridgeUploadParams>();

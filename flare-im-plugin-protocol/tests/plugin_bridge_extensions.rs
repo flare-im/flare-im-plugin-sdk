@@ -111,15 +111,30 @@ fn sealed_requires_a_non_transient_command_and_a_top_level_string() {
 #[test]
 fn transient_sealed_confirmation_names_a_distinct_string() {
     let mut raw = manifest();
-    page(&mut raw)["schema"]["actions"].as_array_mut().unwrap().remove(0);
+    page(&mut raw)["schema"]["actions"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
     op(&mut raw)["transient"] = json!(true);
     op(&mut raw)["inputSchema"]["properties"]["repeatedCode"] = json!({"type":"string"});
     op(&mut raw)["sealed"]["confirmation"] = json!({
         "field": "repeatedCode", "prompt": "Confirm code", "promptI18n": {"zh-CN": "再次输入"}
     });
     let parsed = parse(&raw).unwrap();
-    let field = parsed.operation(OPERATION).unwrap().sealed.as_ref().unwrap();
-    assert_eq!(field.confirmation.as_ref().unwrap().localized_prompt("zh-CN"), "再次输入");
+    let field = parsed
+        .operation(OPERATION)
+        .unwrap()
+        .sealed
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        field
+            .confirmation
+            .as_ref()
+            .unwrap()
+            .localized_prompt("zh-CN"),
+        "再次输入"
+    );
     op(&mut raw)["sealed"]["confirmation"]["field"] = json!("code");
     assert!(parse(&raw).is_err());
 }
@@ -689,15 +704,15 @@ fn sealed_authorization_uses_only_granted_local_sealed_commands_and_forbids_the_
         Ok(())
     );
     assert_eq!(
-        call(
-            &grant,
-            PluginHttp,
-            json!({"method":"POST","path":"/other"})
-        ),
+        call(&grant, PluginHttp, json!({"method":"POST","path":"/other"})),
         Ok(())
     );
     assert_eq!(
-        call(&grant, PluginHttp, json!({"method":"POST","path":"/verify"})),
+        call(
+            &grant,
+            PluginHttp,
+            json!({"method":"POST","path":"/verify"})
+        ),
         Err(BridgeErrorCode::NotFound)
     );
     for operation in [
@@ -799,7 +814,10 @@ fn new_bridge_methods_are_v1_with_strict_bounded_parameters_and_typed_results() 
         ),
         (FlowStart, json!({"flow":"flow.verify","pluginId":"@funds"})),
         (FlowComplete, json!({"output":true})),
-        (UiViewProtected, json!({"fileId":"private-1","upload":"photo"})),
+        (
+            UiViewProtected,
+            json!({"fileId":"private-1","upload":"photo"}),
+        ),
         (UiNavigate, json!({"page":"page.home","pluginId":"@funds"})),
     ] {
         assert_eq!(method.since(), BRIDGE_VERSION);
@@ -819,9 +837,15 @@ fn new_bridge_methods_are_v1_with_strict_bounded_parameters_and_typed_results() 
     }
     for (method, invalid) in [
         (SealedRun, json!({"operation":OPERATION,"input":{}})),
-        (UiViewProtected, json!({"fileId":"f".repeat(129),"upload":"photo"})),
+        (
+            UiViewProtected,
+            json!({"fileId":"f".repeat(129),"upload":"photo"}),
+        ),
         (UiViewProtected, json!({"fileId":"file:photo"})),
-        (UiViewProtected, json!({"fileId":"file:photo","upload":"other/path"})),
+        (
+            UiViewProtected,
+            json!({"fileId":"file:photo","upload":"other/path"}),
+        ),
         (UiNavigate, json!({"pluginId":"@funds","bundleRoute":"/"})),
         (FlowStart, json!({"flow":FLOW})),
     ] {

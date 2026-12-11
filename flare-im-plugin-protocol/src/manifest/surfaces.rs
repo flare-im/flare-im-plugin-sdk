@@ -61,8 +61,7 @@ impl PluginManifest {
                     )?,
                     crate::ui::UiBlock::Qr(qr) => ensure(
                         qr.refresh_operation.as_ref().is_none_or(|operation| {
-                            self.operation(operation)
-                                .is_some_and(|op| op.is_query())
+                            self.operation(operation).is_some_and(|op| op.is_query())
                         }),
                         "clientExtensions.blocks.qr.refreshOperation",
                         "must be a declared query operation",
@@ -333,9 +332,7 @@ impl PluginManifest {
                         ensure(
                             operation.starts_with(&format!("{}.", self.plugin_id))
                                 && self.user_operation_ids().contains(operation)
-                                && self
-                                    .operation(operation)
-                                    .is_some_and(|op| op.is_command()),
+                                && self.operation(operation).is_some_and(|op| op.is_command()),
                             "clientExtensions.inputs.file.upload",
                             "file uploads require command operations declared by the same plugin",
                         )?;

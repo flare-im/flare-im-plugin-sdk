@@ -95,7 +95,10 @@ fn invocation_ticket_has_independent_signatures_target_fields_and_bounded_lifeti
         operation: "example.notice.run".into(),
         request_id: "req-1".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         conversation_id: Some("conversation-1".into()),
         issued_at_ms: 1000,
         expires_at_ms: 2000,

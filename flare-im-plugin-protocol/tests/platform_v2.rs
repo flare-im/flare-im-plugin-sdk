@@ -7,8 +7,8 @@ use flare_im_plugin_sdk_protocol::{
     PluginManifest,
     invocation::*,
     manifest::{
-        ClientPlatform, UNBOUND_REASON_POST_FAILED, UNBOUND_REASON_RECALLED,
-        UiContribution, UiContributionKind,
+        ClientPlatform, UNBOUND_REASON_POST_FAILED, UNBOUND_REASON_RECALLED, UiContribution,
+        UiContributionKind,
     },
     runtime::configuration_digest,
     state::SharedState,
@@ -33,7 +33,10 @@ fn system_claims() -> PluginSystemCallClaims {
         reason: UNBOUND_REASON_RECALLED.into(),
         request_id: "req-1".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         issued_at_ms: 1000,
         expires_at_ms: 2000,
     }
@@ -69,7 +72,10 @@ fn system_tickets_verify_only_as_system_tickets() {
         operation: "plugin.poll.lifecycle.unbound".into(),
         request_id: "req-2".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         conversation_id: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -95,7 +101,10 @@ fn system_tickets_verify_only_as_system_tickets() {
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-3".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         reason: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -216,7 +225,8 @@ fn platform_manifest() -> Value {
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
             "timeoutMs": 5000
         });
-        operation["http"] = json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
+        operation["http"] =
+            json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
         operations.push(operation);
     }
     manifest["clientExtensions"]["contributions"]
@@ -232,7 +242,12 @@ fn platform_manifest() -> Value {
 #[test]
 fn http_method_defines_operation_mode_and_round_trips() {
     let manifest = parse(&platform_manifest()).unwrap();
-    assert!(manifest.operation("example.poll.vote").unwrap().is_command());
+    assert!(
+        manifest
+            .operation("example.poll.vote")
+            .unwrap()
+            .is_command()
+    );
     assert!(manifest.operation("example.poll.view").unwrap().is_query());
     let raw = serde_json::to_value(&manifest).unwrap();
     let vote = raw["capabilities"][0]["operations"]
@@ -929,7 +944,10 @@ fn entity_lifecycle_needs_an_entity_card_and_a_declared_operation() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].field.contains("example.poll.card"));
 
-    for op in manifest["capabilities"][0]["operations"].as_array_mut().unwrap() {
+    for op in manifest["capabilities"][0]["operations"]
+        .as_array_mut()
+        .unwrap()
+    {
         if op["id"] == "unbound" {
             op.as_object_mut().unwrap().remove("http");
         }
@@ -1543,9 +1561,10 @@ fn admin_operations_have_a_separate_bounded_capacity_in_the_contract_and_schema(
                 .as_array_mut()
                 .unwrap()
                 .push(operation);
-            raw["admin"]["operations"].as_array_mut().unwrap().push(
-                json!({"id":format!("example.poll.{id}"),"permission":"read"}),
-            );
+            raw["admin"]["operations"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":format!("example.poll.{id}"),"permission":"read"}));
         }
         raw
     };
@@ -1646,7 +1665,10 @@ fn staff_tickets_carry_the_admin_permission_of_their_plugin() {
         operation: "plugin.poll.admin.close".into(),
         request_id: "req-1".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         reason: None,
         issued_at_ms: 1000,
         expires_at_ms: 2000,

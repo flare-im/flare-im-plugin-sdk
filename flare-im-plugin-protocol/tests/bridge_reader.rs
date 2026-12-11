@@ -227,7 +227,16 @@ fn envelopes_read_exactly_as_serde_reads_them() {
         Some(json!({"code": "internal", "messageKey": "plugin.bridge.internal"})),
     ]);
     let keys = [
-        "bridge", "id", "type", "method", "params", "commandId", "result", "error", "event", "payload",
+        "bridge",
+        "id",
+        "type",
+        "method",
+        "params",
+        "commandId",
+        "result",
+        "error",
+        "event",
+        "payload",
     ];
     let mut checked = 0;
     let mut check = |value: &Value| {

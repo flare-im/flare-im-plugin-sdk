@@ -93,12 +93,22 @@ impl PluginOperation {
         )?;
         if let Some(confirmation) = &sealed.confirmation {
             ensure(
-                self.transient && confirmation.field != sealed.field && valid_field(&confirmation.field),
+                self.transient
+                    && confirmation.field != sealed.field
+                    && valid_field(&confirmation.field),
                 "operations.sealed.confirmation.field",
                 "must name a different top-level string property of a transient command",
             )?;
-            bounded(&confirmation.prompt, MAX_UI_TEXT_BYTES, "operations.sealed.confirmation.prompt")?;
-            localized(&confirmation.prompt_i18n, MAX_UI_TEXT_BYTES, "operations.sealed.confirmation.promptI18n")?;
+            bounded(
+                &confirmation.prompt,
+                MAX_UI_TEXT_BYTES,
+                "operations.sealed.confirmation.prompt",
+            )?;
+            localized(
+                &confirmation.prompt_i18n,
+                MAX_UI_TEXT_BYTES,
+                "operations.sealed.confirmation.promptI18n",
+            )?;
         }
         Ok(())
     }

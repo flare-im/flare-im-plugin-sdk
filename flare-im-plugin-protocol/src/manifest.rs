@@ -333,8 +333,8 @@ pub fn is_ui_client_action(name: &str) -> bool {
 mod contributions;
 mod icons;
 pub use contributions::*;
-pub(crate) use icons::{kit_icon_schema, validate_kit_icon};
 pub use icons::{KIT_ICONS, is_kit_icon};
+pub(crate) use icons::{kit_icon_schema, validate_kit_icon};
 mod checks;
 mod dependencies;
 mod flows;
@@ -342,8 +342,11 @@ pub use dependencies::*;
 pub use flows::{FlowRef, MAX_FLOW_REF_BYTES};
 pub(crate) use flows::{valid_flow_reference, valid_plugin_target};
 mod http;
-pub use http::{HttpAudience, HttpBinding, HttpMethod, PluginErrorDeclaration, DEFAULT_HTTP_BODY_BYTES, MAX_HTTP_BODY_BYTES, MAX_HTTP_PATH_BYTES, MAX_HTTP_RESPONSE_BYTES};
 pub(crate) use http::concrete_segments;
+pub use http::{
+    DEFAULT_HTTP_BODY_BYTES, HttpAudience, HttpBinding, HttpMethod, MAX_HTTP_BODY_BYTES,
+    MAX_HTTP_PATH_BYTES, MAX_HTTP_RESPONSE_BYTES, PluginErrorDeclaration,
+};
 mod schema;
 use schema::{schema, schema_local_refs};
 mod sealed;

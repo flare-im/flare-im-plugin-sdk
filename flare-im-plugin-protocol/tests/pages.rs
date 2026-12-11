@@ -85,7 +85,8 @@ fn page_manifest() -> Value {
             "outputSchema": {"type": "object"}, "permissionIds": ["example.poll.read"],
             "timeoutMs": 5000
         });
-        operation["http"] = json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
+        operation["http"] =
+            json!({"method": if mode.is_some() {"GET"} else {"POST"}, "path":format!("/{id}")});
         operations.push(operation);
     }
     let contributions = manifest["clientExtensions"]["contributions"]

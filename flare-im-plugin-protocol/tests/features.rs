@@ -105,7 +105,10 @@ fn with_feature(edit: impl FnOnce(&mut Value)) -> Value {
 }
 
 fn with_card(value: &mut Value) {
-    value["capabilities"][0]["operations"].as_array_mut().unwrap().push(operation("unbound"));
+    value["capabilities"][0]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(operation("unbound"));
     value["clientExtensions"]["contributions"]
         .as_array_mut()
         .unwrap()

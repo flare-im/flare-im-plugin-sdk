@@ -84,10 +84,25 @@ impl PluginManifest {
                 ));
             }
         }
-        let mut internal: BTreeSet<_> = service_ops.into_iter().cloned()
-            .chain(self.event_subscriptions.iter().map(|subscription| subscription.operation.clone()))
-            .chain(self.client_extensions.contributions.iter()
-                .filter_map(|contribution| contribution.entity_lifecycle.as_ref().map(|lifecycle| lifecycle.unbound.clone())))
+        let mut internal: BTreeSet<_> = service_ops
+            .into_iter()
+            .cloned()
+            .chain(
+                self.event_subscriptions
+                    .iter()
+                    .map(|subscription| subscription.operation.clone()),
+            )
+            .chain(
+                self.client_extensions
+                    .contributions
+                    .iter()
+                    .filter_map(|contribution| {
+                        contribution
+                            .entity_lifecycle
+                            .as_ref()
+                            .map(|lifecycle| lifecycle.unbound.clone())
+                    }),
+            )
             .collect();
         self.validate_workload_operations(&client_ops, &mut internal)?;
         let mut permissions = BTreeSet::new();

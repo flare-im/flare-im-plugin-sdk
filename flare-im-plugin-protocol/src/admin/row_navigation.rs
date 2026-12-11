@@ -42,7 +42,12 @@ impl AdminRowNavigation {
         self.expansion.is_none() && self.picker.is_none()
     }
 
-    pub(super) fn valid_for(&self, parent: &AdminPage, admin: &PluginAdmin, manifest: &PluginManifest) -> bool {
+    pub(super) fn valid_for(
+        &self,
+        parent: &AdminPage,
+        admin: &PluginAdmin,
+        manifest: &PluginManifest,
+    ) -> bool {
         if self.is_empty() {
             return true;
         }

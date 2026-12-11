@@ -182,7 +182,10 @@ fn staff_claims() -> PluginStaffCallClaims {
         operation: "plugin.poll.list".into(),
         request_id: "req-1".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         reason: Some("清理违规投票".into()),
         issued_at_ms: 1000,
         expires_at_ms: 2000,
@@ -217,7 +220,10 @@ fn staff_tickets_never_verify_as_user_tickets_and_bind_the_admin_permission() {
         operation: "plugin.poll.vote".into(),
         request_id: "req-2".into(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         conversation_id: Some("c-1".into()),
         issued_at_ms: 1000,
         expires_at_ms: 2000,

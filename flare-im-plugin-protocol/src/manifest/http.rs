@@ -86,7 +86,8 @@ impl HttpBinding {
             })
             .ok_or_else(|| ProtocolError::InvalidManifest {
                 field: "operations.http.path".into(),
-                reason: "expected lowercase literal segments and lowerCamelCase path parameters".into(),
+                reason: "expected lowercase literal segments and lowerCamelCase path parameters"
+                    .into(),
             })?;
         let mut names = BTreeSet::new();
         for part in parts.into_iter().filter_map(parameter) {
@@ -297,12 +298,10 @@ fn snake_case(name: &str) -> bool {
 }
 
 fn parameter(part: &str) -> Option<&str> {
-    part.strip_prefix('{')?
-        .strip_suffix('}')
-        .filter(|name| {
-            name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-                && name.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
+    part.strip_prefix('{')?.strip_suffix('}').filter(|name| {
+        name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && name.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
 }
 
 fn segments(path: &str) -> Option<Vec<&str>> {

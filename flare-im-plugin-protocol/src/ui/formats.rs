@@ -602,7 +602,9 @@ impl UiReference {
     /// Whether `admin` of the owning plugin serves this reference.
     pub fn served_by(&self, manifest: &crate::PluginManifest) -> bool {
         manifest.admin_permission_for(&self.operation).is_some()
-            && manifest.operation(&self.operation).is_some_and(|op| op.is_query())
+            && manifest
+                .operation(&self.operation)
+                .is_some_and(|op| op.is_query())
     }
 
     pub(crate) fn is_valid(&self) -> bool {

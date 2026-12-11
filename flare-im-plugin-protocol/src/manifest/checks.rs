@@ -66,9 +66,9 @@ impl PluginManifest {
             for (page, bundle) in &admin.page_bundles {
                 ensure(
                     admin.page(page).is_some()
-                        && bundles
-                            .iter()
-                            .any(|decl| decl.id == *bundle && decl.flows.is_empty() && decl.uploads.is_empty())
+                        && bundles.iter().any(|decl| {
+                            decl.id == *bundle && decl.flows.is_empty() && decl.uploads.is_empty()
+                        })
                         && opened.insert(bundle),
                     "admin.pageBundles",
                     "a staff bundle belongs to one declared staff page and cannot request app journeys or open in an app variant",

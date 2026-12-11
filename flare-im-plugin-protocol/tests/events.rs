@@ -68,7 +68,10 @@ fn event_tickets_bind_payload_audience_grant_and_never_authenticate_a_user() {
         operation: claims.operation.clone(),
         request_id: claims.event_id.clone(),
         jti: "ticket-id".into(),
-        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(&serde_json::json!({})).unwrap(),
+        input_sha256: flare_im_plugin_sdk_protocol::invocation::input_sha256(
+            &serde_json::json!({}),
+        )
+        .unwrap(),
         conversation_id: Some(claims.conversation_id.clone()),
         issued_at_ms: 2000,
         expires_at_ms: 3000,

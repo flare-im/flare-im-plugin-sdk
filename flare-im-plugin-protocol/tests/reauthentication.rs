@@ -143,12 +143,12 @@ fn bridge_reauthentication_authorizes_only_the_opening_plugins_transient_command
         unavailable_host.authorize(&reauthenticate(input()).unwrap()),
         Err(BridgeErrorCode::PermissionDenied)
     );
-    let direct =
-        BridgeRequest::decode(BridgeMethod::PluginHttp, json!({"method":"POST","path":"/security-code/complete"})).unwrap();
-    assert_eq!(
-        grant.authorize(&direct),
-        Err(BridgeErrorCode::NotFound)
-    );
+    let direct = BridgeRequest::decode(
+        BridgeMethod::PluginHttp,
+        json!({"method":"POST","path":"/security-code/complete"}),
+    )
+    .unwrap();
+    assert_eq!(grant.authorize(&direct), Err(BridgeErrorCode::NotFound));
     for field in ["challengeOperation", "completeOperation"] {
         for operation in [ORDINARY, READ, UNAVAILABLE, FOREIGN] {
             let mut bad = input();
@@ -183,7 +183,10 @@ fn bridge_capture_uses_upload_and_capability_results_keep_their_wire_shapes() {
     }
     for (wire, operation) in [
         (json!({"data":{"verified":true}}), true),
-        (json!({"fileId":"private-1","contentType":"image/jpeg","size":12}), false),
+        (
+            json!({"fileId":"private-1","contentType":"image/jpeg","size":12}),
+            false,
+        ),
     ] {
         let result: HostCapabilityResult = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(

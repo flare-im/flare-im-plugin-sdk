@@ -795,7 +795,12 @@ fn envelopes_are_bounded_strict_requests() {
 fn body(method: &str, params: Value) -> Result<BridgeRequest, BridgeErrorCode> {
     let mut envelope = json!({"bridge": 1, "id": "r-1", "type": "request",
         "method": method, "params": params});
-    if method == "plugin.http" && matches!(params["method"].as_str(), Some("POST" | "PUT" | "PATCH" | "DELETE")) {
+    if method == "plugin.http"
+        && matches!(
+            params["method"].as_str(),
+            Some("POST" | "PUT" | "PATCH" | "DELETE")
+        )
+    {
         envelope["commandId"] = json!("cmd-1");
     }
     let raw = request(envelope);
@@ -899,7 +904,13 @@ fn parameters_are_read_strictly_and_bounded() {
     assert!(body("events.subscribe", json!({"topics": ["theme.changed"]})).is_ok());
     assert!(body("events.subscribe", json!({"topics": ["network.changed"]})).is_err());
     assert!(body("host.capability", json!({"name": "selectImage"})).is_err());
-    assert!(body("host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})).is_ok());
+    assert!(
+        body(
+            "host.capability",
+            json!({"name": "selectImage", "params": {"upload": "photo"}})
+        )
+        .is_ok()
+    );
     assert!(body("host.capability", json!({"name": "shell"})).is_err());
     assert!(
         body(
@@ -965,10 +976,7 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     );
     assert_eq!(
         full.permissions,
-        BTreeSet::from([
-            BridgePermission::PluginHttp,
-            BridgePermission::Storage
-        ]),
+        BTreeSet::from([BridgePermission::PluginHttp, BridgePermission::Storage]),
         "clipboard is approved but not asked for; ui.navigate asked but not approved"
     );
     // close is not in the catalog's operations.
@@ -977,37 +985,43 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
         BTreeSet::from(["example.poll.dash", "example.poll.vote"].map(String::from))
     );
     assert_eq!(
-        full.http_routes.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        full.http_routes
+            .keys()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>(),
         BTreeSet::from(["example.poll.dash", "example.poll.vote"])
     );
 
     let ok = Ok(());
     let denied = Err(BridgeErrorCode::PermissionDenied);
     assert_eq!(
-        allowed(
-            &full,
-            "plugin.http", json!({"method":"GET","path":"/dash"})
-        ),
+        allowed(&full, "plugin.http", json!({"method":"GET","path":"/dash"})),
         ok
     );
     assert_eq!(
         allowed(
             &full,
-            "plugin.http", json!({"method":"POST","path":"/vote"})
+            "plugin.http",
+            json!({"method":"POST","path":"/vote"})
         ),
         ok
     );
     assert_eq!(allowed(&full, "storage.get", json!({"key": "k"})), ok);
     assert_eq!(allowed(&full, "ui.toast", json!({"message": "hi"})), ok);
     assert_eq!(
-        allowed(&full, "host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})),
+        allowed(
+            &full,
+            "host.capability",
+            json!({"name": "selectImage", "params": {"upload": "photo"}})
+        ),
         ok
     );
     // Not in bundle.json.
     assert_eq!(
         allowed(
             &full,
-            "plugin.http", json!({"method":"POST","path":"/create"})
+            "plugin.http",
+            json!({"method":"POST","path":"/create"})
         ),
         Err(BridgeErrorCode::NotFound)
     );
@@ -1015,16 +1029,14 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     assert_eq!(
         allowed(
             &full,
-            "plugin.http", json!({"method":"POST","path":"/close"})
+            "plugin.http",
+            json!({"method":"POST","path":"/close"})
         ),
         Err(BridgeErrorCode::NotFound)
     );
     // The wrong HTTP method cannot reach the command.
     assert_eq!(
-        allowed(
-            &full,
-            "plugin.http", json!({"method":"GET","path":"/vote"})
-        ),
+        allowed(&full, "plugin.http", json!({"method":"GET","path":"/vote"})),
         Err(BridgeErrorCode::NotFound)
     );
     // Asked for, not approved by the app.
@@ -1053,7 +1065,11 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     );
     // A capability the plugin allows but the bundle did not list.
     assert_eq!(
-        allowed(&full, "host.capability", json!({"name": "camera", "params": {"upload": "photo"}})),
+        allowed(
+            &full,
+            "host.capability",
+            json!({"name": "camera", "params": {"upload": "photo"}})
+        ),
         denied
     );
 
@@ -1065,27 +1081,25 @@ fn the_grant_is_the_intersection_and_every_overreach_is_denied() {
     let paid = grant(transient, &["plugin.http"], &[]);
     assert!(paid.operations.is_empty());
     assert_eq!(
-        allowed(
-            &paid,
-            "plugin.http", json!({"method":"POST","path":"/pay"})
-        ),
+        allowed(&paid, "plugin.http", json!({"method":"POST","path":"/pay"})),
         Err(BridgeErrorCode::NotFound)
     );
     // A declared capability may report unavailable at runtime but is not advertised.
     let bare = grant(raw.clone(), &["plugin.http"], &[]);
     assert!(bare.capabilities.is_empty());
     assert_eq!(
-        allowed(&bare, "host.capability", json!({"name": "selectImage", "params": {"upload": "photo"}})),
+        allowed(
+            &bare,
+            "host.capability",
+            json!({"name": "selectImage", "params": {"upload": "photo"}})
+        ),
         ok
     );
     // Nothing approved: nothing but the permission-free methods.
     let none = grant(raw, &[], &["selectImage"]);
     assert!(none.permissions.is_empty());
     assert_eq!(
-        allowed(
-            &none,
-            "plugin.http", json!({"method":"GET","path":"/dash"})
-        ),
+        allowed(&none, "plugin.http", json!({"method":"GET","path":"/dash"})),
         denied
     );
     assert_eq!(allowed(&none, "ui.close", json!({})), ok);
