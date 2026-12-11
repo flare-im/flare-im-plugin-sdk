@@ -1,15 +1,40 @@
 //! Test substitutes for the platform services used by a plugin.
 use crate::grpc::capability::GenericRequest;
+use crate::host::service::ServiceChannelPort;
 use crate::membership::Directory;
 use crate::protocol::{invocation::*, resource::ResourceRequest};
 use crate::{KitError, UserCaller};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tonic::Request;
+use tonic::transport::{Channel, Endpoint};
 use uuid::Uuid;
 
 mod postgres;
 pub use postgres::TestDatabase;
+
+/// Route a service integration test to its explicitly registered gRPC endpoint.
+pub struct ServiceChannelFixture {
+    authority: String,
+    channel: Channel,
+}
+
+impl ServiceChannelFixture {
+    pub fn new(authority: String) -> Result<Self, tonic::transport::Error> {
+        let channel = Endpoint::from_shared(authority.clone())?.connect_lazy();
+        Ok(Self { authority, channel })
+    }
+}
+
+impl ServiceChannelPort for ServiceChannelFixture {
+    fn channel(&self, authority: &str) -> Result<Channel, String> {
+        if authority == self.authority {
+            Ok(self.channel.clone())
+        } else {
+            Err("no fixture channel for this authority".into())
+        }
+    }
+}
 
 /// Return a fixed resource response for a caller and request, or deny it.
 #[derive(Default)]
@@ -123,6 +148,13 @@ fn request(operation: &str, request_id: &str, input: &Value, ticket: String) -> 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn service_channel_fixture_only_resolves_its_registered_authority() {
+        let fixture = ServiceChannelFixture::new("http://127.0.0.1:1".into()).unwrap();
+        assert!(fixture.channel("http://127.0.0.1:1").is_ok());
+        assert!(fixture.channel("http://127.0.0.1:2").is_err());
+    }
 
     #[tokio::test]
     async fn fake_directory_uses_ticket_scope() {
