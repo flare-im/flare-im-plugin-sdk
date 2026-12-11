@@ -1,6 +1,6 @@
 //! Short-lived, command-bound IAM assurance. Transport carries the opaque token
 //! separately from business input and durable command payloads.
-use crate::{ProtocolError, Result};
+use crate::{ProtocolError, Result, bridge::valid_id};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -19,14 +19,6 @@ const CLOCK_SKEW_MS: i64 = 5_000;
 
 fn denied() -> ProtocolError {
     ProtocolError::Denied("staff reauthentication refused")
-}
-fn id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value != "*"
-        && value
-            .bytes()
-            .all(|v| v.is_ascii_alphanumeric() || b"_.:-".contains(&v))
 }
 /// Transport bounds only. This does not authenticate or decode a proof.
 pub fn valid_staff_reauth_token(value: &str) -> bool {
@@ -73,7 +65,7 @@ pub fn command_digest(
     input: &Value,
     reason: &str,
 ) -> Result<String> {
-    if ![app, staff, plugin, operation].into_iter().all(id)
+    if ![app, staff, plugin, operation].into_iter().all(valid_id)
         || !input.is_object()
         || !crate::invocation::valid_staff_reason(reason)
         || serde_json::to_vec(input).map_err(|_| denied())?.len() > 65_536
@@ -123,8 +115,8 @@ impl StaffReauthClaims {
             &self.credential_id,
         ]
         .into_iter()
-        .all(id)
-            || self.tenant_id.as_deref().is_some_and(|v| !id(v))
+        .all(valid_id)
+            || self.tenant_id.as_deref().is_some_and(|v| !valid_id(v))
             || self.iss != STAFF_REAUTH_ISSUER
             || self.aud != format!("{}:staff-reauth", self.plugin_id)
             || !self.operation.starts_with(&format!("{}.", self.plugin_id))
@@ -169,7 +161,7 @@ pub struct StaffReauthSigner {
 }
 impl StaffReauthSigner {
     pub fn new(kid: String, seed: [u8; 32]) -> Result<Self> {
-        if !id(&kid) {
+        if !valid_id(&kid) {
             return Err(denied());
         }
         Ok(Self {
@@ -226,7 +218,7 @@ impl StaffReauthVerifier {
         }
         let mut result = Self::default();
         for key in keys {
-            if !id(&key.app_id) || !id(&key.kid) {
+            if !valid_id(&key.app_id) || !valid_id(&key.kid) {
                 return Err(denied());
             }
             let bytes: [u8; 32] = URL_SAFE_NO_PAD

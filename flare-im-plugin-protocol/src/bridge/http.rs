@@ -29,7 +29,7 @@ impl PluginHttpParams {
             || self
                 .idempotency_key
                 .as_deref()
-                .is_some_and(|key| !super::request::id_ok(key))
+                .is_some_and(|key| !super::valid_id(key))
         {
             return Err(BridgeErrorCode::InvalidParams);
         }

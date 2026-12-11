@@ -438,7 +438,7 @@ impl Call {
             .map(|value| {
                 value
                     .as_str()
-                    .filter(|id| commands::valid_command_id(id))
+                    .filter(|id| crate::protocol::bridge::valid_id(id))
                     .ok_or_else(|| KitError::Invalid.into())
             })
             .transpose()

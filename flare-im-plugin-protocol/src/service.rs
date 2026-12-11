@@ -1,5 +1,6 @@
 //! Business-neutral service delegation. Core signs both grant scopes and the
 //! exact payload; a plugin runtime key cannot mint a Core delegation.
+pub use crate::bridge::valid_id;
 use crate::{
     ProtocolError, Result,
     manifest::{TargetRef, valid_relative_suffix},
@@ -225,12 +226,6 @@ pub fn input_digest(input: &Value) -> Result<String> {
         })
     }
     Ok(digest_bytes(ordered(input, 0)?.as_bytes()))
-}
-pub fn valid_id(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 128
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

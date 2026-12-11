@@ -298,11 +298,7 @@ pub struct BridgeEnvelope {
 }
 
 fn valid_request_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= MAX_BRIDGE_REQUEST_ID_BYTES
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
+    id.len() <= MAX_BRIDGE_REQUEST_ID_BYTES && valid_id(id)
 }
 
 impl BridgeEnvelope {
@@ -440,7 +436,7 @@ impl BridgeEnvelope {
                     && self.method.is_some()
                     && self.command_id.as_deref().is_none_or(|id| {
                         self.method.as_deref() == Some(BridgeMethod::PluginHttp.name())
-                            && valid_request_id(id)
+                            && valid_id(id)
                     })
                     && self.params.as_ref().is_none_or(Value::is_object)
                     && self.result.is_none()

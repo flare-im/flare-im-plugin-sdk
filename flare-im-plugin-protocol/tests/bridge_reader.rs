@@ -343,3 +343,33 @@ fn host_side_values_read_exactly_as_serde_reads_them() {
         );
     }
 }
+
+#[test]
+fn http_command_ids_use_the_same_bound_as_idempotency_keys() {
+    let id = format!("{}.tag", "x".repeat(MAX_BRIDGE_ID_BYTES - 4));
+    let mut envelope = BridgeEnvelope::request(
+        "request",
+        BridgeMethod::PluginHttp,
+        json!({"method":"POST", "path":"/items", "idempotencyKey":id}),
+    );
+    envelope.command_id = Some(id.clone());
+    let bytes = serde_json::to_vec(&envelope).unwrap();
+    assert!(
+        BridgeEnvelope::parse(&bytes, 1)
+            .unwrap()
+            .request_body()
+            .is_ok()
+    );
+
+    envelope.id = Some(id.clone());
+    assert!(envelope.validate().is_err());
+
+    let oversized = format!("{id}x");
+    envelope.id = Some("request".into());
+    envelope.command_id = Some(oversized.clone());
+    assert!(envelope.validate().is_err());
+
+    envelope.command_id = Some(id);
+    envelope.params = Some(json!({"method":"POST", "path":"/items", "idempotencyKey":oversized}));
+    assert!(envelope.request_body().is_err());
+}

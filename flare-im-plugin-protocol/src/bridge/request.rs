@@ -39,7 +39,9 @@ fn text_ok(text: &str, max: usize) -> bool {
     !text.trim().is_empty() && text.len() <= max && !text.chars().any(char::is_control)
 }
 
-pub(super) fn id_ok(id: &str) -> bool {
+/// Validates a bridge identifier, including command IDs and idempotency keys.
+/// IDs contain 1–128 ASCII characters from `[A-Za-z0-9_.:-]`.
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_BRIDGE_ID_BYTES
         && id
@@ -261,7 +263,7 @@ impl BridgeRequest {
             }
             Self::SealedRun(params) => {
                 operation_input_bounds(&params.operation, &params.input)?;
-                id_ok(&params.command_id)
+                valid_id(&params.command_id)
             }
             Self::FlowStart(params) => {
                 bounded_flow_value(params.input.as_ref())?;
@@ -269,7 +271,7 @@ impl BridgeRequest {
             }
             Self::FlowComplete(params) => return bounded_flow_value(params.output.as_ref()),
             Self::UiViewProtected(params) => {
-                id_ok(&params.file_id) && crate::ui::valid_name(&params.upload)
+                valid_id(&params.file_id) && crate::ui::valid_name(&params.upload)
             }
             Self::UiNavigate(params) => match (&params.page, &params.bundle_route) {
                 (Some(page), None) => {
@@ -317,9 +319,9 @@ impl BridgeRequest {
             Self::PeopleResolve(params) => {
                 !params.user_ids.is_empty()
                     && params.user_ids.len() <= MAX_BRIDGE_PEOPLE
-                    && params.user_ids.iter().all(|id| id_ok(id))
+                    && params.user_ids.iter().all(|id| valid_id(id))
             }
-            Self::MediaRead(params) => id_ok(&params.file_id),
+            Self::MediaRead(params) => valid_id(&params.file_id),
             Self::StorageGet(params) | Self::StorageRemove(params) => storage_key_ok(&params.key),
             Self::StorageSet(params) => {
                 storage_key_ok(&params.key)

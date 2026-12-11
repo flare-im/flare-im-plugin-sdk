@@ -23,7 +23,7 @@
 //! commands::record(&mut tx, &key, OP, &digest, Some(&entity), &result, now).await?;
 //! tx.commit().await?;
 //! ```
-use crate::{KitError, StaffCaller, UserCaller};
+use crate::{KitError, StaffCaller, UserCaller, protocol::bridge};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -85,8 +85,8 @@ pub struct CommandKey {
     command: String,
 }
 impl CommandKey {
-    /// `explicit` is the client's `commandId` (`[A-Za-z0-9_:-]{1,128}`);
-    /// without one the key is `request:<requestId>`. `actor` is stored as
+    /// `explicit` is the client's `commandId`, checked by [`bridge::valid_id`].
+    /// Without one the key is `request:<requestId>`. `actor` is stored as
     /// given; it may not start with `$`, which [`CommandKey::of`] keeps for
     /// staff and system actors.
     pub fn new(
@@ -119,7 +119,7 @@ impl CommandKey {
             || scope.len() > 32
             || !scope.bytes().all(|b| b.is_ascii_lowercase())
             || matches!(scope, "command" | "request")
-            || !valid_command_id(id)
+            || !bridge::valid_id(id)
         {
             return Err(KitError::Invalid);
         }
@@ -133,7 +133,7 @@ impl CommandKey {
         request_id: &str,
     ) -> Result<Self, KitError> {
         let command = match explicit {
-            Some(id) if valid_command_id(id) => format!("command:{id}"),
+            Some(id) if bridge::valid_id(id) => format!("command:{id}"),
             Some(_) => return Err(KitError::Invalid),
             None if !request_id.is_empty()
                 && request_id.len() <= 192
@@ -166,14 +166,6 @@ impl CommandKey {
     pub fn command(&self) -> &str {
         &self.command
     }
-}
-
-pub fn valid_command_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':'))
 }
 
 /// `sha256:<hex>` of the canonical JSON of a request.
@@ -479,6 +471,30 @@ mod tests {
             digest(&serde_json::json!({"b": 1, "a": 2})).unwrap(),
             digest(&serde_json::json!({"a": 2, "b": 1})).unwrap()
         );
+    }
+
+    #[test]
+    fn explicit_and_fixed_command_ids_use_the_bridge_grammar() {
+        let actor = Actor::Member("alice");
+        let quote = format!("{}A.{}", "aB1_-".repeat(17), "0123456789abcdef".repeat(2));
+        let max = "x".repeat(crate::protocol::bridge::MAX_BRIDGE_ID_BYTES);
+        for id in ["abc.def", quote.as_str(), max.as_str()] {
+            let explicit = CommandKey::of("201", actor, Some(id), "request").unwrap();
+            assert_eq!(explicit.command(), format!("command:{id}"));
+            let fixed = CommandKey::fixed("201", actor, "withdrawal", id).unwrap();
+            assert_eq!(fixed.command(), format!("withdrawal:{id}"));
+        }
+        let oversized = format!("{max}x");
+        for id in ["", oversized.as_str(), "bad id", "bad/id"] {
+            assert!(
+                CommandKey::of("201", actor, Some(id), "request").is_err(),
+                "{id:?}"
+            );
+            assert!(
+                CommandKey::fixed("201", actor, "withdrawal", id).is_err(),
+                "{id:?}"
+            );
+        }
     }
 
     #[test]
