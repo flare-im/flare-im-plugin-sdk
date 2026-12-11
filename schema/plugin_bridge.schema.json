@@ -1265,6 +1265,7 @@
           ]
         },
         "idempotencyKey": {
+          "description": "A stable write key used as the plugin input's `commandId` when supplied.\nOtherwise the engine uses the envelope's `commandId`.\nOnly `commandId` is sent to the plugin.",
           "maxLength": 128,
           "minLength": 1,
           "type": [

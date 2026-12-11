@@ -342,6 +342,11 @@ export interface PluginHttpError {
 /** An HTTP-shaped request to a signed route of the opening plugin. */
 export interface PluginHttpParams {
   body?: Record<string, unknown> | null;
+  /**
+   * A stable write key used as the plugin input's `commandId` when supplied.
+   * Otherwise the engine uses the envelope's `commandId`.
+   * Only `commandId` is sent to the plugin.
+   */
   idempotencyKey?: string | null;
   method: HttpMethod;
   path: string;

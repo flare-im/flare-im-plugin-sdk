@@ -13,6 +13,9 @@ pub struct PluginHttpParams {
     pub query: Option<Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Map<String, Value>>,
+    /// A stable write key used as the plugin input's `commandId` when supplied.
+    /// Otherwise the engine uses the envelope's `commandId`.
+    /// Only `commandId` is sent to the plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1, max = MAX_BRIDGE_ID_BYTES))]
     pub idempotency_key: Option<String>,
