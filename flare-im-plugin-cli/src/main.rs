@@ -94,7 +94,8 @@ enum Command {
         /// Staff token of the application with `core:plugins:write`
         #[arg(long, env = "FLARE_PLUGIN_TOKEN", hide_env_values = true)]
         token: String,
-        /// Where Core reaches the local process
+        /// Where Core reaches the separately configured process. For HTTP, use a loopback IP
+        /// and set product.allow_insecure_local = true on the process
         #[arg(long, default_value = "http://127.0.0.1:7900")]
         process: String,
         /// Must start with `dev-`; defaults to `dev-<pluginId>`. The process serves under this id

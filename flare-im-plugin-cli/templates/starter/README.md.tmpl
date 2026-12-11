@@ -10,4 +10,6 @@
 
 存在 `app/` 或 `admin/` 时，分别在对应目录执行 `npm install --install-links`。用 `npm run dev` 打开 `/__flare/` 检查开发样例，随后运行 `npm run build`、`npm run pack` 和 `npm run verify`。打包命令把每个页面包的摘要写回同一个 manifest。App 页通过用户桥查询业务，旧客户端使用声明式后备。后台页通过 `admin.pageBundles` 绑定已授权页面，使用 `host.hello.arguments.page` 中的展示数据。写操作、二次验证和审计由控制台标准操作界面处理。
 
+由 runner 启动时，runner 提供 TLS 配置。独立 HTTPS 进程应配置 `product.tls.certificate_file`、`product.tls.private_key` 和 `product.tls.ca_certificate_file`。本机开发使用回环 HTTP 时，将监听和 `product.grpc_authority` 设为回环 IP，并设置 `product.allow_insecure_local = true`。
+
 运行 `flare-plugin check .`，再执行 `flare-plugin pack . --server <linux x86-64 构建> --key <发布者私钥文件> --key-id <登记的密钥编号>`：服务端程序随包进 `server/plugin`，摘要由 `pack` 写进 manifest 的 `artifact`。服务采用 Flare 运行时标准配置。私钥留在签名环境，分发插件包和所需的 Web 包。

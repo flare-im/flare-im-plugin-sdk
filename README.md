@@ -24,7 +24,7 @@ cargo install --path flare-im-plugin-cli
 | `flare-plugin check <dir>` | Validates `manifest.json`, prints warnings and the derived plugin kind |
 | `flare-plugin pack <dir> [--server <program>] --key <file> --key-id <id>` | Puts the server program (a linux x86-64 build, or a wasm module) at `server/plugin`, writes its digest into the manifest's `artifact`, signs the manifest and writes a reproducible `.fpkg` |
 | `flare-plugin publish <file> --url <console> --token <token>` | Uploads a package to the platform |
-| `flare-plugin dev <dir> --app <id> --url <core admin> --token <token>` | Runs a local process as the plugin in an application flagged for development, and re-registers it when `manifest.json` changes. `--vocabulary 1` previews what an older client build gets |
+| `flare-plugin dev <dir> --app <id> --url <core admin> --token <token>` | Registers a separately started local process in a development application and re-registers it when `manifest.json` changes. The default `--process` uses loopback HTTP. Set `product.allow_insecure_local = true` on the process and bind it to a loopback IP. `--vocabulary 1` previews older clients. |
 | `flare-plugin bundle build <web-dir> [--plugin <dir>]` | Runs the web project's build, then checks its output with the platform's web bundle rules |
 | `flare-plugin bundle verify <dist or file.fwb> [--plugin <dir>]` | Checks a build or a packed bundle; with a plugin directory, also its operations, capabilities and the digest the manifest declares |
 | `flare-plugin bundle pack <dist> --plugin <dir>` | Writes a reproducible `.fwb` and records its digest and size in the manifest's `webBundles`; sign the plugin with `flare-plugin pack` afterwards |

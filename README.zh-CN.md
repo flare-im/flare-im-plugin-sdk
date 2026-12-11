@@ -26,7 +26,7 @@ cargo install --path flare-im-plugin-cli
 | `flare-plugin check <dir>` | 校验 `manifest.json`，输出警告和推导出的插件类型 |
 | `flare-plugin pack <dir> [--server <程序>] --key <file> --key-id <id>` | 把服务端程序（linux x86-64 构建或 wasm 模块）放进 `server/plugin`，把它的摘要写进 Manifest 的 `artifact`，签名 Manifest，写出可复现的 `.fpkg` |
 | `flare-plugin publish <file> --url <控制台> --token <令牌>` | 把包上传到平台 |
-| `flare-plugin dev <dir> --app <id> --url <Core 管理地址> --token <令牌>` | 把本机进程作为插件接到标记为开发用途的应用上，`manifest.json` 变了就重新登记。`--vocabulary 1` 预览旧版客户端拿到什么 |
+| `flare-plugin dev <dir> --app <id> --url <Core 管理地址> --token <令牌>` | 将单独启动的本机进程登记到开发应用，`manifest.json` 变化后重新登记。默认 `--process` 使用回环 HTTP，插件进程需设置 `product.allow_insecure_local = true` 并绑定回环 IP。`--vocabulary 1` 预览旧版客户端。 |
 | `flare-plugin bundle build <Web 工程> [--plugin <dir>]` | 跑 Web 工程的构建，再按平台的 Web 包规则检查产物 |
 | `flare-plugin bundle verify <dist 或 file.fwb> [--plugin <dir>]` | 检查构建产物或打好的包；带插件目录时还核对操作、宿主能力和 Manifest 里声明的摘要 |
 | `flare-plugin bundle pack <dist> --plugin <dir>` | 写出可复现的 `.fwb`，把摘要和大小写进 Manifest 的 `webBundles`；之后再用 `flare-plugin pack` 签名 |
