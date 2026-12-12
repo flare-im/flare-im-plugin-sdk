@@ -444,7 +444,8 @@ pub struct PeopleResolveParams {
 pub struct BridgePerson {
     pub user_id: String,
     pub display_name: String,
-    /// A `blob:` address.
+    /// A `data:image/…` address: the host inlines the image, since a bundle's
+    /// CSP loads only `data:` and `blob:` images.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
 }

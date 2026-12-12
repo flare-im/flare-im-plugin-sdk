@@ -23,6 +23,17 @@ describe("components", () => {
     expect(initials("")).toBe("");
   });
 
+  it("shows a people.resolve data: image avatar and initials for any other data: address", () => {
+    const avatar = document.createElement("flare-avatar");
+    avatar.setAttribute("name", "Ada Lovelace");
+    avatar.setAttribute("src", "data:image/png;base64,iVBORw0K");
+    document.body.append(avatar);
+    expect(avatar.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0K");
+    avatar.setAttribute("src", "data:text/html,<b>x</b>");
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(avatar.textContent).toBe("AL");
+  });
+
   it("swallows clicks on a disabled button", () => {
     const button = document.createElement("flare-button");
     button.setAttribute("disabled", "");

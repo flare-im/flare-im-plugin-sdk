@@ -394,7 +394,7 @@
       "additionalProperties": false,
       "properties": {
         "avatar": {
-          "description": "A `blob:` address.",
+          "description": "A `data:image/…` address: the host inlines the image, since a bundle's\nCSP loads only `data:` and `blob:` images.",
           "type": [
             "string",
             "null"

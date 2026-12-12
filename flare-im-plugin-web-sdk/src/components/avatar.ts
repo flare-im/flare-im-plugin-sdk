@@ -2,7 +2,7 @@ import { FlareElement, define, el } from "./base";
 
 const SIZES = ["sm", "md", "lg"] as const;
 const TINTS = ["blue", "purple", "pink", "green", "amber", "slate"] as const;
-// Bundle files, `blob:` (people.resolve, media.read) and `data:` images: what the CSP lets load.
+// Bundle files, `data:` images (people.resolve) and `blob:` (media.read): what the CSP lets load.
 const IMAGE = /^(blob:|data:image\/|\.{0,2}\/|[a-z0-9._-]+\/)/;
 
 /** The tint a name always gets. */
@@ -20,7 +20,7 @@ export function initials(name: string): string {
   return words.slice(0, 2).map((w) => [...w][0]).join("").toUpperCase();
 }
 
-/** `<flare-avatar src="blob:…" name="Ada Lovelace" size="sm|md|lg">` */
+/** `<flare-avatar src="data:image/…" name="Ada Lovelace" size="sm|md|lg">` */
 export class FlareAvatarElement extends FlareElement {
   static observedAttributes = ["src", "name", "size"];
 

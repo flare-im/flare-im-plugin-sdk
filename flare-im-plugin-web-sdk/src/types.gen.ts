@@ -93,7 +93,10 @@ export type BridgeMethod = "host.hello" | "plugin.http" | "plugin.batch" | "ui.n
 export type BridgePermission = "plugin.http" | "ui.navigate" | "ui.openExternal" | "people.resolve" | "media.read" | "storage" | "clipboard" | "flow";
 
 export interface BridgePerson {
-  /** A `blob:` address. */
+  /**
+   * A `data:image/…` address: the host inlines the image, since a bundle's
+   * CSP loads only `data:` and `blob:` images.
+   */
   avatar?: string | null;
   displayName: string;
   userId: string;
