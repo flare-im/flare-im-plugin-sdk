@@ -4,6 +4,12 @@ use quote::{format_ident, quote};
 use syn::{Data, DeriveInput, Fields, ItemImpl, LitStr, Type};
 
 pub(crate) fn api(args: ApiArgs, mut item: ItemImpl) -> syn::Result<TokenStream> {
+    let kit = args.kit.as_ref().ok_or_else(|| {
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "expected kit = <fn(KitRefusal) -> PluginError>: the plugin's declared error for each refusal the kit raises",
+        )
+    })?;
     let routes = parse::routes(&mut item)?;
     let api_type = &item.self_ty;
     let meta = metadata(
@@ -64,6 +70,9 @@ pub(crate) fn api(args: ApiArgs, mut item: ItemImpl) -> syn::Result<TokenStream>
                     #(#dispatch)*
                     _ => Err(flare_plugin::KitError::Invalid.into()),
                 }
+            }
+            fn kit(__flare_refusal: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+                #kit(__flare_refusal)
             }
         }
     })

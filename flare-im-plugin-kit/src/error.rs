@@ -1,25 +1,18 @@
 //! Rejections a client can tell apart, and the plugin's `GenericResponse`.
 //!
-//! A definite rejection travels as `ok: false` with its `errorCode`
-//! (`SCREAMING_SNAKE_CASE`, one of the plugin contract's codes). An unknown
-//! outcome (storage failed mid-command) is a gRPC `UNAVAILABLE`: the caller
-//! retries with the same command id instead of assuming nothing happened.
+//! A definite rejection travels as `ok: false` with its `errorCode`, one of
+//! the plugin contract's codes: Core passes a user or staff refusal on only
+//! under a code the manifest declares (`plugin.<id>.<snake_case>`). A refusal
+//! the kit raises itself ([`KitRefusal`]) goes out under the plugin's own code
+//! for it, never a kit spelling. An unknown outcome (storage failed
+//! mid-command) is a gRPC `UNAVAILABLE`: the caller retries with the same
+//! command id instead of assuming nothing happened.
 //! A rejection may explain itself to staff: its `errorMessage` is then a
 //! JSON object of text per locale, otherwise `plugin command rejected`.
 use flare_im_core_protocol_grpc::capability::GenericResponse;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tonic::{Response, Status};
-
-/// Codes shared by every plugin built on the kit; plugins add their own.
-pub mod codes {
-    pub const INVALID_REQUEST: &str = "INVALID_REQUEST";
-    pub const ACCESS_DENIED: &str = "ACCESS_DENIED";
-    pub const COMMAND_CONFLICT: &str = "COMMAND_CONFLICT";
-    pub const NOT_CONVERSATION_MEMBER: &str = "NOT_CONVERSATION_MEMBER";
-    pub const HOST_RESOURCE_UNAVAILABLE: &str = "HOST_RESOURCE_UNAVAILABLE";
-    pub const INCOMPATIBLE_DATA_SCHEMA: &str = "INCOMPATIBLE_DATA_SCHEMA";
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum KitError {
@@ -39,6 +32,33 @@ pub enum KitError {
     Storage(#[from] sqlx::Error),
 }
 
+/// A refusal the kit raises on its own. Each plugin answers it under a code
+/// of its contract ([`plugin_error!`]'s `kit`), or as an unknown outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KitRefusal {
+    Invalid,
+    Denied,
+    Conflict,
+    NotMember,
+    ResourceUnavailable,
+    IncompatibleSchema,
+}
+
+impl KitError {
+    /// The definite refusal; `None` for a storage failure, whose outcome is unknown.
+    pub fn refusal(&self) -> Option<KitRefusal> {
+        Some(match self {
+            Self::Invalid => KitRefusal::Invalid,
+            Self::Denied => KitRefusal::Denied,
+            Self::Conflict => KitRefusal::Conflict,
+            Self::NotMember => KitRefusal::NotMember,
+            Self::ResourceUnavailable => KitRefusal::ResourceUnavailable,
+            Self::IncompatibleSchema => KitRefusal::IncompatibleSchema,
+            Self::Storage(_) => return None,
+        })
+    }
+}
+
 /// An error that may carry a definite rejection code.
 pub trait Rejection: std::fmt::Display {
     /// `None` when the outcome is unknown.
@@ -53,22 +73,10 @@ pub trait Rejection: std::fmt::Display {
         Vec::new()
     }
 }
-impl Rejection for KitError {
-    fn code(&self) -> Option<&'static str> {
-        Some(match self {
-            Self::Invalid => codes::INVALID_REQUEST,
-            Self::Denied => codes::ACCESS_DENIED,
-            Self::Conflict => codes::COMMAND_CONFLICT,
-            Self::NotMember => codes::NOT_CONVERSATION_MEMBER,
-            Self::ResourceUnavailable => codes::HOST_RESOURCE_UNAVAILABLE,
-            Self::IncompatibleSchema => codes::INCOMPATIBLE_DATA_SCHEMA,
-            Self::Storage(_) => return None,
-        })
-    }
-}
-
 /// An HTTP-style failure delivered through capability dispatch. The manifest
 /// provides the status, retry policy and localized text for a declared code.
+/// One converted from a [`KitError`] keeps its [`KitRefusal`] until
+/// [`crate::http::HttpService`] spells it with the plugin's code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("plugin call failed: {code}")]
 pub struct PluginError {
@@ -76,6 +84,7 @@ pub struct PluginError {
     pub status: u16,
     pub retryable: bool,
     outcome_unknown: bool,
+    kit: Option<KitRefusal>,
 }
 
 impl PluginError {
@@ -85,7 +94,21 @@ impl PluginError {
             status,
             retryable,
             outcome_unknown: false,
+            kit: None,
         }
+    }
+
+    /// The outcome is unknown: the caller retries with the same command id.
+    pub const fn unknown() -> Self {
+        Self {
+            outcome_unknown: true,
+            ..Self::new("UNAVAILABLE", 503, true)
+        }
+    }
+
+    /// The kit refusal this stands for, not yet spelled with the plugin's code.
+    pub(crate) fn kit(&self) -> Option<KitRefusal> {
+        self.kit
     }
 }
 
@@ -97,20 +120,13 @@ impl Rejection for PluginError {
 
 impl From<KitError> for PluginError {
     fn from(error: KitError) -> Self {
-        let Some(code) = error.code() else {
-            return Self {
-                outcome_unknown: true,
-                ..Self::new("UNAVAILABLE", 503, true)
-            };
-        };
-        let (status, retryable) = match error {
-            KitError::Invalid => (400, false),
-            KitError::Denied | KitError::NotMember => (403, false),
-            KitError::Conflict => (409, false),
-            KitError::ResourceUnavailable => (503, true),
-            KitError::IncompatibleSchema | KitError::Storage(_) => (500, false),
-        };
-        Self::new(code, status, retryable)
+        match error.refusal() {
+            Some(refusal) => Self {
+                kit: Some(refusal),
+                ..Self::new("KIT_REFUSAL", 500, false)
+            },
+            None => Self::unknown(),
+        }
     }
 }
 
@@ -171,16 +187,21 @@ pub fn encode<T: serde::Serialize>(value: &T) -> Result<Value, KitError> {
 }
 
 /// The plugin's `Error` and `Result`: a definite rejection from its contract's
-/// `RejectionCode` (anything with `as_str()`), or a kit error.
+/// `RejectionCode` (anything with `as_str()`), or a kit error. `kit` names the
+/// plugin's `fn(KitRefusal) -> Option<RejectionCode>`: its code for each
+/// refusal the kit raises, `None` to answer that one as an unknown outcome.
 #[macro_export]
 macro_rules! plugin_error {
-    ($name:literal, $code:ty, http = $convert:path, kit = $convert_kit:path) => {
-        $crate::plugin_error!($name, $code);
+    ($name:literal, $code:ty, http = $convert:path, kit = $kit:path) => {
+        $crate::plugin_error!($name, $code, kit = $kit);
         impl From<Error> for $crate::PluginError {
             fn from(error: Error) -> Self {
                 match error {
                     Error::Rejected(code) => $convert(code),
-                    Error::Kit(error) => $convert_kit(error),
+                    Error::Kit(error) => error
+                        .refusal()
+                        .and_then($kit)
+                        .map_or_else($crate::PluginError::unknown, $convert),
                 }
             }
         }
@@ -196,7 +217,7 @@ macro_rules! plugin_error {
             }
         }
     };
-    ($name:literal, $code:ty) => {
+    ($name:literal, $code:ty, kit = $kit:path) => {
         #[derive(Debug)]
         pub enum Error {
             Rejected($code),
@@ -239,7 +260,7 @@ macro_rules! plugin_error {
             fn code(&self) -> Option<&'static str> {
                 match self {
                     Self::Rejected(code) => Some(code.as_str()),
-                    Self::Kit(error) => $crate::Rejection::code(error),
+                    Self::Kit(error) => error.refusal().and_then($kit).map(|code| code.as_str()),
                 }
             }
         }
@@ -252,14 +273,34 @@ mod tests {
     use super::*;
 
     mod generated {
+        use crate::{KitRefusal, PluginError};
         #[derive(Debug, Clone, Copy)]
-        pub struct Code;
+        pub enum Code {
+            Closed,
+            Invalid,
+            NotMember,
+        }
         impl Code {
             pub fn as_str(&self) -> &'static str {
-                "POLL_CLOSED"
+                match self {
+                    Self::Closed => "plugin.poll.closed",
+                    Self::Invalid => "plugin.poll.invalid_request",
+                    Self::NotMember => "plugin.poll.not_conversation_member",
+                }
             }
         }
-        crate::plugin_error!("poll", Code);
+        /// Denied stays an unknown outcome here, to show a plugin may choose that.
+        pub fn kit_code(refusal: KitRefusal) -> Option<Code> {
+            match refusal {
+                KitRefusal::Invalid => Some(Code::Invalid),
+                KitRefusal::NotMember => Some(Code::NotMember),
+                _ => None,
+            }
+        }
+        pub fn into_http(code: Code) -> PluginError {
+            PluginError::new(code.as_str(), 409, false)
+        }
+        crate::plugin_error!("poll", Code, http = into_http, kit = kit_code);
     }
 
     crate::plugin_error! {
@@ -283,21 +324,34 @@ mod tests {
     #[test]
     fn plugin_errors_keep_their_rejection_and_storage_codes() {
         use generated::{Code, Error, Result};
-        let reject = || -> Result<()> { Err(Code.into()) };
+        let reject = || -> Result<()> { Err(Code::Closed.into()) };
         let Err(rejected) = reject() else {
             panic!("a rejection")
         };
-        assert_eq!(rejected.code(), Some("POLL_CLOSED"));
-        assert_eq!(rejected.to_string(), "poll command rejected: POLL_CLOSED");
+        assert_eq!(rejected.code(), Some("plugin.poll.closed"));
         assert_eq!(
-            Error::from(KitError::Denied).code(),
-            KitError::Denied.code()
+            rejected.to_string(),
+            "poll command rejected: plugin.poll.closed"
         );
+        // A kit refusal goes out under the plugin's code, or as the unknown
+        // outcome the plugin chose for it; never under a kit spelling.
+        assert_eq!(
+            Error::from(KitError::NotMember).code(),
+            Some("plugin.poll.not_conversation_member")
+        );
+        assert_eq!(Error::from(KitError::Denied).code(), None);
         assert_eq!(Error::from(sqlx::Error::RowNotFound).code(), None);
+        let http = PluginError::from(Error::from(KitError::NotMember));
+        assert_eq!(http.code(), Some("plugin.poll.not_conversation_member"));
+        assert_eq!(
+            PluginError::from(Error::from(KitError::Denied)).code(),
+            None
+        );
     }
     #[test]
     fn definite_rejections_carry_codes_and_unknown_outcomes_do_not() {
-        let codes = [
+        use generated::Error;
+        let refusals = [
             KitError::Invalid,
             KitError::Denied,
             KitError::Conflict,
@@ -305,23 +359,24 @@ mod tests {
             KitError::ResourceUnavailable,
             KitError::IncompatibleSchema,
         ]
-        .map(|e| e.code().unwrap());
+        .map(|e| format!("{:?}", e.refusal().unwrap()));
         assert_eq!(
-            codes
+            refusals
                 .iter()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            codes.len()
+            refusals.len()
         );
-        let rejected = respond::<KitError>("r1", Err(KitError::NotMember))
+        assert_eq!(KitError::Storage(sqlx::Error::PoolClosed).refusal(), None);
+        let rejected = respond::<Error>("r1", Err(KitError::NotMember.into()))
             .unwrap()
             .into_inner();
         assert!(!rejected.ok);
-        assert_eq!(rejected.error_code, codes::NOT_CONVERSATION_MEMBER);
+        assert_eq!(rejected.error_code, "plugin.poll.not_conversation_member");
         assert_eq!(rejected.request_id, "r1");
-        let unknown = respond::<KitError>("r1", Err(KitError::Storage(sqlx::Error::PoolClosed)));
+        let unknown = respond::<Error>("r1", Err(sqlx::Error::PoolClosed.into()));
         assert_eq!(unknown.unwrap_err().code(), tonic::Code::Unavailable);
-        let ok = respond::<KitError>("r1", Ok(serde_json::json!({"a": 1})))
+        let ok = respond::<Error>("r1", Ok(serde_json::json!({"a": 1})))
             .unwrap()
             .into_inner();
         assert!(ok.ok);
@@ -354,7 +409,7 @@ mod tests {
             rejected.error_message,
             r#"{"en-US":"The trigger cannot move.","zh-CN":"触发条件不能移动。"}"#
         );
-        let plain = respond::<KitError>("r1", Err(KitError::NotMember))
+        let plain = respond::<generated::Error>("r1", Err(generated::Code::Closed.into()))
             .unwrap()
             .into_inner();
         assert_eq!(plain.error_message, "plugin command rejected");

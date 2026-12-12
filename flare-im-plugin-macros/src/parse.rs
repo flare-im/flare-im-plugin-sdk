@@ -10,6 +10,8 @@ use syn::{
 pub(crate) struct ApiArgs {
     pub namespace: Option<LitStr>,
     pub errors: Option<Path>,
+    /// `fn(KitRefusal) -> PluginError`: the plugin's declared error for each refusal the kit raises.
+    pub kit: Option<Path>,
 }
 
 impl Parse for ApiArgs {
@@ -21,6 +23,7 @@ impl Parse for ApiArgs {
             match name.to_string().as_str() {
                 "namespace" if args.namespace.is_none() => args.namespace = Some(input.parse()?),
                 "errors" if args.errors.is_none() => args.errors = Some(input.parse()?),
+                "kit" if args.kit.is_none() => args.kit = Some(input.parse()?),
                 _ => {
                     return Err(syn::Error::new(
                         name.span(),

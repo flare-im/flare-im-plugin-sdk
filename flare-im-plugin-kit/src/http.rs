@@ -12,8 +12,11 @@
 //! #[derive(Deserialize, JsonSchema)]
 //! struct Page { limit: u16 }
 //! struct Orders;
+//! fn refusal(_: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+//!     flare_plugin::PluginError::new("plugin.orders.invalid_request", 400, false)
+//! }
 //!
-//! #[flare_plugin::api(namespace = "plugin.orders")]
+//! #[flare_plugin::api(namespace = "plugin.orders", kit = refusal)]
 //! impl Orders {
 //!     #[get("/orders/{orderId}")]
 //!     async fn get_order(
@@ -33,7 +36,10 @@
 //! use flare_im_plugin_sdk as flare_plugin;
 //! use flare_plugin::{User, http::Result};
 //! struct Orders;
-//! #[flare_plugin::api]
+//! fn refusal(_: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+//!     flare_plugin::PluginError::new("plugin.orders.invalid_request", 400, false)
+//! }
+//! #[flare_plugin::api(kit = refusal)]
 //! impl Orders {
 //!     #[get("/orders")]
 //!     async fn first(_: User) -> Result<()> { Ok(()) }
@@ -46,7 +52,10 @@
 //! use flare_im_plugin_sdk as flare_plugin;
 //! use flare_plugin::{Json, User, http::Result};
 //! struct Orders;
-//! #[flare_plugin::api]
+//! fn refusal(_: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+//!     flare_plugin::PluginError::new("plugin.orders.invalid_request", 400, false)
+//! }
+//! #[flare_plugin::api(kit = refusal)]
 //! impl Orders {
 //!     #[get("/orders")]
 //!     async fn wrong(_: User, _: Json<String>) -> Result<()> { Ok(()) }
@@ -62,7 +71,10 @@
 //! #[serde(rename_all = "PascalCase")]
 //! struct OrderPath { id: String }
 //! struct Orders;
-//! #[flare_plugin::api]
+//! fn refusal(_: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+//!     flare_plugin::PluginError::new("plugin.orders.invalid_request", 400, false)
+//! }
+//! #[flare_plugin::api(kit = refusal)]
 //! impl Orders {
 //!     #[get("/orders/{id}")]
 //!     async fn wrong(_: User, _: Path<OrderPath>) -> Result<()> { Ok(()) }
@@ -73,7 +85,10 @@
 //! use flare_im_plugin_sdk as flare_plugin;
 //! use flare_plugin::{User, http::Result};
 //! struct Orders;
-//! #[flare_plugin::api]
+//! fn refusal(_: flare_plugin::KitRefusal) -> flare_plugin::PluginError {
+//!     flare_plugin::PluginError::new("plugin.orders.invalid_request", 400, false)
+//! }
+//! #[flare_plugin::api(kit = refusal)]
 //! impl Orders {
 //!     #[head("/orders")]
 //!     async fn wrong(_: User) -> Result<String> { Ok(String::new()) }
@@ -83,7 +98,8 @@ use crate::dispatch::{ExtensionPluginService, GenericRequest, GenericResponse};
 use crate::host::{PluginRuntimeHost, VerifiedPluginSystem};
 use crate::protocol::manifest::{DEFAULT_HTTP_BODY_BYTES, MAX_HTTP_RESPONSE_BYTES};
 use crate::{
-    KitError, PluginError, StaffCaller, UserCaller, commands, database, error::respond, host,
+    KitError, KitRefusal, PluginError, StaffCaller, UserCaller, commands, database, error::respond,
+    host,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -195,6 +211,9 @@ pub trait HttpApi: Send + Sync + 'static {
     const OPERATIONS: &'static [&'static str];
     const ROUTES: &'static [Route];
     async fn invoke(&self, operation: &str, call: Call) -> Result<Value>;
+    /// The plugin's declared error for a refusal the kit raised (the `api`
+    /// macro's `kit`); Core passes on only a declared code.
+    fn kit(refusal: KitRefusal) -> PluginError;
 }
 
 pub struct HttpService<A> {
@@ -312,8 +331,13 @@ impl<A: HttpApi> ExtensionPluginService for HttpService<A> {
             }
             Err(error) => Err(error.into()),
         };
-        respond(&body.request_id, outcome)
+        respond(&body.request_id, outcome.map_err(spelled::<A>))
     }
+}
+
+/// A refusal the kit raised, under the plugin's declared code; others as they are.
+fn spelled<A: HttpApi>(error: PluginError) -> PluginError {
+    error.kit().map_or(error, A::kit)
 }
 
 fn caller_denied(_: KitError) -> Status {
@@ -543,6 +567,15 @@ mod tests {
             },
         ];
 
+        fn kit(refusal: KitRefusal) -> PluginError {
+            match refusal {
+                KitRefusal::Invalid => {
+                    PluginError::new("plugin.counter.invalid_request", 400, false)
+                }
+                _ => PluginError::unknown(),
+            }
+        }
+
         async fn invoke(&self, _: &str, call: Call) -> Result<Value> {
             let user = call.user()?;
             let Json(page): Json<Page> = call.json(false)?;
@@ -554,6 +587,19 @@ mod tests {
             };
             Ok(json!(value))
         }
+    }
+
+    #[test]
+    fn a_refusal_the_kit_raises_goes_out_under_the_plugins_code() {
+        use crate::Rejection;
+        let refused = spelled::<Counter>(KitError::Invalid.into());
+        assert_eq!(refused.code(), Some("plugin.counter.invalid_request"));
+        assert_eq!(refused.status, 400);
+        assert_eq!(spelled::<Counter>(KitError::Denied.into()).code(), None);
+        let declared = PluginError::new("plugin.counter.closed", 409, false);
+        assert_eq!(spelled::<Counter>(declared), declared);
+        let storage: PluginError = KitError::Storage(sqlx::Error::PoolClosed).into();
+        assert_eq!(spelled::<Counter>(storage).code(), None);
     }
 
     async fn read_counter(pool: &PgPool) -> sqlx::Result<i64> {

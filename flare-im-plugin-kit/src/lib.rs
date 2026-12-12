@@ -52,7 +52,7 @@ pub mod process;
 pub mod test_support;
 
 pub use caller::{PluginAdminScope, StaffCaller, UserCaller};
-pub use error::{KitError, PluginError, Rejection};
+pub use error::{KitError, KitRefusal, PluginError, Rejection};
 pub use flare_im_core_protocol_grpc as grpc;
 pub use flare_im_plugin_runtime as host;
 pub use flare_im_plugin_sdk_macros::{PathParams, api};
