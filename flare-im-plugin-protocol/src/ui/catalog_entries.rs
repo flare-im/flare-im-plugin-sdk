@@ -52,6 +52,54 @@ impl UiCatalog {
             Err(reason) => self.unavailable_view(message, reason),
         }
     }
+    /// The one-line conversation preview of a plugin message over its state
+    /// layers, by language: one line per translation of its document and the
+    /// declared one under `""`, for hosts to pick the reader's. A line is
+    /// `[title] summary · status`: the document's title, the message's summary
+    /// through the translation's `texts`, and the last visible status block
+    /// whose value the block maps (a call's result, say), each left out when
+    /// empty. Empty when the message does not resolve here; `context.locale`
+    /// is not read.
+    pub fn previews(
+        &self,
+        message: &PluginMessage,
+        state: UiStateLayers<'_>,
+        context: UiRenderContext<'_>,
+    ) -> BTreeMap<String, String> {
+        let Ok((plugin, contribution)) = self.contribution_for(message, &context) else {
+            return BTreeMap::new();
+        };
+        let data = plugin.document_data(contribution, &message.payload, state);
+        let translations = &contribution.schema.translations;
+        std::iter::once("")
+            .chain(translations.keys().map(String::as_str))
+            .map(|locale| {
+                let view = contribution.resolve(&data, locale, context.viewer);
+                let summary = translate(
+                    translation_for(translations, locale),
+                    message.summary.trim(),
+                );
+                let status = view.blocks.iter().rev().find_map(|block| match block {
+                    ResolvedUiBlock::Status(status) if !status.unmapped => Some(status.text.trim()),
+                    _ => None,
+                });
+                let title = view.title.trim();
+                let head = [
+                    (!title.is_empty()).then(|| format!("[{title}]")),
+                    (!summary.trim().is_empty()).then(|| summary.trim().to_owned()),
+                ];
+                let mut line = head.into_iter().flatten().collect::<Vec<_>>().join(" ");
+                if let Some(status) = status.filter(|status| !status.is_empty()) {
+                    line = if line.is_empty() {
+                        status.to_owned()
+                    } else {
+                        format!("{line} · {status}")
+                    };
+                }
+                (locale.to_owned(), line)
+            })
+            .collect()
+    }
     /// The inert view of `message` for `reason`, with the `minBuild` of its
     /// upgrade placeholder for `upgrade_required`.
     fn unavailable_view(
