@@ -810,14 +810,37 @@ fn account_entries_hold_one_page_action_and_an_optional_query_summary() {
     );
     let summary = entry.summary.as_ref().unwrap();
     assert_eq!(
-        summary.text(&json!({"balanceText": "¥12.30"})).as_deref(),
+        summary
+            .text(&json!({"balanceText": "¥12.30"}), "en-US")
+            .as_deref(),
         Some("¥12.30")
     );
-    assert_eq!(summary.text(&json!({"balanceText": "  "})), None);
-    assert_eq!(summary.text(&json!({"balanceText": {"a": 1}})), None);
+    assert_eq!(summary.text(&json!({"balanceText": "  "}), ""), None);
+    assert_eq!(summary.text(&json!({"balanceText": {"a": 1}}), "a"), None);
     assert_eq!(
-        summary.text(&json!({"balanceText": 12})).as_deref(),
+        summary.text(&json!({"balanceText": 12}), "").as_deref(),
         Some("12")
+    );
+    // Text per locale: the exact locale, then its language, then any entry.
+    let worded = json!({"balanceText": {"zh-CN": "今日未签到", "en-US": "Not signed in today"}});
+    for (locale, text) in [
+        ("en-US", "Not signed in today"),
+        ("EN-us", "Not signed in today"),
+        ("en-GB", "Not signed in today"),
+        ("zh", "今日未签到"),
+        ("ja-JP", "Not signed in today"),
+        ("", "Not signed in today"),
+    ] {
+        assert_eq!(
+            summary.text(&worded, locale).as_deref(),
+            Some(text),
+            "{locale}"
+        );
+    }
+    let blank_first = json!({"balanceText": {"en-US": " ", "zh-CN": "今日未签到"}});
+    assert_eq!(
+        summary.text(&blank_first, "en-US").as_deref(),
+        Some("今日未签到")
     );
     // Without a summary it is valid too.
     let mut bare = account_entry();

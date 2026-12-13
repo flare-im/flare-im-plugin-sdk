@@ -4354,7 +4354,7 @@
       ]
     },
     "UiEntrySummary": {
-      "description": "The subtitle of an account entry: the scalar at `path` in the result of\n`operation` (a declared `query` taking no input), such as a balance text.",
+      "description": "The subtitle of an account entry: the value at `path` in the result of\n`operation` (a declared `query` taking no input), such as a balance text.\nA plugin call carries no viewer locale, so a service that writes words\ngives an object of text per locale there and the host picks the viewer's.",
       "type": "object",
       "properties": {
         "operation": {

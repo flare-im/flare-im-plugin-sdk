@@ -226,8 +226,10 @@ impl UiViewerState {
     }
 }
 
-/// The subtitle of an account entry: the scalar at `path` in the result of
+/// The subtitle of an account entry: the value at `path` in the result of
 /// `operation` (a declared `query` taking no input), such as a balance text.
+/// A plugin call carries no viewer locale, so a service that writes words
+/// gives an object of text per locale there and the host picks the viewer's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UiEntrySummary {
@@ -241,18 +243,30 @@ impl UiEntrySummary {
         }
         Ok(())
     }
-    /// The subtitle in a result `data`: a non-blank scalar of at most 256
-    /// characters without control characters.
-    pub fn text(&self, data: &Value) -> Option<String> {
-        data.pointer(&self.path)
-            .and_then(scalar_text)
-            .map(|text| {
-                text.chars()
-                    .filter(|c| !c.is_control())
-                    .take(256)
-                    .collect::<String>()
-            })
-            .filter(|text| !text.trim().is_empty())
+    /// The subtitle in a result `data` for a viewer in `locale`: the scalar at
+    /// `path`, or, for an object of text per locale (`{"zh-CN": "…",
+    /// "en-US": "…"}`), the exact locale, then its language, then any entry.
+    /// Non-blank, at most 256 characters, control characters removed.
+    pub fn text(&self, data: &Value, locale: &str) -> Option<String> {
+        let text = match data.pointer(&self.path)? {
+            Value::Object(texts) => {
+                let texts: std::collections::BTreeMap<String, String> = texts
+                    .iter()
+                    .filter_map(|(tag, text)| Some((tag.clone(), text.as_str()?.to_owned())))
+                    .collect();
+                crate::manifest::localized_text(&texts, locale)
+                    .or_else(|| {
+                        texts
+                            .values()
+                            .find(|text| !text.trim().is_empty())
+                            .map(String::as_str)
+                    })?
+                    .to_owned()
+            }
+            scalar => scalar_text(scalar)?,
+        };
+        let text: String = text.chars().filter(|c| !c.is_control()).take(256).collect();
+        (!text.trim().is_empty()).then_some(text)
     }
 }
 /// Whether a composer entry can be used now, as the plugin service says: the

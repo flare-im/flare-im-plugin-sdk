@@ -694,7 +694,10 @@ fn bounded(value: &str, max: usize, field: &str) -> Result<()> {
     )
 }
 
-fn localized_text<'a>(texts: &'a BTreeMap<String, String>, locale: &str) -> Option<&'a str> {
+pub(crate) fn localized_text<'a>(
+    texts: &'a BTreeMap<String, String>,
+    locale: &str,
+) -> Option<&'a str> {
     fn language(tag: &str) -> &str {
         tag.split('-').next().unwrap_or(tag)
     }
