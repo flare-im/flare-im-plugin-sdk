@@ -1,6 +1,53 @@
 //! Resolving the catalog's entries for one client.
 use super::*;
 
+/// A summary that repeats one declared field label follows that field as the
+/// card changes. Only labels from the document may replace the envelope text.
+struct PreviewLabel<'a> {
+    path: &'a str,
+    key: &'a str,
+    text: &'a str,
+}
+
+impl<'a> PreviewLabel<'a> {
+    fn mapped(field: &'a UiField, data: &Value) -> Option<Self> {
+        let raw = scalar_text(data.pointer(&field.path)?)?;
+        let (key, label) = field.values.get_key_value(&raw)?;
+        Some(Self {
+            path: &field.path,
+            key,
+            text: label.label(),
+        })
+    }
+
+    fn for_card(fields: &'a [UiField], message: &PluginMessage, data: &Value) -> Option<Self> {
+        let summary = message.summary.trim();
+        let bracketed = summary.strip_prefix('[').and_then(|s| s.strip_suffix(']'));
+        let mut matches = fields.iter().filter_map(|field| {
+            if field.values.is_empty() {
+                return None;
+            }
+            let original = Self::mapped(field, &message.payload)?;
+            (summary == original.text || bracketed == Some(original.text))
+                .then_some((field, original))
+        });
+        let (field, original) = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        // A missing or unknown value must never expose raw state in the inbox.
+        Some(Self::mapped(field, data).unwrap_or(original))
+    }
+
+    fn translated(&self, translation: Option<&UiTranslation>) -> String {
+        translation
+            .and_then(|t| t.values.get(self.path))
+            .and_then(|values| values.get(self.key))
+            .cloned()
+            .unwrap_or_else(|| translate(translation, self.text))
+    }
+}
+
 impl UiCatalog {
     /// Summary is inert text from message history. Never derive actions from it
     /// or from the historical payload, even when a newer plugin is installed.
@@ -55,8 +102,8 @@ impl UiCatalog {
     /// The one-line conversation preview of a plugin message over its state
     /// layers, by language: one line per translation of its document and the
     /// declared one under `""`, for hosts to pick the reader's. A line is
-    /// `[title] summary · status`: the document's title, the message's summary
-    /// through the translation's `texts`, and the last visible status block
+    /// `[title] summary · status`: the document's title, the current label of a
+    /// uniquely matched field or the translated summary, and the last visible status block
     /// whose value the block maps (a call's result, say), each left out when
     /// empty. Empty when the message does not resolve here; `context.locale`
     /// is not read.
@@ -70,14 +117,16 @@ impl UiCatalog {
             return BTreeMap::new();
         };
         let data = plugin.document_data(contribution, &message.payload, state);
+        let label = PreviewLabel::for_card(&contribution.schema.fields, message, &data);
         let translations = &contribution.schema.translations;
         std::iter::once("")
             .chain(translations.keys().map(String::as_str))
             .map(|locale| {
                 let view = contribution.resolve(&data, locale, context.viewer);
-                let summary = translate(
-                    translation_for(translations, locale),
-                    message.summary.trim(),
+                let translation = translation_for(translations, locale);
+                let summary = label.as_ref().map_or_else(
+                    || translate(translation, message.summary.trim()),
+                    |label| label.translated(translation),
                 );
                 let status = view.blocks.iter().rev().find_map(|block| match block {
                     ResolvedUiBlock::Status(status) if !status.unmapped => Some(status.text.trim()),

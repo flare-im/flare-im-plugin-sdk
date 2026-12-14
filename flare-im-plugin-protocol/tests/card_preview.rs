@@ -5,6 +5,7 @@ use flare_im_plugin_sdk_protocol::{
     ui::*,
 };
 use serde_json::json;
+use std::collections::BTreeMap;
 
 fn catalog() -> UiCatalog {
     let status = |label: &str| json!({"label": label, "tone": "neutral"});
@@ -17,17 +18,19 @@ fn catalog() -> UiCatalog {
                 "id": "example.call.card", "kind": "message-content", "schemaVersion": 1,
                 "entityPath": "/callId", "requiredPermissions": [],
                 "schema": {
-                    "title": "通话", "fields": [], "actions": [],
+                    "title": "通话", "actions": [],
+                    "fields": [{"label": "类型", "path": "/media",
+                                "values": {"audio": "语音通话", "video": "视频通话"}}],
                     "blocks": [
                         {"kind": "status", "path": "/state",
                          "values": {"ringing": status("呼叫中"), "ended": status("已结束")}},
                         {"kind": "status", "path": "/endReason",
                          "hiddenWhen": [{"path": "/endReason", "exists": true, "negate": true}],
-                         "values": {"declined": status("已拒绝")}}
+                         "values": {"declined": status("已拒绝"), "completed": status("已接通")}}
                     ],
-                    "translations": {"en-US": {"title": "Call", "fields": [], "actions": {},
-                        "texts": {"语音通话": "Voice call", "呼叫中": "Calling", "已结束": "Ended",
-                                  "已拒绝": "Declined"}}}
+                    "translations": {"en-US": {"title": "Call", "fields": ["Type"], "actions": {},
+                        "texts": {"语音通话": "Voice call", "视频通话": "Video call", "呼叫中": "Calling",
+                                  "已结束": "Ended", "已拒绝": "Declined", "已接通": "Answered"}}}
                 }
             }]},
             "operations": []
@@ -51,9 +54,94 @@ fn card(summary: &str) -> PluginMessage {
         contribution_id: "example.call.card".into(),
         schema_version: 1,
         summary: summary.into(),
-        payload: json!({"callId": "c-1", "state": "ringing"}),
+        payload: json!({"callId": "c-1", "state": "ringing", "media": "audio"}),
         display_name: Some("Flare Calls".into()),
     }
+}
+
+fn completed_preview(
+    catalog: &UiCatalog,
+    message: &PluginMessage,
+    media: &str,
+) -> BTreeMap<String, String> {
+    let state = SharedState {
+        entity: "c-1".into(),
+        version: 3,
+        values: serde_json::from_value(json!({
+            "media": media, "state": "ended", "endReason": "completed"
+        }))
+        .unwrap(),
+    };
+    let layers = UiStateLayers {
+        shared: Some(&state),
+        local: None,
+    };
+    catalog.previews(message, layers, context())
+}
+
+#[test]
+fn a_preview_follows_a_switch_to_video_on_the_same_card() {
+    let message = card("语音通话");
+    let lines = completed_preview(&catalog(), &message, "video");
+    assert_eq!(lines[""], "[通话] 视频通话 · 已接通");
+    assert_eq!(lines["en-US"], "[Call] Video call · Answered");
+    assert_eq!(message.payload["media"], "audio");
+    assert_eq!(message.summary, "语音通话");
+}
+
+#[test]
+fn a_bracketed_field_label_has_one_prefix_before_and_after_a_switch() {
+    let message = card("[语音通话]");
+    let catalog = catalog();
+    let original = catalog.previews(&message, UiStateLayers::default(), context());
+    assert_eq!(original[""], "[通话] 语音通话 · 呼叫中");
+    assert_eq!(original["en-US"], "[Call] Voice call · Calling");
+    let lines = completed_preview(&catalog, &message, "video");
+    assert_eq!(lines[""], "[通话] 视频通话 · 已接通");
+    assert_eq!(lines["en-US"], "[Call] Video call · Answered");
+}
+
+#[test]
+fn a_field_translation_takes_precedence_over_the_general_text() {
+    let mut catalog = catalog();
+    let schema = &mut catalog.plugins[0].extensions.contributions[0].schema;
+    schema.translations.get_mut("en-US").unwrap().values.insert(
+        "/media".into(),
+        [("video".into(), "Video chat".into())].into(),
+    );
+    let lines = completed_preview(&catalog, &card("语音通话"), "video");
+    assert_eq!(lines["en-US"], "[Call] Video chat · Answered");
+}
+
+#[test]
+fn a_preview_preserves_free_text_and_never_exposes_an_unmapped_value() {
+    let catalog = catalog();
+    for summary in ["项目讨论", "[项目讨论]", "[语音通话] 项目讨论"] {
+        let lines = completed_preview(&catalog, &card(summary), "video");
+        assert_eq!(lines[""], format!("[通话] {summary} · 已接通"));
+    }
+    let lines = completed_preview(&catalog, &card("语音通话"), "unmapped");
+    assert_eq!(lines[""], "[通话] 语音通话 · 已接通");
+    assert_eq!(lines["en-US"], "[Call] Voice call · Answered");
+}
+
+#[test]
+fn matching_two_fields_leaves_the_summary_unchanged() {
+    let mut catalog = catalog();
+    let schema = &mut catalog.plugins[0].extensions.contributions[0].schema;
+    let mut second = schema.fields[0].clone();
+    second.path = "/initialMedia".into();
+    schema.fields.push(second);
+    schema
+        .translations
+        .get_mut("en-US")
+        .unwrap()
+        .fields
+        .push("Initial type".into());
+    let mut message = card("语音通话");
+    message.payload["initialMedia"] = json!("audio");
+    let lines = completed_preview(&catalog, &message, "video");
+    assert_eq!(lines[""], "[通话] 语音通话 · 已接通");
 }
 
 #[test]
