@@ -15,6 +15,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 pub const MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
@@ -557,30 +558,66 @@ impl PluginRuntimeSnapshot {
     }
 }
 
-/// Parsed manifests by digest. A digest names exact bytes, so an entry is never invalidated, and a
-/// reader pays for parsing once per process. The registry holds few versions: nothing is evicted.
+/// Parsed manifests by digest, the [`ManifestCache::CAPACITY`] most recently used. A digest names
+/// exact bytes, so an entry never goes stale; one process shares one cache so a manifest is parsed
+/// once. The registry keeps every published version while only the ones a state or projection
+/// names are read, so the least recently used is dropped and read again on its next use.
 #[derive(Debug, Default)]
 pub struct ManifestCache {
-    parsed: RwLock<HashMap<String, Arc<PluginManifest>>>,
+    parsed: RwLock<HashMap<String, CachedManifest>>,
+    clock: AtomicU64,
+}
+#[derive(Debug)]
+struct CachedManifest {
+    manifest: Arc<PluginManifest>,
+    used: AtomicU64,
 }
 impl ManifestCache {
+    /// The digests a deployment has in use: an application enables a few dozen plugins at most and
+    /// applications share releases. A parsed manifest takes about four times its JSON (up to a few
+    /// MB), so this bounds a cache near 70 MB at the usual 0.3 MB of JSON.
+    pub const CAPACITY: usize = 64;
+
     pub fn get(&self, digest: &str) -> Option<Arc<PluginManifest>> {
-        self.parsed
+        let parsed = self
+            .parsed
             .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(digest)
-            .cloned()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cached = parsed.get(digest)?;
+        cached.used.store(self.tick(), Ordering::Relaxed);
+        Some(Arc::clone(&cached.manifest))
     }
-    /// Parses `raw`, which must hash to `digest`, and keeps it.
+    /// Parses `raw`, which must hash to `digest`, and keeps it, dropping the least recently used
+    /// manifest when full.
     pub fn insert(&self, digest: &str, raw: &[u8]) -> Result<Arc<PluginManifest>> {
         if digest_bytes(raw) != digest {
             return Err(ProtocolError::Denied("manifest digest mismatch"));
         }
         let manifest = Arc::new(PluginManifest::from_json(raw)?);
-        self.parsed
+        let mut parsed = self
+            .parsed
             .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(digest.to_owned(), Arc::clone(&manifest));
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if parsed.len() >= Self::CAPACITY && !parsed.contains_key(digest) {
+            let oldest = parsed
+                .iter()
+                .min_by_key(|(_, cached)| cached.used.load(Ordering::Relaxed))
+                .map(|(digest, _)| digest.clone());
+            if let Some(oldest) = oldest {
+                parsed.remove(&oldest);
+            }
+        }
+        let used = AtomicU64::new(self.tick());
+        parsed.insert(
+            digest.to_owned(),
+            CachedManifest {
+                manifest: Arc::clone(&manifest),
+                used,
+            },
+        );
         Ok(manifest)
+    }
+    fn tick(&self) -> u64 {
+        self.clock.fetch_add(1, Ordering::Relaxed)
     }
 }
